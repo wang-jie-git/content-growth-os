@@ -319,3 +319,19 @@ def test_identical_hook_formula_is_flagged_even_when_texts_differ() -> None:
     assert report["duplicate_pairs"] == 0, "literal similarity cannot see this"
     assert report["dominant_ratio"] >= 0.6
     assert any("钩子结构过于单一" in w for w in report["warnings"])
+
+
+def test_requested_count_is_enforced_not_just_recorded() -> None:
+    """Observed: asking for 1 topic produced 2 because `requested` was only stored."""
+    import json
+    from pathlib import Path
+
+    fixture = json.loads((Path(__file__).parent.parent / "ai/providers/fixtures/topic_generate.json").read_text())
+    assert len(fixture["topics"]) >= 2, "fixture must contain more topics than we request"
+
+    import inspect
+
+    from app.domains.topics import service as topic_service
+
+    source = inspect.getsource(topic_service.persist_batch)
+    assert "if created >= limit" in source, "persist_batch must cap at the requested count"

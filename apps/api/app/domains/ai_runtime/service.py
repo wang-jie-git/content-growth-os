@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, select, text
 from sqlalchemy.orm import Session
 
 from app.ai.agent_registry import AGENTS, schema_for_task_type
@@ -52,6 +52,17 @@ def create_task(
         raise ValidationFailed(f"instruction 超长（上限 {MAX_INPUT_CHARS} 字符）")
 
     if idempotency_key:
+        existing = db.scalar(
+            select(AgentTask).where(AgentTask.workspace_id == workspace_id, AgentTask.idempotency_key == idempotency_key)
+        )
+        if existing is not None:
+            return existing
+        # Serialise concurrent creators on this key. The unique index below is the real
+        # guarantee; this advisory lock turns a race into a wait instead of an error.
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+            {"k": f"agent_task:{workspace_id}:{idempotency_key}"},
+        )
         existing = db.scalar(
             select(AgentTask).where(AgentTask.workspace_id == workspace_id, AgentTask.idempotency_key == idempotency_key)
         )

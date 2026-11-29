@@ -116,7 +116,10 @@ class AgentTask(Base, TimestampMixin):
     prompt_version: Mapped[str] = mapped_column(String(32), default="v1", nullable=False)
 
     status: Mapped[str] = mapped_column(String(24), default="queued", nullable=False)
-    idempotency_key: Mapped[str | None] = mapped_column(String(120))
+    # Enforced by a partial unique index (see the migration). Without the DB constraint
+    # the application-level lookup races: two concurrent callers both miss and both
+    # insert, which is how one approval produced two topics.
+    idempotency_key: Mapped[str | None] = mapped_column(String(120), index=True)
     input_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     context_refs: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     output_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

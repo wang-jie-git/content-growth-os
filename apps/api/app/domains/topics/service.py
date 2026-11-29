@@ -379,7 +379,13 @@ def persist_batch(
     created = 0
     dropped = 0
     accepted_texts: list[tuple[str, str]] = []
+    # ``requested`` used to be recorded but never enforced, so a model returning more
+    # topics than asked wrote them all (asked 1, got 2). The operator's number wins.
+    limit = requested if requested > 0 else len(proposals)
     for proposal in proposals:
+        if created >= limit:
+            dropped += len(proposals) - created - dropped
+            break
         title = str(proposal.get("title") or "").strip()
         premise = str(proposal.get("premise") or "").strip()
         if not title:

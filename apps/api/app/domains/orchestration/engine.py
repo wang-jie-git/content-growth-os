@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.ai.agent_registry import AGENTS
@@ -248,8 +248,22 @@ def approve_plan(
     db: Session, *, workspace_id: uuid.UUID, plan_id: uuid.UUID, user_id: uuid.UUID, note: str | None = None
 ) -> AgentTaskPlan:
     plan = get_plan(db, workspace_id, plan_id)
-    if plan.status != "awaiting_approval":
-        raise Conflict("计划当前不需要批准", details={"status": plan.status})
+    # Compare-and-set: two concurrent approvals must not both pass the check and then
+    # execute the workflow twice (observed: count=1 produced 2 topics).
+    claimed = db.execute(
+        update(AgentTaskPlan)
+        .where(
+            AgentTaskPlan.id == plan.id,
+            AgentTaskPlan.workspace_id == workspace_id,
+            AgentTaskPlan.status == "awaiting_approval",
+        )
+        .values(status="running", approved_at=datetime.now(UTC), approved_by=user_id, last_progress_at=datetime.now(UTC))
+    ).rowcount
+    if not claimed:
+        db.rollback()
+        fresh = get_plan(db, workspace_id, plan_id)
+        raise Conflict("计划当前不需要批准", details={"status": fresh.status})
+    db.refresh(plan)
     plan.status = "running"
     plan.approved_at = datetime.now(UTC)
     plan.approved_by = user_id
@@ -617,6 +631,11 @@ def reconcile_stale_plans(db: Session, workspace_id: uuid.UUID | None = None) ->
     Cheap safety net for lost completion hooks. Called by the plan detail endpoint and
     by ``resume``; returns how many plans were re-driven.
     """
+    # Recover dead workers first, otherwise inflight nodes block every plan forever.
+    from app.domains.ai_runtime.recovery import recover_orphaned_tasks
+
+    recover_orphaned_tasks(db, workspace_id=workspace_id)
+
     stmt = select(AgentTaskPlan).where(AgentTaskPlan.status.in_(("running", "awaiting_approval")))
     if workspace_id is not None:
         stmt = stmt.where(AgentTaskPlan.workspace_id == workspace_id)
