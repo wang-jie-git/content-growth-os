@@ -61,8 +61,12 @@ export function TopicsTab({ projectId, detail }: { projectId: string; detail: Pr
   })
 
   const convert = useMutation({
-    mutationFn: (id: string) => request<Topic>(`/api/v1/workspaces/${ws}/topics/${id}/convert`, { method: 'POST' }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['topics', ws, projectId] }),
+    mutationFn: (id: string) =>
+      request<{ id: string }>(`/api/v1/workspaces/${ws}/topics/${id}/content`, { method: 'POST', body: {} }),
+    onSuccess: (c) => {
+      void qc.invalidateQueries({ queryKey: ['topics', ws, projectId] })
+      window.location.href = `/contents/${c.id}`
+    },
   })
 
   const items = useMemo(() => {

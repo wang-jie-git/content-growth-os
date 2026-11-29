@@ -130,6 +130,32 @@ class TopicBatchDraft(AgentOutput):
     topics: list[TopicProposal] = Field(description="一批选题，彼此必须真的不同")
 
 
+class ScriptSection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    beat: str = Field(description="这一段的作用：钩子/痛点/证明/方法/行动")
+    seconds: int = Field(description="这一段占用的秒数")
+    voiceover: str = Field(description="口播原文，直接可念；没有口播就填空字符串")
+    visual: str = Field(description="画面怎么拍：景别、动作、道具；必须能在店内用手机拍出来")
+    on_screen_text: str = Field(description="这一段屏幕上的文字，没有就填空字符串")
+
+
+class ScriptDraft(AgentOutput):
+    """Blueprint §7.11 content_json."""
+
+    title: str = Field(description="最终标题；可以改写选题标题，但必须同样具体")
+    hook: str = Field(description="开场钩子，前 3 秒要念完，必须具体")
+    outline: list[str] = Field(description="3–5 条大纲")
+    script_sections: list[ScriptSection] = Field(description="按时间顺序的分段脚本")
+    voiceover: str = Field(description="完整口播稿，按顺序串起所有段落")
+    on_screen_text: list[str] = Field(description="全片屏幕文字清单")
+    caption: str = Field(description="发布文案，符合平台习惯")
+    hashtags: list[str] = Field(description="3–6 个话题标签，不带 # 号")
+    cta: str = Field(description="行动号召，具体到动作")
+    notes: str = Field(description="拍摄注意事项、合规红线")
+    target_duration_seconds: int = Field(description="目标总时长（秒）")
+
+
 class BrandInterviewTurn(AgentOutput):
     next_question: str
     purpose: str

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import ai_tasks, auth, brands, projects, topics, workspaces
+from app.api.v1.endpoints import ai_tasks, auth, brands, content, projects, topics, workspaces
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
@@ -13,3 +13,4 @@ api_router.include_router(ai_tasks.router)
 api_router.include_router(brands.router)
 api_router.include_router(projects.router)
 api_router.include_router(topics.router)
+api_router.include_router(content.router)

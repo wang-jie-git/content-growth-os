@@ -114,7 +114,36 @@ def _persist_topic_batch(db: Session, task: AgentTask, output: dict[str, Any]) -
     )
 
 
+def _persist_script_draft(db: Session, task: AgentTask, output: dict[str, Any]) -> None:
+    from app.ai.schemas.agent_outputs import ScriptDraft
+    from app.domains.content import script as script_logic
+    from app.domains.content import service as content_service
+
+    content_id = task.input_json.get("content_id")
+    if not content_id:
+        raise RuntimeError("content_script_draft artifact 缺少 content_id，无法落库")
+    import uuid as _uuid
+
+    draft = ScriptDraft.model_validate(output)
+    payload = script_logic.normalize(draft.model_dump())
+    sources = [s.get("url") for s in (task.input_json or {}).get("research_sources") or [] if isinstance(s, dict)]
+    problems = script_logic.check_claims(payload, [u for u in sources if u])
+    if problems:
+        payload["notes"] = (payload["notes"] + "\n").lstrip() + "\n".join(f"[核对] {p}" for p in problems)
+    content_service.create_version(
+        db,
+        workspace_id=task.workspace_id,
+        content_id=_uuid.UUID(str(content_id)),
+        user_id=task.created_by,
+        content_json=payload,
+        change_summary=(draft.summary or "AI 生成脚本")[:300],
+        source="ai",
+        task_id=task.id,
+    )
+
+
 SINKS: dict[str, ArtifactSink] = {
+    "content_script_draft": _persist_script_draft,
     "topic_batch": _persist_topic_batch,
     "brand_profile_draft": _persist_brand_profile_draft,
     "project_strategy_draft": _persist_strategy_draft,

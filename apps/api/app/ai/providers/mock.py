@@ -45,7 +45,12 @@ def _fixture_for(system: str) -> dict[str, Any] | None:
     import json
     from pathlib import Path
 
-    mapping = {"选题池": "topic_generate.json", "topic_generate": "topic_generate.json"}
+    mapping = {
+        "选题池": "topic_generate.json",
+        "topic_generate": "topic_generate.json",
+        "可直接开拍的短视频": "script_generate.json",
+        "script_generate": "script_generate.json",
+    }
     for marker, filename in mapping.items():
         if marker in (system or ""):
             path = Path(__file__).parent / "fixtures" / filename

@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, Navigate, RouterProvider, useParams } from 'react-router-dom'
 import { AppShell } from './layouts/AppShell'
 import { RequireAuth } from './layouts/RequireAuth'
 import { LoginPage } from '../pages/login/LoginPage'
@@ -8,7 +8,14 @@ import { SettingsPage } from '../pages/settings/SettingsPage'
 import { BrandsPage } from '../pages/brands/BrandsPage'
 import { BrandDetailPage } from '../pages/brands/BrandDetailPage'
 import { ProjectsPage } from '../pages/projects/ProjectsPage'
+import { ContentListPage } from '../pages/content/ContentListPage'
+import { ContentDetailPage } from '../pages/content/ContentDetailPage'
 import { ProjectDetailPage } from '../pages/projects/ProjectDetailPage'
+
+function ContentDetailWrap() {
+  const { contentId } = useParams<{ contentId: string }>()
+  return <ContentDetailPage contentId={contentId!} />
+}
 
 const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -25,6 +32,8 @@ const router = createBrowserRouter([
       { path: 'brands', element: <BrandsPage /> },
       { path: 'brands/:brandId', element: <BrandDetailPage /> },
       { path: 'projects', element: <ProjectsPage /> },
+      { path: 'contents', element: <ContentListPage /> },
+      { path: 'contents/:contentId', element: <ContentDetailWrap /> },
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
       { path: 'ai-team/*', element: <AiTeamPage /> },
       { path: 'settings', element: <SettingsPage /> },

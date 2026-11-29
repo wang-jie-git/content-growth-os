@@ -80,6 +80,20 @@ WORKFLOWS: dict[str, WorkflowTemplate] = {
             ),
         ),
     ),
+    "write_script": WorkflowTemplate(
+        key="write_script",
+        title="写脚本",
+        steps=(
+            StepTemplate(
+                key="script",
+                label="生成脚本",
+                agent_key="script_writer",
+                task_type="script_generate",
+                with_brand=True,
+                with_project=True,
+            ),
+        ),
+    ),
     "generate_topics": WorkflowTemplate(
         key="generate_topics",
         title="生成选题池",
@@ -276,6 +290,13 @@ def _node_input(plan: AgentTaskPlan, node: AgentTaskNode, nodes: dict[str, Agent
     return {"instruction": "\n\n".join(parts)}
 
 
+def _content_id_from(objective: str) -> str | None:
+    import re
+
+    match = re.search(r"内容ID[:：]\s*([0-9a-f-]{36})", objective or "")
+    return match.group(1) if match else None
+
+
 def _requested_count(objective: str) -> int:
     import re
 
@@ -381,12 +402,30 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
         task_input["project_id"] = str(plan.project_id)
     # Hand the *retrieved* sources to whatever persists this step's artifact (the model
     # tends to cite whatever it remembers, including platforms we never retrieved).
+    # Steps that operate on a specific entity get it from the plan objective
+    # ("内容ID：<uuid>"), so one workflow can serve any content row.
+    if node.task_type == "script_generate":
+        content_id = _content_id_from(plan.objective)
+        if content_id:
+            task_input["content_id"] = content_id
+
     research = by_key.get("research")
     if research is not None and research.status == "succeeded" and research.output_json:
         task_input["research_sources"] = _source_ledger(research.output_json)
         task_input["research_mode"] = research.output_json.get("mode") or "none"
     elif research is not None:
         task_input["research_mode"] = "none"
+
+    if node.task_type == "script_generate" and plan.project_id:
+        from app.domains.content.models import Content
+
+        content = db.scalar(
+            select(Content)
+            .where(Content.project_id == plan.project_id, Content.workspace_id == plan.workspace_id)
+            .order_by(Content.created_at.desc())
+        )
+        if content is not None:
+            task_input["content_id"] = str(content.id)
 
     if node.task_type == "topic_generate":
         count = _requested_count(plan.objective)

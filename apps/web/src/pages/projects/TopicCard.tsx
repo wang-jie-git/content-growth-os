@@ -90,6 +90,11 @@ export function TopicCard({
             转为内容
           </Button>
         ) : null}
+        {topic.status === 'converted' ? (
+          <a href="/contents" className="text-[12px] text-ember-400 hover:underline">
+            去内容工作室 →
+          </a>
+        ) : null}
         {topic.task_id ? (
           <a
             href={`/ai-team/tasks/${topic.task_id}`}

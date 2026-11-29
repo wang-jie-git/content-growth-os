@@ -69,14 +69,26 @@
 | 4.6 | Trend Researcher / Competitor Analyst 独立 Agent | TODO |
 | 4.7 | Calendar Planner 排期建议 | TODO |
 
-## Phase 5 — 内容工作室（下一步）
+## Phase 5 — 内容工作室
 | # | 任务 | 状态 |
 |---|---|---|
-| 5.1 | contents / content_versions 表与状态机 | TODO |
-| 5.2 | 选题转内容的实体化（topic.converted → content draft） | TODO |
-| 5.3 | Copywriter / Script Writer 产出（结构化稿） | TODO |
-| 5.4 | 内容编辑器 UI + 版本 diff | TODO |
-| 5.5 | 工作流 D 验收 | TODO |
+| 5.1 | contents / content_versions 表与内容状态机 | DONE (2026-11-29) |
+| 5.2 | 选题 → 内容（自动置 converted，种子版本 v1） | DONE (2026-11-29) |
+| 5.3 | Script Writer 结构化脚本（蓝图 11 字段） | DONE (2026-11-29) |
+| 5.4 | 占位符与断言核对（待补事实可见、无来源不装权威） | DONE (2026-11-29) |
+| 5.5 | 内容编辑器 UI + 版本对比（逐版 diff） | DONE (2026-11-29) |
+| 5.6 | 工作流 D（写脚本，人工批准后执行） | DONE (2026-11-29) |
+| 5.7 | 分镜 / 拍摄清单（production plan） | TODO (Phase 6) |
+| 5.8 | 多平台改写（Repurposing） | TODO |
 
-## Phase 6–9
+## Phase 6 — 生产与批量（下一步）
+| # | 任务 | 状态 |
+|---|---|---|
+| 6.1 | production_plans / production_checklist_items 表与迁移 | TODO |
+| 6.2 | Production Director：脚本 → 拍摄清单 | TODO |
+| 6.3 | 拍摄清单 UI（可勾选、可打印） | TODO |
+| 6.4 | 批量生产工作流（多内容并行 + 预算上限） | TODO |
+| 6.5 | 工作流 E 验收 | TODO |
+
+## Phase 7–9
 见 `docs/product/mvp-scope.md`，按顺序逐段展开。
