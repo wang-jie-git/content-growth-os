@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0] — 2026-11-29
+
+### Added — Tavily 检索（推荐 provider）+ demo 回放模式
+- 检索门面 `app/ai/research/__init__.py`：tavily / wigolo / none 三选一，断路器、缓存、availability 统一。
+- Tavily 适配器：使用**服务商自带的相关度分数**（阈值 0.35），中文查询实测 0.5–1.8s，返回知乎/Vogue/界面/36氪等对口来源。
+- **查询模板经实测定型**：`视频号 服装 内容运营` 命中 0.74–0.77（36氪/腾讯营销学堂/人人都是产品经理）；
+  对比 `通勤套装 wechat channels` 仅 0.30。平台优先 + 行业词 + 运营词成为默认模板。
+- 引用核对：模型引用的 URL 若不在检索结果内，自动剔除并记录（实测模型曾编造 facebook/instagram 链接）。
+- 来源台账 `project_strategies.sources`：以检索结果为准（origin=`research_step`），模型自己写的链接降级为 `model_cited`。
+- 策略页展示来源台账，URL 可点击核对；无来源时显示"请勿当作行业事实引用"。
+- `LLM_PROVIDER=demo_adapter`：回放历史真实产出的样例，零成本演示整条链路；生产环境启用会被拒绝。
+
+### Fixed
+- 观众/话题查询过长导致 Tavily 全线 0 分（长句拼接 vs 短关键词，差 0.3–0.4 分）。
+- 受众关键词把数字带进查询（`38–50 岁` → `岁职场女`），现按主题词截取（`职场女性`）。
+- 来源台账 origin 被模型引用覆盖，看不出真实来源（`setdefault` 顺序错误）。
+
 ## [0.4.0] — 2026-11-29
 
 ### Added — 外部检索接入（wigolo）

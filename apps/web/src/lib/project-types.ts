@@ -56,7 +56,7 @@ export type Strategy = {
   strategy_json: StrategyJson
   summary: string | null
   checks: StrategyChecks
-  sources: { note?: string }[]
+  sources: { url: string; origin?: string; title?: string; relevance?: number }[]
   status: 'draft' | 'approved' | 'superseded'
   source: 'manual' | 'ai'
   task_id: string | null

@@ -42,7 +42,8 @@ class Settings(BaseSettings):
     redis_url: str = "redis://127.0.0.1:16379/0"
 
     # --- AI provider (OpenAI-compatible adapter) ---
-    llm_provider: Literal["openai_compatible", "mock"] = "openai_compatible"
+    # openai_compatible = real model; demo_adapter = replay stored outputs; mock = tests only
+    llm_provider: Literal["openai_compatible", "mock", "demo_adapter"] = "openai_compatible"
     llm_base_url: str = "https://api.agnes-ai.cn/v1"
     llm_api_key: str = ""
     llm_default_model: str = "agnes-3.0-flash"
@@ -52,7 +53,8 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 4096
 
     # --- external research. wigolo is a local CLI/MCP; quality is limited (see research/wigolo.py). ---
-    search_provider: Literal["none", "wigolo"] = "none"
+    search_provider: Literal["none", "wigolo", "tavily"] = "none"
+    tavily_api_key: str = ""
     search_command: str = ""
     wigolo_search_backend: str = "searxng"
     # Measured: a single query can take 60–100s when the engine degrades. A timeout alone

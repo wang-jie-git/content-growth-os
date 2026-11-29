@@ -319,3 +319,26 @@ def test_plan_does_not_hang_forever_if_hook_is_lost() -> None:
         assert not any(n.status in ("queued", "running", "pending") for n in engine.plan_nodes(db, row.id))
     finally:
         db.close()
+
+
+def test_fabricated_citations_are_dropped_from_the_ledger() -> None:
+    """Regression: model cited facebook/instagram results it never retrieved."""
+    from app.domains.projects.service import validate_citations
+
+    real = "https://zhuanlan.zhihu.com/p/655491690"
+    fake = "https://www.facebook.com/watch/hashtag/abc"
+    strategy = {"research_refs": [real, fake]}
+    unknown = validate_citations(strategy, [real])
+    assert unknown == [fake]
+
+
+def test_source_ledger_keeps_retrieved_sources_when_model_omits_refs() -> None:
+    from app.domains.projects.service import collect_sources
+
+    retrieved = [{"url": "https://a.example/x", "origin": "research_step"}]
+    ledger = collect_sources({"research_refs": []}, retrieved)
+    assert [x["url"] for x in ledger] == ["https://a.example/x"]
+    assert ledger[0]["origin"] == "research_step"
+    # provider sources keep priority even when the model also cites them
+    both = collect_sources({"research_refs": ["https://a.example/x"]}, retrieved)
+    assert [x["origin"] for x in both] == ["research_step"]

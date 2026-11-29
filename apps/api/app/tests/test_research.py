@@ -145,7 +145,26 @@ def test_build_queries_accepts_nested_briefs() -> None:
     project_wrapper = {"project": {"primary_platform": "shipinhao"}}
     queries = guard.build_queries(wrapper, project_wrapper, "")
     assert queries, "nested brief must still produce queries"
-    assert any("试了十件" in q for q in queries)
+    # platform-first template: 视频号 + domain + operations
+    assert any("视频号" in q for q in queries)
+    assert any("职场女性" in q or "内容运营" in q for q in queries)
+
+
+def test_build_queries_are_short_enough_to_search() -> None:
+    """Measured: stitched sentences score 0.07–0.32 on Tavily; short phrases score 0.5+."""
+    dna = {
+        "audience": "38–50 岁职场女性，久坐偏梨形，身高 158–168，常抱怨试了十件没一件合适",
+        "pain_points": ["试了十件没一件合适"],
+        "products_services": ["通勤套装", "版型改造"],
+        "identity": {"行业": "服装零售"},
+    }
+    queries = guard.build_queries({"dna": dna}, {"primary_platform": "shipinhao"}, "")
+    assert queries
+    for q in queries:
+        assert len(q) <= 40, q
+    # colloquial complaint must not become the query when a topic phrase exists
+    assert not any("试了十件" in q for q in queries)
+    # platform name appears in its Chinese form (measured to score higher)
     assert any("视频号" in q for q in queries)
 
 
@@ -153,3 +172,102 @@ def test_build_queries_never_returns_empty_with_an_objective() -> None:
     assert guard.build_queries(None, None, "杭州职场女性通勤穿搭") == ["杭州职场女性通勤穿搭"]
     fallback = guard.build_queries({"dna": None}, {"primary_platform": "shipinhao"}, "项目目标：通勤版型号：把品牌 DNA 落成策略")
     assert fallback and "shipinhao" not in fallback[0]
+
+
+# ------------------------------------------------------------------ Tavily
+def test_tavily_maps_provider_scores_and_modes(monkeypatch, enabled_search) -> None:
+    from app.ai.research import tavily
+
+    enabled_search.search_provider = "tavily"
+    enabled_search.tavily_api_key = "tvly-test"
+    from app.ai.research import reset_state
+
+    reset_state()
+
+    class Resp:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {
+                "results": [
+                    {"title": "梨形身材通勤装怎么选", "url": "https://zh.hu.com/a", "content": "版型要点", "score": 0.72},
+                    {"title": "无关广告推送", "url": "https://ads.example/b", "content": "buy now", "score": 0.1},
+                ]
+            }
+
+    monkeypatch.setattr(tavily.httpx, "post", lambda *a, **k: Resp())
+    from app.ai import research
+
+    result = research.search("梨形身材 通勤装 版型")
+    assert result.provider == "tavily"
+    assert [s.url for s in result.sources] == ["https://zh.hu.com/a"]
+    assert result.sources[0].relevance == 0.72
+    assert result.mode == "weak"  # single source below the strong threshold
+    assert any("Tavily 分数阈值" in n for n in result.notes)
+
+
+def test_tavily_errors_are_explicit(monkeypatch, enabled_search) -> None:
+    from app.ai.research import tavily
+
+    enabled_search.search_provider = "tavily"
+    enabled_search.tavily_api_key = "tvly-test"
+
+    class Resp:
+        status_code = 401
+        text = "unauthorized"
+
+        @staticmethod
+        def json():
+            return {}
+
+    monkeypatch.setattr(tavily.httpx, "post", lambda *a, **k: Resp())
+    from app.ai import research
+
+    research.reset_state()
+    import app.ai.research.tavily as tmod
+
+    monkeypatch.setattr(tmod, "TavilyUnavailable", research.ResearchUnavailable, raising=False)
+    with pytest.raises(research.ResearchUnavailable) as exc:
+        research.search("q")
+    assert "无效或已停用" in str(exc.value)
+
+
+def test_availability_reports_missing_tavily_key(enabled_search) -> None:
+    enabled_search.search_provider = "tavily"
+    enabled_search.tavily_api_key = ""
+    from app.ai.research import availability
+
+    usable, reason = availability()
+    assert usable is False
+    assert reason and "TAVILY_API_KEY" in reason
+
+
+def test_demo_mode_gives_replayable_artifacts() -> None:
+    """With DEMO_MODE the pipeline replays stored outputs: every path works without a model."""
+    from app.ai.providers.registry import clear_provider_cache, get_provider
+    from app.core.config import get_settings
+
+    clear_provider_cache()
+
+    settings = get_settings()
+    previous = settings.llm_provider
+    settings.llm_provider = "demo_adapter"
+    try:
+        provider = get_provider()
+        assert provider.name == "demo"
+        result = provider.generate_structured(
+            system="s", user="u", json_schema={"type": "object", "properties": {"summary": {"type": "string"}}}
+        )
+        assert result.parsed is not None
+        assert "summary" in result.parsed
+        assert result.warnings, "demo output must be labelled as demo"
+    finally:
+        settings.llm_provider = previous
+        clear_provider_cache()
+
+
+def test_audience_keywords_strip_numbers_and_keep_topic_word() -> None:
+    assert guard._audience_phrase("38–50 岁职场女性，久坐偏梨形") == "职场女性"
+    assert guard._audience_phrase("Z 世代大学生") == "大学生"
+    assert guard._audience_phrase("") == ""

@@ -370,8 +370,7 @@ class TaskRunner:
         return section.get("project") if section else None
 
     def _run_search(self, task: AgentTask) -> dict[str, Any]:
-        from app.ai.research import guard
-        from app.ai.research.wigolo import ResearchUnavailable, search
+        from app.ai.research import ResearchUnavailable, guard, search
 
         brief = task.input_json.get("brand_brief") if isinstance(task.input_json.get("brand_brief"), dict) else None
         project = task.input_json.get("project") if isinstance(task.input_json.get("project"), dict) else None

@@ -66,7 +66,8 @@ PROMPTS: dict[str, dict[str, str]] = {
 - 每个支柱给 2–4 个 example_angles（示例角度，不是完整选题）。
 - success_metrics 必须是可观测的：没有基线就写「需建立基线：<指标>」。
 - cadence 要能落地：按个人/小店的实际产能写，不要写「每日一更」这种做不到的。
-- research_refs：若上下文显示没有检索能力，填空数组，并在 warnings 写「未使用外部检索」。
+- research_refs：把「上一步研究产出」里 sources_used 的 URL 原样列进来（最多 6 条）；
+  没有来源就填空数组，并在 warnings 写明未使用外部检索。
 - risks 写执行层面的真实风险（产能、出镜限制、内容同质化等）。
 - summary 两三句话说明这套策略怎么把品牌 DNA 落到这个项目上。
 - 全部中文。""",

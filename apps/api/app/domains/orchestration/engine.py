@@ -243,9 +243,21 @@ def _node_input(plan: AgentTaskPlan, node: AgentTaskNode, nodes: dict[str, Agent
         if dep.status == "succeeded" and dep.output_json:
             parts.append(f"上一步「{dep.label}」产出：")
             parts.append(_summarise(dep.output_json))
+            if dep_key == "research":
+                urls = [u for u in (dep.output_json.get("sources_used") or []) if isinstance(u, str) and u.startswith("http")]
+                if urls:
+                    parts.append("研究来源（请在 research_refs 中原样引用）：\n" + "\n".join(urls[:6]))
         elif dep.status == "skipped":
             parts.append(f"上一步「{dep.label}」已跳过（{dep.skipped_reason}），请据此调整，不要假装做过研究。")
     return {"instruction": "\n\n".join(parts)}
+
+
+def _source_ledger(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        {"url": url, "origin": "research_step"}
+        for url in (payload.get("sources_used") or [])
+        if isinstance(url, str) and url.startswith("http")
+    ]
 
 
 def _summarise(payload: dict[str, Any]) -> str:
@@ -327,6 +339,11 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
             task_input["project_id"] = str(project.id)
     if template_step and (template_step.with_strategy or template_step.with_project) and plan.project_id:
         task_input["project_id"] = str(plan.project_id)
+    # Hand the *retrieved* sources to whatever persists this step's artifact (the model
+    # tends to cite whatever it remembers, including platforms we never retrieved).
+    research = by_key.get("research")
+    if research is not None and research.status == "succeeded" and research.output_json:
+        task_input["research_sources"] = _source_ledger(research.output_json)
 
     _recompute_upstream(db, plan, node, by_key)
 
@@ -369,6 +386,10 @@ def _node_input(plan: AgentTaskPlan, node: AgentTaskNode, by_key: dict[str, Agen
         if dep.status == "succeeded" and dep.output_json:
             parts.append(f"上一步「{dep.label}」产出：")
             parts.append(_summarise(dep.output_json))
+            if dep_key == "research":
+                urls = [u for u in (dep.output_json.get("sources_used") or []) if isinstance(u, str) and u.startswith("http")]
+                if urls:
+                    parts.append("研究来源（请在 research_refs 中原样引用）：\n" + "\n".join(urls[:6]))
         elif dep.status == "skipped":
             parts.append(f"上一步「{dep.label}」已跳过（{dep.skipped_reason}），请据此调整，不得声称做过该步骤。")
     return {"instruction": "\n\n".join(parts)}

@@ -69,6 +69,9 @@ def _persist_strategy_draft(db: Session, task: AgentTask, output: dict[str, Any]
 
     draft = ContentStrategyDraft.model_validate(output)
     normalized = strategy_logic.from_ai_draft(draft)
+    # Sources actually retrieved for this step (the plan node's upstream), not just what
+    # the model remembered to cite.
+    task_sources = (task.input_json or {}).get("research_sources") or []
     project_service.create_strategy(
         db,
         workspace_id=task.workspace_id,
@@ -79,7 +82,7 @@ def _persist_strategy_draft(db: Session, task: AgentTask, output: dict[str, Any]
         source="ai",
         task_id=task.id,
         plan_id=_plan_id_for(task),
-        sources=[{"note": "AI 生成，未使用外部检索"}],
+        sources=task_sources,
     )
 
 

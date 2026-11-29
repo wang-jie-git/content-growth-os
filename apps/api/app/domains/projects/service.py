@@ -212,6 +212,12 @@ def create_strategy(
     if project.status == "archived":
         raise Conflict("已归档项目不能新建策略")
     normalized = strategy_logic.normalize(strategy_json)
+    allowed = [str(x.get("url")) for x in (sources or []) if isinstance(x, dict)]
+    fabricated = validate_citations(normalized, allowed)
+    if fabricated:
+        normalized["research_refs"] = [r for r in normalized["research_refs"] if r not in fabricated]
+        normalized["warnings"] = [*normalized.get("warnings", []), f"已剔除 {len(fabricated)} 条不在检索结果内的引用"]
+    ledger = collect_sources(normalized, sources)
     strategy = ProjectStrategy(
         workspace_id=workspace_id,
         project_id=project_id,
@@ -219,7 +225,7 @@ def create_strategy(
         strategy_json=normalized,
         summary=summary,
         checks=strategy_logic.run_checks(normalized, _brand_dna(db, project)),
-        sources=sources or [],
+        sources=ledger,
         status="draft",
         source=source,
         task_id=task_id,
@@ -416,6 +422,39 @@ def _brand_dna(db: Session, project: ContentProject) -> dict[str, Any] | None:
 
     profile = brand_service.current_profile(db, project.brand_id)
     return profile.profile_json.get("dna") if profile else None
+
+
+def validate_citations(strategy_json: dict[str, Any], allowed: list[str]) -> list[str]:
+    """Citations must come from what the research step actually retrieved.
+
+    Observed: the model cited facebook/instagram search results it never received,
+    which would turn the source ledger into fiction. Anything outside the allowed set
+    is dropped and reported.
+    """
+    allowed_set = {u for u in allowed if isinstance(u, str) and u.startswith("http")}
+    refs = [r for r in (strategy_json.get("research_refs") or []) if isinstance(r, str)]
+    if not allowed_set:
+        return []  # nothing to validate against; caller reports "no external sources"
+    unknown = [r for r in refs if r.startswith("http") and r not in allowed_set]
+    return unknown
+
+
+def collect_sources(strategy_json: dict[str, Any], sources: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """Source ledger for a strategy version, provider sources first.
+
+    Order matters: the retrieved list is the ground truth, so it must win the "origin"
+    label. Using ``setdefault`` on the model's URLs first made every entry look
+    ``model_cited`` and hid where a source actually came from.
+    """
+    ledger: dict[str, dict[str, Any]] = {}
+    for entry in sources or []:
+        url = str(entry.get("url") or "")
+        if url.startswith("http"):
+            ledger[url] = {**entry, "origin": entry.get("origin") or "provider"}
+    for ref in strategy_json.get("research_refs") or []:
+        if isinstance(ref, str) and ref.startswith("http"):
+            ledger.setdefault(ref, {"url": ref, "origin": "model_cited"})
+    return list(ledger.values())
 
 
 def strategy_context(db: Session, project: ContentProject) -> dict[str, Any]:

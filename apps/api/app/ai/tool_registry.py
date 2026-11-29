@@ -38,7 +38,7 @@ def unavailable_reason(tool_key: str) -> str | None:
     """Why a *registered* tool cannot actually be used right now (None = usable)."""
     if tool_key not in REQUIRES_PROVIDER:
         return None
-    from app.ai.research.wigolo import availability
+    from app.ai.research import availability
 
     usable, reason = availability()
     return None if usable else reason

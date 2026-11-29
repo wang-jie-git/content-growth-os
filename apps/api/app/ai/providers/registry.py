@@ -14,6 +14,10 @@ from app.core.config import Settings, get_settings
 def _build(provider: str, base_url: str, api_key: str, model: str, timeout: float, max_tokens: int) -> AIProvider:
     if provider == "mock":
         return MockProvider(default_model=model)
+    if provider == "demo_adapter":
+        from app.ai.providers.demo import DemoProvider
+
+        return DemoProvider(default_model="demo-replay")
     return OpenAICompatibleProvider(
         name="agnes" if "agnes" in base_url else "openai_compatible",
         base_url=base_url,
@@ -26,6 +30,8 @@ def _build(provider: str, base_url: str, api_key: str, model: str, timeout: floa
 
 def get_provider(settings: Settings | None = None) -> AIProvider:
     s = settings or get_settings()
+    if s.llm_provider == "demo_adapter" and s.app_env == "prod":
+        raise ValueError("LLM_PROVIDER=demo_adapter 不允许在生产环境启用（回放样例会冒充实时生成）")
     return _build(
         s.llm_provider,
         s.llm_base_url,
@@ -34,6 +40,11 @@ def get_provider(settings: Settings | None = None) -> AIProvider:
         s.llm_request_timeout_seconds,
         s.llm_max_tokens,
     )
+
+
+def clear_provider_cache() -> None:
+    """Test/ops hook: forget cached provider instances after a config change."""
+    _build.cache_clear()
 
 
 def resolve_model(tier: str, settings: Settings | None = None) -> str:

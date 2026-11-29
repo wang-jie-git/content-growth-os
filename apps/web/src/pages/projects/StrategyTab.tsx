@@ -306,6 +306,27 @@ export function StrategyTab({
           </div>
         </Card>
 
+        {selected.sources.length > 0 ? (
+          <Card className="p-4">
+            <h3 className="font-display text-[16px] text-mist-100">来源台账</h3>
+            <p className="mt-1 text-[11.5px] text-ink-500">
+              这些是研究步骤真实检索到的页面（{selected.sources.length} 条）。标注「检索获取」的可以直接核对。
+            </p>
+            <ul className="mt-2 space-y-1 text-[12px]">
+              {selected.sources.slice(0, 6).map((src) => (
+                <li key={src.url} className="truncate">
+                  <span className="mr-1 text-ink-600">{src.origin === 'research_step' ? '●' : '○'}</span>
+                  <a href={src.url} target="_blank" rel="noreferrer" className="text-mist-300 underline decoration-ink-600 hover:text-ember-400">
+                    {src.url.length > 70 ? `${src.url.slice(0, 70)}…` : src.url}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ) : (
+          <p className="text-[12px] text-gold-400">本版本无外部来源：结论来自品牌资料与推断，请勿当作行业事实引用。</p>
+        )}
+
         {strategyTask.data ? (
           <p className="text-[11.5px] text-ink-500">
             生成：{strategyTask.data.model_name} · {strategyTask.data.duration_ms ? `${(strategyTask.data.duration_ms / 1000).toFixed(1)}s` : '—'} ·{' '}

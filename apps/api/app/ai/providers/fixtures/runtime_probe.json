@@ -1,0 +1,13 @@
+{
+  "echo": "服装店升级实战",
+  "summary": "运行时自检通过：成功解析工作区与产品规则上下文，确认当前任务类型为 runtime_probe，所有必要章节均已正确加载。",
+  "warnings": [],
+  "assumptions": [],
+  "context_seen": [
+    "product_rules",
+    "workspace",
+    "agent_contract"
+  ],
+  "schema_version": "1.0",
+  "missing_information": []
+}
