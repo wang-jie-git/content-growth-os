@@ -87,9 +87,9 @@ class ResearchFinding(BaseModel):
 class ResearchBriefDraft(AgentOutput):
     findings: list[ResearchFinding] = Field(description="研究结论，必须区分有来源与内部推断")
     key_points: list[str] = Field(description="可直接用于内容的要点")
-    sources_used: list[str] = Field(description="实际使用的来源；没有检索工具时为空数组")
+    sources_used: list[str] = Field(description="实际使用的来源 URL；只能用系统提供的检索结果里的 URL")
     research_available: bool = Field(description="本次是否真的使用了外部检索")
-    mode: str = Field(description="grounded（有来源）或 brainstorming（无检索，仅头脑风暴）")
+    mode: str = Field(description="grounded（有可靠来源）/ weak（来源薄弱，只能称初步观察）/ none（没有可用来源）")
 
 
 class StrategyReviewDraft(AgentOutput):

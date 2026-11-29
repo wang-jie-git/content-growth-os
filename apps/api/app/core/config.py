@@ -51,9 +51,15 @@ class Settings(BaseSettings):
     llm_max_retries: int = 2
     llm_max_tokens: int = 4096
 
-    # --- external research (V1: none). Agents must not claim research when none. ---
-    search_provider: Literal["none", "wigolo", "tavily"] = "none"
-    search_api_key: str = ""
+    # --- external research. wigolo is a local CLI/MCP; quality is limited (see research/wigolo.py). ---
+    search_provider: Literal["none", "wigolo"] = "none"
+    search_command: str = ""
+    wigolo_search_backend: str = "searxng"
+    # Measured: a single query can take 60–100s when the engine degrades. A timeout alone
+    # would stall a whole plan step, so results are cached and a budget breaker trips.
+    search_timeout_seconds: float = 70.0
+    search_cache_ttl_seconds: int = 3600
+    search_breaker_cooldown_seconds: int = 300
 
     # --- storage (local disk in V1) ---
     storage_backend: Literal["local", "s3"] = "local"

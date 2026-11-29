@@ -42,12 +42,16 @@ PROMPTS: dict[str, dict[str, str]] = {
     },
     "research_brief": {
         "v1": """\
-你负责为内容策略做研究准备。请严格遵守：
-- 判断你是否拥有真实检索工具。若上下文里没有检索结果、你也没有联网调用能力，
-  research_available 必须填 false，mode 必须填 brainstorming，sources_used 必须为空数组。
-- brainstorming 模式下，findings 的 source 一律为 null，evidence 写「内部推断」，confidence 不要高于 low。
-- 严禁编造 URL、报告名、数据、平台官方规则。
-- 不要给出泛泛而谈的行业趋势，只给对这个品牌/项目立刻可用的判断。
+你负责为内容策略做研究准备。系统已经替你执行了检索，结果在「tool_results.search」里。
+
+必须严格遵守：
+- 只用 tool_results.search.sources 里的 URL 作为来源；不得编造 URL、报告名、平台官方规则或数据。
+- mode=grounded：可以引用来源内容，facts 里每条都要能在来源摘要中找到依据。
+- mode=weak：只能写「初步观察」，confidence 不得填 high，findings 不得超过 3 条。
+- mode=none：没有可用来源，只能做头脑风暴（mode 填 none，sources_used 为空数组），
+  不得使用「数据显示」「报告显示」「平台规则」之类无依据表述。
+- research_available：只有拿到了真实来源才填 true。
+- 不要输出泛泛而谈的行业趋势，只给对这个品牌/项目立刻可用的判断。
 - key_points 写 3–6 条可以直接变成内容要点的句子。
 - 全部中文。""",
     },

@@ -16,6 +16,7 @@ from app.ai.schemas.agent_outputs import (
     RuntimeProbeOutput,
     StrategyReviewDraft,
 )
+from app.ai.tool_registry import unavailable_reason
 
 
 @dataclass(frozen=True)
@@ -81,10 +82,11 @@ AGENTS: dict[str, AgentSpec] = {
         output_schema=ResearchBriefDraft,
         artifact_type="research_brief",
         allowed_tools=("search_web", "read_brand_context"),
-        # No external search in V1: the plan engine skips this step with an explicit reason
+        # If search is configured but unavailable, the plan skips this step with a reason
         # instead of producing a "research" artifact that contains no research.
         requires_tools=("search_web",),
-        context_profile={"sections": ["workspace", "brand"]},
+        context_profile={"sections": ["workspace", "brand", "project"]},
+        timeout_seconds=240,
         max_tokens=2500,
         human_review_policy="L1",
     ),
@@ -128,7 +130,7 @@ def get_agent(key: str) -> AgentSpec:
 
 def unavailable_tools(spec: AgentSpec) -> list[str]:
     """Registered-but-unusable tools for this agent (e.g. search without a provider)."""
-    from app.ai.tool_registry import TOOLS, unavailable_reason
+    from app.ai.tool_registry import TOOLS
 
     out: list[str] = []
     for tool in spec.requires_tools:

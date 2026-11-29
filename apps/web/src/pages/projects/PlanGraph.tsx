@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { Button, Card, StatusPill, formatTime } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
 import type { PlanDetail, PlanNode } from '../../lib/project-types'
+import { ResearchPanel } from './ResearchPanel'
 
 const PLAN_STATUS: Record<string, { tone: string; label: string }> = {
   awaiting_approval: { tone: 'queued', label: '待你批准' },
@@ -138,7 +139,8 @@ function NodeRow({ node, index }: { node: PlanNode; index: number }) {
       ) : null}
       {node.skipped_reason ? <p className="mt-1 text-[12px] text-gold-400">跳过原因：{node.skipped_reason}</p> : null}
       {node.error_message ? <p className="mt-1 text-[12px] text-ember-400">失败：{node.error_message}</p> : null}
-      {summary ? <p className="mt-1 line-clamp-2 text-[12px] text-mist-300">{summary}</p> : null}
+      {node.key === 'research' && node.output_json ? <ResearchPanel node={node} /> : null}
+      {summary && node.key !== 'research' ? <p className="mt-1 line-clamp-2 text-[12px] text-mist-300">{summary}</p> : null}
     </div>
   )
 }

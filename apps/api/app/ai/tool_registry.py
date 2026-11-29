@@ -38,12 +38,10 @@ def unavailable_reason(tool_key: str) -> str | None:
     """Why a *registered* tool cannot actually be used right now (None = usable)."""
     if tool_key not in REQUIRES_PROVIDER:
         return None
-    from app.core.config import get_settings
+    from app.ai.research.wigolo import availability
 
-    s = get_settings()
-    if s.search_provider == "none":
-        return "未配置外部检索 provider（SEARCH_PROVIDER=none）"
-    return None
+    usable, reason = availability()
+    return None if usable else reason
 
 
 TOOLS: dict[str, ToolSpec] = {

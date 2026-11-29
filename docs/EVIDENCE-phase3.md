@@ -83,3 +83,23 @@ $ pnpm exec oxlint src     → 0 errors
 2. 内容支柱只支持「策略批准时同步」；独立增删支柱的 UI 尚未做。
 3. 计划模板只有 `build_strategy` 一种；后续工作流（C/D/E）需逐个定义模板。
 4. 质检报告只存于节点 `output_json`，尚未沉淀为可检索的 `reviews` 表（Phase 9）。
+
+
+---
+
+## 7. 追加：接入 wigolo 后的实测（2026-11-29）
+
+启用 `SEARCH_PROVIDER=wigolo`（后端 searxng）后跑同一工作流：
+
+```
+tool.search :: {"query": "试了十件没一件合适 视频号", "mode": "none", "sources": [], "latency_ms": 40485}
+tool.search :: {"query": "38–50 岁职场女性…视频号 内容", "mode": "none", "sources": [], "latency_ms": 19385}
+research.guard :: {"mode": "none", "violations": [], "allowed_sources": 0}
+```
+
+wigolo 对该查询的原始返回：Microsoft 首页 / YouTube「Karen」合集 / AOL / 微软登录页 / BuzzFeed。
+相关度护栏全部拦下 → `mode=none` → 研究产物明确写"无可用来源，以下是头脑风暴"，
+策略的 `research_refs` 为空且带警告。
+
+**这是预期行为，不是失败**：系统现在能证明"没有研究"，而不是产出一份看起来像研究的幻觉。
+详见 `docs/EVIDENCE-research-wigolo.md` 与 `docs/decisions/ADR-0003-research-provider.md`。

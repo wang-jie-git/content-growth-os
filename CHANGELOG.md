@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.0] — 2026-11-29
+
+### Added — 外部检索接入（wigolo）
+- 检索适配器 `app/ai/research/wigolo.py`：调本机 wigolo CLI，解析日志与结果混排的 stdout。
+- 相关度护栏（bigram 重合度 ≥ 0.55）、三档结果标注（grounded/weak/none）、断路器、1 小时缓存、70s 超时。
+- 工具在**构建 prompt 之前**执行，模型基于真实检索结果作答，而不是猜。
+- 确定性断言核对：无来源时禁止「数据显示/平台规则/据统计」等表述；引用检索结果之外的 URL 记入警告。
+- 计划 UI 新增研究面板：直接显示"有可靠来源 / 来源薄弱 / 无可用来源"，并逐条标注置信度。
+- 检索事件写入任务追踪（`tool.search` / `tool.search_failed` / `research.guard`）。
+
+### Fixed
+- **测试会真的联网**：测试进程加载了开发 `.env`，把 `SEARCH_PROVIDER` 覆盖成 wigolo，单测耗时从 12s 涨到 40s 并可能真调外部检索。测试现在强制 mock provider + 关闭检索，并断言配置正确。
+- **检索查询是垃圾**：三处叠加错误——计划前缀被当成查询、工具在品牌/项目上下文加载之前运行、`brand_context` 的键是 `current_dna` 而代码读 `dna`（静默返回 None）。现查询由品牌受众/痛点 + 平台构造，且最后兜底绝不为空。
+
+### Known limitations
+- 中文查询经 wigolo 基本拿不到可靠结果，研究步骤多会落为 `none`（诚实降级）。详见 `docs/decisions/ADR-0003-research-provider.md`。
+
 ## [0.3.0] — 2026-11-29
 
 ### Added — Phase 3 项目、策略与多 Agent 编排

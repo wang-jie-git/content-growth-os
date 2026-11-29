@@ -30,6 +30,7 @@ from app.domains.ai_runtime.models import (
     AgentEvent,
     AgentTask,
     AgentTaskRun,
+    AgentToolRun,
     AgentUsageRecord,
 )
 from app.domains.identity.models import User, Workspace, WorkspaceMember
@@ -167,7 +168,15 @@ class TaskRunner:
         if member is None:
             member = WorkspaceMember(workspace_id=workspace.id, user_id=user.id, role="viewer")
 
+        # Tools the agent may need must run BEFORE the prompt is built, so the model
+        # reasons over real evidence instead of guessing what the web might say.
+        tool_context = self._run_task_tools(task, spec)
+
         instruction = str(task.input_json.get("instruction") or "（无额外指令）")
+        if tool_context:
+            extra_tools = {"tool_results": tool_context}
+        else:
+            extra_tools = {}
         extra = {k: v for k, v in task.input_json.items() if k not in ("instruction",)}
 
         # Domain sections are loaded here, workspace-scoped, so agents get the same
@@ -180,6 +189,7 @@ class TaskRunner:
                 section = load_project_section(self.db, task.workspace_id, uuid.UUID(str(project_id_raw)))
                 if section is not None:
                     extra.setdefault("project", section)
+                    extra.setdefault("project_brief", section.get("project"))
                 extra["project_id"] = str(project_id_raw)
 
         if "brand" in spec.context_profile.get("sections", ()):
@@ -194,7 +204,10 @@ class TaskRunner:
                 extra["brand_id"] = brand_id_raw
             if section is not None:
                 extra.setdefault("brand", section)
+                extra.setdefault("brand_brief", {"dna": section.get("current_dna"), "name": section.get("brand", {}).get("name")})
 
+        if extra_tools:
+            extra = {**extra, **extra_tools}
         ctx = ContextBuilder(self.db).build(
             workspace=workspace,
             member=member,
@@ -288,6 +301,8 @@ class TaskRunner:
                 ) from second_error
 
         output = validated.model_dump()
+        if spec.key == "content_researcher":
+            output = self._enforce_research_claims(task, output, tool_context)
         task.output_json = output
         task.artifact_type = spec.artifact_type
         task.warnings = [*task.warnings, *(result.warnings or []), *output.get("warnings", [])]
@@ -300,6 +315,147 @@ class TaskRunner:
         persist_artifact(self.db, task, output)
         self._event(task, "task.artifact_persisted", {"artifact_type": spec.artifact_type})
         self.db.commit()
+
+    def _run_task_tools(self, task: AgentTask, spec: Any) -> dict[str, Any] | None:
+        """Execute the agent's required tools through the policy gate.
+
+        Only tools declared in ``requires_tools`` are run, each one through
+        ``ToolGate.check``. A denied/unavailable tool raises and the step fails loudly
+        (the plan engine turns an optional step failure into a skip with the reason).
+        """
+        needed = list(getattr(spec, "requires_tools", ()) or ())
+        if not needed:
+            return None
+        from app.ai.tool_registry import ToolGate
+
+        gate = ToolGate(self.db)
+        for tool_key in needed:
+            gate.check(agent_key=spec.key, allowed_tools=spec.allowed_tools, tool_key=tool_key)
+        if "search_web" in needed:
+            return self._run_search(task)
+        return None
+
+    def _brand_brief_from_db(self, task: AgentTask) -> dict[str, Any] | None:
+        """Domain sections are loaded below, but tools run *before* that; read the brief here."""
+        brand_id = task.input_json.get("brand_id")
+        if not brand_id:
+            return None
+        from app.ai.orchestration.sections import load_brand_section
+
+        section = load_brand_section(self.db, task.workspace_id, uuid.UUID(str(brand_id)))
+        if section is None:
+            return None
+        # brand_context() exposes the approved DNA under ``current_dna``; reading the wrong
+        # key silently degrades search queries to the project objective — keep them in sync.
+        return {"dna": section.get("current_dna"), "name": section.get("brand", {}).get("name")}
+
+    def _instruction_for(self, task: AgentTask) -> str:
+        """Step instruction with the plan's own preamble stripped.
+
+        The plan puts ``项目目标：<plan objective>`` first; for search queries that preamble
+        is noise, so we keep only the step-specific part when there is one.
+        """
+        raw = str(task.input_json.get("instruction") or "")
+        lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+        step_lines = [ln for ln in lines if not ln.startswith("项目目标：")]
+        return "\n".join(step_lines) or (lines[0] if lines else "")
+
+    def _project_brief_from_db(self, task: AgentTask) -> dict[str, Any] | None:
+        project_id = task.input_json.get("project_id") or (str(task.project_id) if task.project_id else None)
+        if not project_id:
+            return None
+        from app.ai.orchestration.sections import load_project_section
+
+        section = load_project_section(self.db, task.workspace_id, uuid.UUID(str(project_id)))
+        return section.get("project") if section else None
+
+    def _run_search(self, task: AgentTask) -> dict[str, Any]:
+        from app.ai.research import guard
+        from app.ai.research.wigolo import ResearchUnavailable, search
+
+        brief = task.input_json.get("brand_brief") if isinstance(task.input_json.get("brand_brief"), dict) else None
+        project = task.input_json.get("project") if isinstance(task.input_json.get("project"), dict) else None
+        if brief is None:
+            brief = self._brand_brief_from_db(task)
+        if project is None:
+            project = self._project_brief_from_db(task)
+        objective = self._instruction_for(task)[:200]
+        queries = guard.build_queries(brief, project, objective)
+        if not queries:
+            queries = [" ".join(objective.split())[:24]]
+
+        attempts: list[dict[str, Any]] = []
+        best: dict[str, Any] | None = None
+        for q in queries[:2]:  # bounded: at most two attempts, never a search loop
+            try:
+                result = search(q)
+            except ResearchUnavailable as exc:
+                attempts.append({"query": q, "error": str(exc)})
+                self._event(task, "tool.search_failed", {"query": q, "error": str(exc)})
+                self.db.commit()
+                continue
+            payload = result.to_dict()
+            attempts.append(payload)
+            self._event(
+                task,
+                "tool.search",
+                {
+                    "query": q,
+                    "mode": payload["mode"],
+                    "sources": [s["url"] for s in payload["sources"]],
+                    "latency_ms": payload["latency_ms"],
+                },
+            )
+            self.db.commit()
+            if result.usable:
+                best = payload
+                break
+            best = best or payload
+
+        if best is None:
+            raise ResearchUnavailable("检索工具不可用：" + "；".join(a.get("error", "") for a in attempts))
+
+        self.db.add(
+            AgentToolRun(
+                workspace_id=task.workspace_id,
+                task_id=task.id,
+                tool_key="search_web",
+                arguments={"queries": queries[:2]},
+                outcome="ok",
+                output_json={"mode": best.get("mode"), "sources": len(best.get("sources") or [])},
+                duration_ms=sum(int(a.get("latency_ms") or 0) for a in attempts),
+            )
+        )
+        self.db.commit()
+        return {"search": best, "attempts": attempts, "queries": queries[:2]}
+
+    def _enforce_research_claims(
+        self, task: AgentTask, output: dict[str, Any], tool_context: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        """Deterministic post-check: claims must match the evidence we actually have."""
+        from app.ai.research import guard
+
+        search_block = (tool_context or {}).get("search") or {}
+        mode = str(search_block.get("mode") or "none")
+        allowed = [s.get("url") for s in (search_block.get("sources") or []) if s.get("url")]
+
+        output["mode"] = mode
+        output["research_available"] = mode in ("grounded", "weak") and bool(allowed)
+        claims = [
+            str(output.get("summary") or ""),
+            *[str(f.get("claim") or "") + " " + str(f.get("evidence") or "") for f in output.get("findings") or []],
+            *[str(k) for k in output.get("key_points") or []],
+        ]
+        problems = guard.check_claims(claims, allowed, mode)
+        if problems:
+            output["warnings"] = [*output.get("warnings", []), *problems]
+            if mode == "none":
+                # No evidence at all: strip the fabricated confidence instead of shipping it.
+                output["findings"] = [f for f in output.get("findings") or [] if str(f.get("source") or "") in ("", "None")]
+                output["sources_used"] = []
+        self._event(task, "research.guard", {"mode": mode, "violations": problems, "allowed_sources": len(allowed)})
+        self.db.commit()
+        return output
 
     def _record_usage(self, task: AgentTask, result: ProviderResult) -> None:
         task.prompt_tokens = (task.prompt_tokens or 0) + (result.prompt_tokens or 0)

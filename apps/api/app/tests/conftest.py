@@ -12,13 +12,21 @@ os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://cgos:cgos_dev_pw@127.0.0.1:15532/cgos_test")
 os.environ.setdefault("JWT_SECRET", "test-secret-0123456789abcdef")
 os.environ["LLM_PROVIDER"] = "mock"
+# Tests must never reach the network: no web search, ever.
+os.environ["SEARCH_PROVIDER"] = "none"
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.config import get_settings
 from app.db.base import Base
 
+get_settings.cache_clear()
+
 TEST_DB_URL = os.environ["DATABASE_URL"]
+
+assert get_settings().search_provider == "none", "tests must run with web search disabled"
+assert get_settings().llm_provider == "mock", "tests must run with the mock provider"
 
 
 @pytest.fixture(scope="session", autouse=True)

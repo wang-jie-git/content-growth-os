@@ -38,6 +38,8 @@ class StepTemplate:
     optional: bool = False
     with_brand: bool = False
     with_strategy: bool = False
+    # Reaches the context builder but never runs as a tool (``requires_tools`` stays empty).
+    with_project: bool = False
 
 
 @dataclass(frozen=True)
@@ -58,6 +60,8 @@ WORKFLOWS: dict[str, WorkflowTemplate] = {
                 agent_key="content_researcher",
                 task_type="research_brief",
                 optional=True,
+                with_brand=True,
+                with_project=True,
             ),
             StepTemplate(
                 key="strategy",
@@ -321,7 +325,7 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
         if project is not None:
             task_input["brand_id"] = str(project.brand_id)
             task_input["project_id"] = str(project.id)
-    if template_step and template_step.with_strategy and plan.project_id:
+    if template_step and (template_step.with_strategy or template_step.with_project) and plan.project_id:
         task_input["project_id"] = str(plan.project_id)
 
     _recompute_upstream(db, plan, node, by_key)
