@@ -13,6 +13,7 @@ import json
 import logging
 import time
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -22,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.ai.agent_registry import get_agent, schema_for_task_type
 from app.ai.orchestration.context_builder import PRODUCT_RULES, ContextBuilder
 from app.ai.prompts.templates import get_prompt
-from app.ai.providers.base import AIProvider, ProviderError_, ProviderResult
+from app.ai.providers.base import AIProvider, ProviderError_, ProviderResult, TaskCancelled
 from app.ai.providers.registry import get_provider, resolve_model
 from app.ai.schemas.base import to_json_schema, validate_output
 from app.core.errors import AppError, ValidationFailed
@@ -128,6 +129,13 @@ class TaskRunner:
             run.finished_at = _now()
             run.duration_ms = int((time.perf_counter() - started) * 1000)
             self._finish(task, "succeeded")
+        except TaskCancelled as exc:
+            # The request really was aborted (not merely "we stopped waiting").
+            run.status = "cancelled"
+            run.error_json = {"code": "CANCELLED", "message": str(exc)}
+            run.finished_at = _now()
+            run.duration_ms = int((time.perf_counter() - started) * 1000)
+            self._finish(task, "cancelled", code="CANCELLED", message=str(exc))
         except ProviderError_ as exc:
             run.status = "failed"
             run.error_json = {"code": exc.code, "message": exc.message, "retryable": exc.retryable}
@@ -283,6 +291,7 @@ class TaskRunner:
         task.prompt_version = spec.prompt_version
         self.db.commit()
 
+        self._raise_if_cancelled(task)  # checkpoint 1: before the first call
         result = self.provider.generate_structured(
             system=full_system,
             user=user_prompt,
@@ -290,6 +299,7 @@ class TaskRunner:
             model=model,
             max_tokens=spec.max_tokens,
             timeout=float(spec.timeout_seconds),
+            should_cancel=self._cancel_probe(task),
         )
         run.raw_output = result.text
         self._record_usage(task, result)
@@ -357,6 +367,10 @@ class TaskRunner:
             output = self._check_growth_review(task, output)
         if spec.key == "content_researcher":
             output = self._enforce_research_claims(task, output, tool_context)
+        # Final guard: even if the abort failed or arrived late, a cancelled task must
+        # never persist its result nor advance the plan. This layer is independent of
+        # provider cancellation capability.
+        self._raise_if_cancelled(task)
         task.output_json = output
         task.artifact_type = spec.artifact_type
         task.warnings = [*task.warnings, *(result.warnings or []), *output.get("warnings", [])]
@@ -369,6 +383,26 @@ class TaskRunner:
         persist_artifact(self.db, task, output)
         self._event(task, "task.artifact_persisted", {"artifact_type": spec.artifact_type})
         self.db.commit()
+
+    def _cancel_probe(self, task: AgentTask) -> Callable[[], bool]:
+        """Read ``cancel_requested`` from the database, not from the in-memory object.
+
+        The cancel endpoint runs in a different session/worker, so the loaded task
+        instance would never see the update.
+        """
+        from sqlalchemy import select as _select
+
+        task_id = task.id
+
+        def probe() -> bool:
+            row = self.db.execute(_select(AgentTask.cancel_requested).where(AgentTask.id == task_id)).scalar()
+            return bool(row)
+
+        return probe
+
+    def _raise_if_cancelled(self, task: AgentTask) -> None:
+        if self._cancel_probe(task)():
+            raise TaskCancelled("取消请求已生效")
 
     def _run_task_tools(self, task: AgentTask, spec: Any) -> dict[str, Any] | None:
         """Execute the agent's required tools through the policy gate.

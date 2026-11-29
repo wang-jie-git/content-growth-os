@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.13.0] — 2026-11-29
+
+### Fixed — M-3 取消不能真正中断模型请求（Phase 9）
+- 根因：同步 `httpx.post` 无可取消句柄，取消只改数据库状态。
+- 实测结论：线程轮询、`client.close()`、强制关 socket **都无法终止已发出的请求**
+  （本地延迟服务器记录 `finished=1`）；只有 `asyncio` 取消 task 能真正断开连接
+  （服务端 `finished=0`）。
+- 改造：`openai_compatible` 的请求改用 `asyncio` + `httpx.AsyncClient`，
+  每 200ms 检查取消标志并 `task.cancel()`；接口新增可选 `should_cancel`。
+- `TaskCancelled` 独立于 `ProviderError`，任务标记 `cancelled` 而非 `failed`。
+- **写入前最终防线**独立于 provider 能力：即使中断失败，取消后也不落库、不推进 plan。
+- 新增 `cancel_capable` / `cancel_note` 能力声明，**不假装服务端已停止计费**。
+
+### Removed
+- M-2：`advance()` 中的 `and False` 死代码。
+
+### Added
+- `test_phase9_cancellation.py`：7 个基于**真实本地延迟服务器**的测试。
+
+**未引入的状态或架构变更**：任务状态、队列、调度、业务流程均未改动。
+
 ## [0.12.0] — 2026-11-29
 
 ### Added — Phase 8 诊断与知识沉淀（ADR-0005）

@@ -475,13 +475,6 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
         rows = insights_service.list_insights(db, plan.workspace_id, project_id=plan.project_id)
         task_input["insight_ids"] = [str(i.id) for i in rows]
 
-    if node.task_type == "growth_review" and False:
-        from app.domains.insights import service as insights_service
-
-        pid = plan.project_id
-        data = insights_service.analytics(db, plan.workspace_id, project_id=pid)
-        task_input["metric_ids"] = data["metric_ids"]
-
     if node.task_type in ("script_generate", "production_plan"):
         content_id = _content_id_from(plan.objective)
         if content_id:
