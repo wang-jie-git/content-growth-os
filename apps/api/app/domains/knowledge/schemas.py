@@ -1,0 +1,40 @@
+"""Knowledge schemas (ADR-0005)."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class KnowledgeCreateIn(BaseModel):
+    scope_type: str = Field(default="workspace")
+    scope_id: uuid.UUID | None = None
+    category: str
+    title: str = Field(min_length=1, max_length=240)
+    body: str = Field(min_length=1)
+    confidence: str = "low"
+    expires_at: datetime | None = None
+
+
+class KnowledgeStatusIn(BaseModel):
+    status: str
+
+
+class KnowledgeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    scope_type: str
+    scope_id: uuid.UUID | None
+    category: str
+    title: str
+    body: str
+    source_type: str
+    source_ids: list[str]
+    confidence: str
+    status: str
+    expires_at: datetime | None
+    approved_at: datetime | None
+    created_at: datetime

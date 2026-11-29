@@ -206,6 +206,22 @@ class TaskRunner:
                 extra.setdefault("brand", section)
                 extra.setdefault("brand_brief", {"dna": section.get("current_dna"), "name": section.get("brand", {}).get("name")})
 
+        if "knowledge" in spec.context_profile.get("sections", ()):
+            # Only APPROVED, unexpired, in-scope knowledge may reach the model (ADR-0005).
+            from app.domains.knowledge import service as knowledge_service
+
+            brand_raw = task.input_json.get("brand_id")
+            project_raw = task.input_json.get("project_id") or (str(task.project_id) if task.project_id else None)
+            extra.setdefault(
+                "knowledge",
+                knowledge_service.active_knowledge(
+                    self.db,
+                    task.workspace_id,
+                    brand_id=uuid.UUID(str(brand_raw)) if brand_raw else None,
+                    project_id=uuid.UUID(str(project_raw)) if project_raw else None,
+                ),
+            )
+
         if "metrics" in spec.context_profile.get("sections", ()):
             # The analyst must see the same sufficiency verdict the API computes, so it
             # cannot "discover" a trend in 15 views.

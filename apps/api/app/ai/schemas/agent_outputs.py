@@ -214,13 +214,49 @@ class InsightRecommendation(BaseModel):
 class GrowthReviewDraft(AgentOutput):
     """Blueprint §7.20 insights: facts / hypotheses / recommendations kept separate."""
 
-    insight_type: str = Field(description="growth_review")
     title: str = Field(description="一句话概括这次复盘")
     facts: list[InsightFact] = Field(description="只能来自给定数据的观察")
     hypotheses: list[InsightHypothesis] = Field(description="对事实的解释，必须可验证")
     recommendations: list[InsightRecommendation] = Field(description="下一步动作")
     confidence: str = Field(description="low / medium / high；数据不足时必须是 low")
     data_sufficiency: str = Field(description="原样回填输入的充分性等级，不要自己判断")
+
+
+class DiagnosedIssue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    symptom: str = Field(description="观察到的表面现象，必须能在数据里指到")
+    cause: str = Field(description="推断的原因；标明是推断，不是已证实")
+    evidence: list[str] = Field(description="支撑这个判断的指标或事实；没有就填空数组")
+    severity: str = Field(description="high / medium / low")
+
+
+class DiagnosisDraft(AgentOutput):
+    """Diagnostician output: symptom → cause → what would prove it."""
+
+    title: str = Field(description="一句话概括诊断")
+    facts: list[InsightFact] = Field(description="数据里能直接看到的事实")
+    hypotheses: list[InsightHypothesis] = Field(description="对原因的可验证推测")
+    recommendations: list[InsightRecommendation] = Field(description="下一步动作")
+    confidence: str = Field(description="low / medium / high")
+    data_sufficiency: str = Field(description="原样回填输入的充分性等级")
+    issues: list[DiagnosedIssue] = Field(description="按严重程度排序的问题清单，最多 5 条")
+
+
+class KnowledgeProposal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category: str = Field(description="brand / audience / creative / production / performance")
+    title: str = Field(description="一条可复用的经验，一句话")
+    body: str = Field(description="具体到什么情况下适用、为什么成立")
+    confidence: str = Field(description="low / medium / high")
+    evidence: list[str] = Field(description="来自哪些事实或洞察")
+
+
+class KnowledgeExtraction(AgentOutput):
+    """Knowledge Curator output: proposals only, always awaiting human approval."""
+
+    proposals: list[KnowledgeProposal] = Field(description="最多 5 条，宁可少不要凑")
 
 
 class BrandInterviewTurn(AgentOutput):

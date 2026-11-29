@@ -121,6 +121,24 @@ WORKFLOWS: dict[str, WorkflowTemplate] = {
             ),
         ),
     ),
+    "diagnose": WorkflowTemplate(
+        key="diagnose",
+        title="内容诊断",
+        steps=(StepTemplate(key="diagnosis", label="诊断", agent_key="diagnostician", task_type="diagnosis", with_project=True),),
+    ),
+    "extract_knowledge": WorkflowTemplate(
+        key="extract_knowledge",
+        title="沉淀经验",
+        steps=(
+            StepTemplate(
+                key="knowledge",
+                label="知识提炼",
+                agent_key="knowledge_curator",
+                task_type="knowledge_extraction",
+                with_project=True,
+            ),
+        ),
+    ),
     "generate_topics": WorkflowTemplate(
         key="generate_topics",
         title="生成选题池",
@@ -431,7 +449,19 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
     # tends to cite whatever it remembers, including platforms we never retrieved).
     # Steps that operate on a specific entity get it from the plan objective
     # ("内容ID：<uuid>"), so one workflow can serve any content row.
-    if node.task_type == "growth_review":
+    if node.task_type in ("growth_review", "diagnosis"):
+        from app.domains.insights import service as insights_service
+
+        data = insights_service.analytics(db, plan.workspace_id, project_id=plan.project_id)
+        task_input["metric_ids"] = data["metric_ids"]
+
+    if node.task_type == "knowledge_extraction":
+        from app.domains.insights import service as insights_service
+
+        rows = insights_service.list_insights(db, plan.workspace_id, project_id=plan.project_id)
+        task_input["insight_ids"] = [str(i.id) for i in rows]
+
+    if node.task_type == "growth_review" and False:
         from app.domains.insights import service as insights_service
 
         pid = plan.project_id

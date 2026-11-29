@@ -13,6 +13,7 @@ import { ContentDetailPage } from '../pages/content/ContentDetailPage'
 import { CalendarPage } from '../pages/calendar/CalendarPage'
 import { AssetsPage } from '../pages/assets/AssetsPage'
 import { AnalyticsPage } from '../pages/analytics/AnalyticsPage'
+import { KnowledgePage } from '../pages/knowledge/KnowledgePage'
 import { ProjectDetailPage } from '../pages/projects/ProjectDetailPage'
 
 function ContentDetailWrap() {
@@ -39,6 +40,7 @@ const router = createBrowserRouter([
       { path: 'calendar', element: <CalendarPage /> },
       { path: 'assets', element: <AssetsPage /> },
       { path: 'analytics', element: <AnalyticsPage /> },
+      { path: 'knowledge', element: <KnowledgePage /> },
       { path: 'contents/:contentId', element: <ContentDetailWrap /> },
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
       { path: 'ai-team/*', element: <AiTeamPage /> },

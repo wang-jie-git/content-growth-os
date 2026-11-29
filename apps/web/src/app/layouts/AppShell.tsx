@@ -13,6 +13,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/calendar', label: '内容日历', en: 'Calendar', ready: true },
   { to: '/assets', label: '资产中心', en: 'Assets', ready: true },
   { to: '/analytics', label: '增长分析', en: 'Analytics', ready: true },
+  { to: '/knowledge', label: '经验库', en: 'Knowledge', ready: true },
   { to: '/ai-team', label: 'AI 内容团队', en: 'AI Team', ready: true },
   { to: '/settings', label: '设置', en: 'Settings', ready: true },
 ]

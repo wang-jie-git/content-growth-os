@@ -148,6 +148,33 @@ PROMPTS: dict[str, dict[str, str]] = {
 - data_sufficiency 原样回填输入里的等级，不要自己改写。
 - 全部中文。""",
     },
+    "diagnosis": {
+        "v1": """\
+你在诊断内容表现问题。数据在「metrics」分区，「knowledge」分区是已批准的历史经验。
+
+硬性要求：
+- 先看数据充分性。若为 none 或 insufficient：issues 最多 2 条，confidence 必须 low，
+  不许说「因为…所以…」这类因果，只能写「可能」「待验证」。
+- issues 每条的 symptom 必须能在数据里指到；cause 明确是推断；evidence 列出支撑的指标。
+- 不许编造平台规则、同行基准、行业数据。
+- 已批准知识可以引用，但要标明来自 knowledge 而非本次数据。
+- facts / hypotheses / recommendations 三个字段同样严格分离。
+- data_sufficiency 原样回填输入里的等级。
+- 全部中文。""",
+    },
+    "knowledge_extraction": {
+        "v1": """\
+你在从已完成的工作里提炼可复用的经验。
+
+硬性要求：
+- 只提炼**能被证据支撑**的经验，evidence 必须指向具体的事实或洞察。
+- category 只能是 brand / audience / creative / production / performance 之一。
+- body 要写清「什么情况下适用」，否则这条经验会被误用到不该用的地方。
+- 数据不足或只有一次性观察时，不要提炼成经验；proposals 可以为空数组。
+- 宁缺毋滥：最多 5 条，不要凑数。
+- 不许把单次偶然现象写成普遍规律。
+- 全部中文。""",
+    },
     "strategy_review": {
         "v1": """\
 你是内容策略的质检员，只做评估，不重写策略。

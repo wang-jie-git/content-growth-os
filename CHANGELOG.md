@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.12.0] — 2026-11-29
+
+### Added — Phase 8 诊断与知识沉淀（ADR-0005）
+- `knowledge_items`：三层作用域 `workspace / brand / project`，**继承式取用**。
+  跨品牌共享落在 workspace 级——所有品牌可见，但兄弟品牌之间互不泄漏。
+- **批准门禁**：AI 产出的知识默认 `proposed`，只有人批准后才进入模型上下文。
+  过期知识保留记录但不注入。
+- **出处必填**：AI 产出的知识必须关联 insight / review / content，没有出处直接拒绝。
+- Diagnostician：症状 → 原因 → 验证方式，复用 `insights` 表，无新表。
+- Knowledge Curator：从已采纳洞察提炼经验，默认项目级作用域（提升到品牌/工作区是人的动作）。
+- 经验库 UI：新增、批准、拒绝、查看来源与过期状态。
+
+### Fixed
+- **模型自行改写 insight_type**：诊断产出被标成 `insufficient_data`，导致按类型查询失败。
+  现在该字段由系统写入，不再出现在模型 schema 里。
+- **项目查询看不到自己品牌的知识**：作用域解析只认显式传入的 brand_id，
+  需从 project 反查 brand。
+
 ## [0.11.1] — 2026-11-29
 
 ### Fixed — 内容创作入口打不开

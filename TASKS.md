@@ -113,8 +113,12 @@
 | 8.4 | 分析聚合接口（series / totals / sufficiency） | DONE (2026-11-29) |
 | 8.5 | Growth Analyst（事实/假设/建议严格分离） | DONE (2026-11-29) |
 | 8.6 | 洞察 accept / dismiss / apply（人工） | DONE (2026-11-29) |
-| 8.7 | 分析 UI（指标导入、趋势、洞察列表） | TODO |
-| 8.8 | Diagnostician / Experiment Planner / Knowledge Curator | TODO |
+| 8.7 | 分析 UI（指标导入、趋势、洞察列表） | DONE (2026-11-29) |
+| 8.8 | Diagnostician（复用 insights，无新表） | DONE (2026-11-29) |
+| 8.9 | knowledge_items + 三层作用域 + 批准门禁（ADR-0005） | DONE (2026-11-29) |
+| 8.10 | Knowledge Curator（产出默认 proposed） | DONE (2026-11-29) |
+| 8.11 | 经验库 UI | DONE (2026-11-29) |
+| 8.12 | Experiment Planner（需先定数据模型，待 ADR-0006） | TODO |
 
 ## Phase 9
 见 `docs/product/mvp-scope.md`，按顺序逐段展开。

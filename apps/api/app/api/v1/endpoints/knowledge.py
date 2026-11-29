@@ -1,0 +1,108 @@
+"""Knowledge endpoints (ADR-0005)."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, status
+
+from app.api.envelopes import Page
+from app.core.dependencies import DbSession, WsCtx
+from app.core.errors import Conflict
+from app.domains.knowledge import service
+from app.domains.knowledge.schemas import KnowledgeCreateIn, KnowledgeOut, KnowledgeStatusIn
+
+router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["knowledge"])
+
+
+@router.get("/knowledge", response_model=Page[KnowledgeOut])
+def list_knowledge(
+    db: DbSession,
+    ctx: WsCtx,
+    brand_id: uuid.UUID | None = None,
+    project_id: uuid.UUID | None = None,
+    status_filter: str | None = None,
+    category: str | None = None,
+) -> Page[KnowledgeOut]:
+    items = service.list_items(
+        db, ctx.workspace.id, brand_id=brand_id, project_id=project_id, status=status_filter, category=category
+    )
+    return Page(items=[KnowledgeOut.model_validate(i) for i in items], total=len(items))
+
+
+@router.post("/knowledge", response_model=KnowledgeOut, status_code=status.HTTP_201_CREATED)
+def create_knowledge(payload: KnowledgeCreateIn, db: DbSession, ctx: WsCtx) -> KnowledgeOut:
+    ctx.require("editor")
+    item = service.create_item(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        scope_type=payload.scope_type,
+        scope_id=payload.scope_id,
+        category=payload.category,
+        title=payload.title,
+        body=payload.body,
+        source_type="manual",
+        source_ids=[],
+        confidence=payload.confidence,
+        expires_at=payload.expires_at,
+    )
+    return KnowledgeOut.model_validate(item)
+
+
+@router.post("/knowledge/{item_id}/status", response_model=KnowledgeOut)
+def change_status(item_id: uuid.UUID, payload: KnowledgeStatusIn, db: DbSession, ctx: WsCtx) -> KnowledgeOut:
+    """Approving knowledge is a human decision; AI-proposed items need this to be usable."""
+    ctx.require("editor")
+    item = service.change_status(db, workspace_id=ctx.workspace.id, item_id=item_id, user_id=ctx.user.id, status=payload.status)
+    return KnowledgeOut.model_validate(item)
+
+
+@router.post("/projects/{project_id}/diagnose", status_code=status.HTTP_201_CREATED)
+def diagnose(project_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Any:
+    ctx.require("editor")
+    from app.domains.insights import service as insights_service
+
+    data = insights_service.analytics(db, ctx.workspace.id, project_id=project_id)
+    if not data["metric_ids"]:
+        raise Conflict("还没有指标数据：先导入平台导出，再做诊断")
+    from app.domains.orchestration import engine
+
+    plan = engine.create_plan(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        workflow_key="diagnose",
+        objective=f"基于 {len(data['metric_ids'])} 条真实指标做一次内容诊断。",
+        project_id=project_id,
+        title="内容诊断",
+    )
+    from app.api.v1.endpoints.projects import _plan_detail
+
+    return _plan_detail(db, ctx.workspace.id, plan.id)
+
+
+@router.post("/projects/{project_id}/extract-knowledge", status_code=status.HTTP_201_CREATED)
+def extract_knowledge(project_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Any:
+    ctx.require("editor")
+    from app.domains.insights import service as insights_service
+
+    rows = insights_service.list_insights(db, ctx.workspace.id, project_id=project_id)
+    reviewable = [r for r in rows if r.status in ("accepted", "applied")]
+    if not reviewable:
+        raise Conflict("还没有被采纳的洞察：经验需要建立在已验证的结论上")
+    from app.domains.orchestration import engine
+
+    plan = engine.create_plan(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        workflow_key="extract_knowledge",
+        objective=f"从 {len(reviewable)} 条已采纳洞察里提炼可复用经验。",
+        project_id=project_id,
+        title="沉淀经验",
+    )
+    from app.api.v1.endpoints.projects import _plan_detail
+
+    return _plan_detail(db, ctx.workspace.id, plan.id)

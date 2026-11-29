@@ -172,7 +172,9 @@ def _persist_growth_review(db: Session, task: AgentTask, output: dict[str, Any])
     from app.ai.schemas.agent_outputs import GrowthReviewDraft
     from app.domains.insights import service as insights_service
 
-    draft = GrowthReviewDraft.model_validate(output)
+    # The schema forbids extra keys, so drop any model-supplied type before validating.
+    sanitized = {k: v for k, v in output.items() if k != "insight_type"}
+    draft = GrowthReviewDraft.model_validate(sanitized)
     project_id = task.input_json.get("project_id")
     metrics_ids = (task.input_json or {}).get("metric_ids") or []
     insights_service.save_insight(
@@ -187,7 +189,75 @@ def _persist_growth_review(db: Session, task: AgentTask, output: dict[str, Any])
     )
 
 
+def _persist_diagnosis(db: Session, task: AgentTask, output: dict[str, Any]) -> None:
+    import uuid
+
+    from app.ai.schemas.agent_outputs import DiagnosisDraft
+    from app.domains.insights import service as insights_service
+
+    sanitized = {k: v for k, v in output.items() if k != "insight_type"}
+    draft = DiagnosisDraft.model_validate(sanitized)
+    project_id = task.input_json.get("project_id")
+    payload = draft.model_dump()
+    # The model kept choosing its own insight_type ("insufficient_data"), which would
+    # make downstream lookups by type fail. The type is a system fact, not a model choice.
+    payload["insight_type"] = "diagnosis"
+    # Issues are folded into hypotheses-with-evidence so no new table is needed and
+    # nothing is lost; the title already carries the diagnosis framing.
+    issues = payload.pop("issues", [])
+    for issue in issues:
+        payload["hypotheses"].append(
+            {
+                "statement": f"[{issue.get('severity')}] {issue.get('symptom')} → {issue.get('cause')}",
+                "test": "见 evidence：" + "；".join(issue.get("evidence") or []) if issue.get("evidence") else "待验证",
+                "confidence": payload.get("confidence", "low"),
+            }
+        )
+    insights_service.save_insight(
+        db,
+        workspace_id=task.workspace_id,
+        user_id=task.created_by,
+        project_id=uuid.UUID(str(project_id)) if project_id else None,
+        content_id=None,
+        payload=payload,
+        source_metrics_ids=[str(m) for m in (task.input_json or {}).get("metric_ids") or []],
+        task_id=task.id,
+    )
+
+
+def _persist_knowledge_proposals(db: Session, task: AgentTask, output: dict[str, Any]) -> None:
+    import uuid
+
+    from app.ai.schemas.agent_outputs import KnowledgeExtraction
+    from app.domains.knowledge import service as knowledge_service
+
+    draft = KnowledgeExtraction.model_validate(output)
+    project_raw = task.input_json.get("project_id")
+    brand_raw = task.input_json.get("brand_id")
+    insight_ids = [str(i) for i in (task.input_json or {}).get("insight_ids") or []]
+    for proposal in draft.proposals:
+        knowledge_service.create_item(
+            db,
+            workspace_id=task.workspace_id,
+            user_id=task.created_by,
+            # Default scope is the project; promoting to brand/workspace is a human act.
+            scope_type="project" if project_raw else "workspace",
+            scope_id=uuid.UUID(str(project_raw)) if project_raw else None,
+            category=proposal.category,
+            title=proposal.title,
+            body=proposal.body,
+            source_type="insight" if insight_ids else "manual",
+            source_ids=insight_ids,
+            confidence=proposal.confidence,
+            task_id=task.id,
+            status="proposed",
+        )
+    _ = brand_raw
+
+
 SINKS: dict[str, ArtifactSink] = {
+    "diagnosis": _persist_diagnosis,
+    "knowledge_proposals": _persist_knowledge_proposals,
     "growth_review": _persist_growth_review,
     "production_plan": _persist_production_plan,
     "content_script_draft": _persist_script_draft,
