@@ -270,7 +270,9 @@ def approve_profile(
     previous = current_profile(db, brand_id)
     if previous is not None and previous.id != profile.id:
         previous.status = "superseded"
+        previous.approved = False
     profile.status = "approved"
+    profile.approved = True
     profile.approved_at = datetime.now(UTC)
     profile.approved_by = user_id
     profile.completeness = comp

@@ -65,6 +65,11 @@ class BrandProfile(Base):
     profile_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     summary: Mapped[str | None] = mapped_column(Text)
     completeness: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    # Blueprint §7.5 declares ``approved BOOLEAN``. We keep that column as the
+    # authoritative flag (ADR-0004) and derive ``status`` from it for display and for
+    # the single-approved invariant (``superseded`` is an additive state, not a
+    # replacement for the blueprint field).
+    approved: Mapped[bool] = mapped_column(default=False, nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="draft", nullable=False)
     source: Mapped[str] = mapped_column(String(32), default="manual", nullable=False)  # manual | ai | restored
     task_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)

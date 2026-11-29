@@ -112,16 +112,20 @@ class TopicScores(BaseModel):
 
 
 class TopicProposal(BaseModel):
+    """Blueprint §7.9 field names, so the topic contract never drifts from the schema."""
+
     model_config = ConfigDict(extra="forbid")
 
     title: str = Field(description="选题标题，具体到可以直接写稿，不要「穿搭技巧」这类泛指")
-    angle: str = Field(description="切入角度：这条选题到底在讲什么判断或反差")
-    pillar_key: str = Field(description="所属内容支柱的 key，必须来自给定支柱列表")
+    premise: str = Field(description="前提假设：这条选题成立所依赖的判断")
+    audience_pain: str = Field(description="它解决的那个具体困扰，尽量用受众自己的话说")
+    content_goal: str = Field(description="内容目标：awareness/engagement/leads/sales/education/community")
     format: str = Field(description="内容格式：short_video / image_text / long_post")
-    objective: str = Field(description="内容目标：awareness/engagement/leads/sales/education/community")
-    hook: str = Field(description="开场钩子，一句话，必须具体（数字、场景、反差）")
-    talking_points: list[str] = Field(description="3–5 个要点，写清这条内容要讲哪几件事")
-    evidence: list[str] = Field(description="可用的可信凭据；没有就填空数组，严禁编造数据")
+    hook_idea: str = Field(description="开场钩子，一句话，必须具体（数字、场景、反差）")
+    key_points: list[str] = Field(description="3–5 个要点，写清这条内容要讲哪几件事")
+    evidence_notes: list[str] = Field(description="可用的可信凭据；没有就填空数组，严禁编造数据")
+    cta: str = Field(description="行动号召，具体到动作")
+    pillar_key: str = Field(description="所属内容支柱的 key，必须来自给定支柱列表")
     scores: TopicScores
     score_rationale: str = Field(description="打分理由，一句话说清扣分点在哪")
 

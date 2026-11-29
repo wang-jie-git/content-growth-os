@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 from app.main import app as shared_app
 
 PROFILE_DNA = {
-    "brand_name": "远山如",
     "positioning": "为 38–50 岁梨形身材职场女性做一次买对的版型顾问店",
     "audience": "38–50 岁职场女性，久坐偏梨形，身高 158–168，常抱怨试了十件没一件合适",
     "value_proposition": "先量体再选衣，并提供版型改造，避免反复退货",
@@ -23,7 +22,6 @@ PROFILE_DNA = {
     "goals": ["到店客单价提升 30%"],
     "platform_preferences": ["视频号"],
     "identity": {"所在城市": "杭州"},
-    "unknowns": [],
 }
 
 

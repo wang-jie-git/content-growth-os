@@ -11,7 +11,6 @@ from app.domains.content import script as script_logic
 from app.main import app as shared_app
 
 PROFILE_DNA = {
-    "brand_name": "远山如",
     "positioning": "版型顾问店",
     "audience": "38–50 岁职场女性，久坐偏梨形",
     "value_proposition": "先量体再选衣",
@@ -24,7 +23,6 @@ PROFILE_DNA = {
     "goals": ["到店客单价提升 30%"],
     "platform_preferences": ["视频号"],
     "identity": {"所在城市": "杭州"},
-    "unknowns": [],
 }
 
 GOOD_SCRIPT = {
@@ -114,7 +112,7 @@ def content_ctx() -> dict:
 
     topic = client.post(
         f"/api/v1/workspaces/{ws}/projects/{pid}/topics",
-        json={"title": "梨形身材通勤裤卡胯", "angle": "臀腰差", "hook": "量完这两个数"},
+        json={"title": "梨形身材通勤裤卡胯", "premise": "臀腰差", "hook_idea": "量完这两个数"},
         headers=h,
     ).json()
     client.post(f"/api/v1/workspaces/{ws}/topics/{topic['id']}/status", json={"status": "selected"}, headers=h)

@@ -25,6 +25,12 @@ from app.domains.topics.schemas import (
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["topics"])
 
 
+def _topic_out(topic: Any) -> TopicOut:
+    payload = TopicOut.model_validate(topic)
+    payload.score = service.project_score(topic)
+    return payload
+
+
 @router.get("/topics", response_model=Page[TopicOut])
 def list_topics(
     db: DbSession,
@@ -38,7 +44,7 @@ def list_topics(
     items = service.list_topics(
         db, ctx.workspace.id, project_id=project_id, status=status_filter, pillar_id=pillar_id, sort=sort, desc=desc
     )
-    return Page(items=[TopicOut.model_validate(t) for t in items], total=len(items))
+    return Page(items=[_topic_out(t) for t in items], total=len(items))
 
 
 @router.post("/projects/{project_id}/topics", response_model=TopicOut, status_code=status.HTTP_201_CREATED)
@@ -47,12 +53,12 @@ def create_topic(project_id: uuid.UUID, payload: TopicCreate, db: DbSession, ctx
     topic = service.create_topic(
         db, workspace_id=ctx.workspace.id, project_id=project_id, user_id=ctx.user.id, data=payload.model_dump()
     )
-    return TopicOut.model_validate(topic)
+    return _topic_out(topic)
 
 
 @router.get("/topics/{topic_id}", response_model=TopicOut)
 def get_topic(topic_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> TopicOut:
-    return TopicOut.model_validate(service.get_topic(db, ctx.workspace.id, topic_id))
+    return _topic_out(service.get_topic(db, ctx.workspace.id, topic_id))
 
 
 @router.patch("/topics/{topic_id}", response_model=TopicOut)
@@ -61,7 +67,7 @@ def patch_topic(topic_id: uuid.UUID, payload: TopicPatch, db: DbSession, ctx: Ws
     topic = service.patch_topic(
         db, workspace_id=ctx.workspace.id, topic_id=topic_id, user_id=ctx.user.id, patch=payload.model_dump(exclude_unset=True)
     )
-    return TopicOut.model_validate(topic)
+    return _topic_out(topic)
 
 
 @router.post("/topics/{topic_id}/status", response_model=TopicOut)
@@ -70,13 +76,13 @@ def change_status(topic_id: uuid.UUID, payload: TopicStatusIn, db: DbSession, ct
     topic = service.change_status(
         db, workspace_id=ctx.workspace.id, topic_id=topic_id, user_id=ctx.user.id, target=payload.status
     )
-    return TopicOut.model_validate(topic)
+    return _topic_out(topic)
 
 
 @router.post("/topics/{topic_id}/convert", response_model=TopicOut)
 def convert_topic(topic_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> TopicOut:
     ctx.require("editor")
-    return TopicOut.model_validate(service.to_content(db, workspace_id=ctx.workspace.id, topic_id=topic_id, user_id=ctx.user.id))
+    return _topic_out(service.to_content(db, workspace_id=ctx.workspace.id, topic_id=topic_id, user_id=ctx.user.id))
 
 
 @router.get("/projects/{project_id}/topics/stats", response_model=TopicStats)
@@ -129,7 +135,7 @@ def similar_topics(topic_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> dict[str, 
         {
             "id": str(p.id),
             "title": p.title,
-            "similarity": scoring.similarity(f"{topic.title} {topic.angle}", f"{p.title} {p.angle}"),
+            "similarity": scoring.similarity(f"{topic.title} {topic.premise}", f"{p.title} {p.premise}"),
         }
         for p in peers
         if p.id != topic.id

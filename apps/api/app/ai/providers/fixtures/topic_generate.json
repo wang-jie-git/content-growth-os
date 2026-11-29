@@ -2,27 +2,53 @@
   "topics": [
     {
       "title": "梨形身材通勤裤卡胯，问题多半在臀腰差",
-      "angle": "用一个数据和一条裤子讲清为什么总卡胯",
       "pillar_key": "fit",
       "format": "short_video",
-      "objective": "education",
-      "hook": "量完臀围和腰围，差值超过 24cm 就该换版型了",
-      "talking_points": ["臀腰差测量方法", "常见裤型版型差异", "改造前后的上身效果"],
-      "evidence": ["门店 6 年经营经验"],
-      "scores": {"audience_fit": 5, "strategy_fit": 4, "hook_strength": 4, "originality": 3, "feasibility": 5},
-      "score_rationale": "原创度一般，同类内容较多；可执行度高，不出镜也能拍"
+      "scores": {
+        "audience_fit": 5,
+        "strategy_fit": 4,
+        "hook_strength": 4,
+        "originality": 3,
+        "feasibility": 5
+      },
+      "score_rationale": "原创度一般，同类内容较多；可执行度高，不出镜也能拍",
+      "premise": "用一个数据和一条裤子讲清为什么总卡胯",
+      "audience_pain": "坐着还行，一站起来裤子就卡在胯骨上",
+      "hook_idea": "量完臀围和腰围，差值超过 24cm 就该换版型了",
+      "key_points": [
+        "臀腰差测量方法",
+        "常见裤型版型差异",
+        "改造前后的上身效果"
+      ],
+      "evidence_notes": [
+        "门店 6 年经营经验"
+      ],
+      "content_goal": "education",
+      "cta": "私信「量体」预约到店"
     },
     {
       "title": "三个数据决定你该穿什么版型",
-      "angle": "把量体流程做成可复述的公式",
       "pillar_key": "measure",
       "format": "short_video",
-      "objective": "education",
-      "hook": "记住这三个数，网购退货率能少一半",
-      "talking_points": ["测量部位", "数据如何对应版型", "常见误判"],
-      "evidence": [],
-      "scores": {"audience_fit": 5, "strategy_fit": 5, "hook_strength": 3, "originality": 4, "feasibility": 4},
-      "score_rationale": "钩子偏平，需要在开头加入具体场景"
+      "scores": {
+        "audience_fit": 5,
+        "strategy_fit": 5,
+        "hook_strength": 3,
+        "originality": 4,
+        "feasibility": 4
+      },
+      "score_rationale": "钩子偏平，需要在开头加入具体场景",
+      "premise": "把量体流程做成可复述的公式",
+      "audience_pain": "网购十条退八条，尺码永远不对",
+      "hook_idea": "记住这三个数，网购退货率能少一半",
+      "key_points": [
+        "测量部位",
+        "数据如何对应版型",
+        "常见误判"
+      ],
+      "evidence_notes": [],
+      "content_goal": "education",
+      "cta": "私信「量体」预约到店"
     }
   ],
   "summary": "两条选题分别覆盖版型踩坑与量体流程两个支柱。"

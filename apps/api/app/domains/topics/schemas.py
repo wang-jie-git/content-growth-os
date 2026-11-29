@@ -10,25 +10,33 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class TopicCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=240)
-    angle: str = ""
-    hook: str = ""
-    pillar_id: uuid.UUID | None = None
+    """Field names follow blueprint §7.9."""
+
+    title: str = Field(min_length=1, max_length=300)
+    premise: str = ""
+    audience_pain: str = ""
+    content_goal: str = ""
     format: str = "short_video"
-    objective: str = "awareness"
-    talking_points: list[str] = Field(default_factory=list)
-    evidence: list[str] = Field(default_factory=list)
+    hook_idea: str = ""
+    key_points: list[str] = Field(default_factory=list)
+    evidence_notes: list[str] = Field(default_factory=list)
+    cta: str = ""
+    source_refs: list[dict[str, Any]] = Field(default_factory=list)
+    pillar_id: uuid.UUID | None = None
 
 
 class TopicPatch(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=240)
-    angle: str | None = None
-    hook: str | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    premise: str | None = None
+    audience_pain: str | None = None
+    content_goal: str | None = None
+    hook_idea: str | None = None
+    cta: str | None = None
     pillar_id: uuid.UUID | None = None
     format: str | None = None
-    objective: str | None = None
-    talking_points: list[str] | None = None
-    evidence: list[str] | None = None
+    key_points: list[str] | None = None
+    evidence_notes: list[Any] | None = None
+    source_refs: list[Any] | None = None
     notes: str | None = None
     scores: dict[str, int] | None = None
     scores_override: dict[str, int] | None = None
@@ -46,12 +54,16 @@ class TopicOut(BaseModel):
     pillar_id: uuid.UUID | None
     strategy_id: uuid.UUID | None
     title: str
-    angle: str
-    hook: str
+    premise: str
+    audience_pain: str
+    content_goal: str
+    hook_idea: str
+    cta: str
     format: str
-    objective: str
-    talking_points: list[str]
-    evidence: list[Any]
+    key_points: list[str]
+    evidence_notes: list[Any]
+    source_refs: list[Any]
+    score: dict[str, Any] = Field(default_factory=dict, description="蓝图 §7.9 的 score（scores + explanation 投影）")
     scores: dict[str, Any]
     scores_override: dict[str, Any]
     score_total: int

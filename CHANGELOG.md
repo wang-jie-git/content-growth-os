@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.8.0] — 2026-11-29
+
+### Changed — Schema 严格对齐蓝图（ADR-0004）
+- `topics` 字段名改回蓝图 §7.9：`premise` / `audience_pain` / `content_goal` / `hook_idea` /
+  `key_points` / `evidence_notes` / `cta` / `score` / `source_refs`；补齐此前丢失的
+  `audience_pain`、`cta`、`source_refs`。
+- `brand_profiles` 恢复蓝图 §7.5 的 `approved BOOLEAN`，与 `status` 始终一致。
+- Brand DNA 严格为蓝图 12 个 section：`brand_name` 回归 Brand 实体、`unknowns` 移出 DNA，
+  `identity` 恢复为必填 section。
+- 迁移 `c6fb4fe147cd` 先搬迁数据再删除旧列，10 条选题与 13 个品牌档案全部保留。
+
+### Fixed
+- 测试里仍用旧字段名（`angle`/`hook`）导致写入被静默丢弃，现已全部改名并验证。
+- 迁移脚本初版漏填新增列 `audience_pain`，NOT NULL 约束当场拦下（这正是约束该起的作用）。
+
 ## [0.7.0] — 2026-11-29
 
 ### Added — Phase 5 内容工作室

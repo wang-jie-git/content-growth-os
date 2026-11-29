@@ -11,7 +11,6 @@ from app.domains.topics import scoring
 from app.main import app as shared_app
 
 PROFILE_DNA = {
-    "brand_name": "远山如",
     "positioning": "为 38–50 岁梨形身材职场女性做一次买对的版型顾问店",
     "audience": "38–50 岁职场女性，久坐偏梨形，常抱怨试了十件没一件合适",
     "value_proposition": "先量体再选衣，并提供版型改造",
@@ -24,7 +23,6 @@ PROFILE_DNA = {
     "goals": ["到店客单价提升 30%"],
     "platform_preferences": ["视频号"],
     "identity": {"所在城市": "杭州"},
-    "unknowns": [],
 }
 
 STRATEGY = {
@@ -123,7 +121,7 @@ def test_topic_crud_scoring_and_state_machine(project_with_strategy) -> None:
     base = f"/api/v1/workspaces/{c['ws']}/projects/{c['pid']}/topics"
     created = c["client"].post(
         base,
-        json={"title": "梨形身材通勤裤的三个版型细节", "angle": "从版型数据讲为什么总卡胯", "hook": "先看这三个数据"},
+        json={"title": "梨形身材通勤裤的三个版型细节", "premise": "从版型数据讲为什么总卡胯", "hook_idea": "先看这三个数据"},
         headers=c["h"],
     )
     assert created.status_code == 201, created.text
@@ -167,7 +165,7 @@ def test_topic_crud_scoring_and_state_machine(project_with_strategy) -> None:
 def test_duplicate_topic_is_rejected(project_with_strategy) -> None:
     c = project_with_strategy
     base = f"/api/v1/workspaces/{c['ws']}/projects/{c['pid']}/topics"
-    body = {"title": "梨形身材通勤裤的三个版型细节", "angle": "从版型数据讲"}
+    body = {"title": "梨形身材通勤裤的三个版型细节", "premise": "从版型数据讲"}
     assert c["client"].post(base, json=body, headers=c["h"]).status_code == 201
     dup = c["client"].post(base, json=body, headers=c["h"])
     assert dup.status_code == 409
@@ -182,10 +180,10 @@ def test_batch_persist_drops_duplicates_and_flags_near_dupes(project_with_strate
     db = SessionLocal()
     try:
         proposals = [
-            {"title": "梨形身材通勤裤的三个版型细节", "angle": "版型数据", "pillar_key": "fit", "scores": {"hook_strength": 4}},
-            {"title": "梨形身材通勤裤的三个版型细节", "angle": "版型数据", "pillar_key": "fit", "scores": {"hook_strength": 4}},
-            {"title": "梨形身材通勤裤的3个版型细节", "angle": "版型数据", "pillar_key": "fit", "scores": {"hook_strength": 3}},
-            {"title": "量体三个数据决定你穿什么", "angle": "量体流程", "pillar_key": "measure", "scores": {"hook_strength": 5}},
+            {"title": "梨形身材通勤裤的三个版型细节", "premise": "版型数据", "pillar_key": "fit", "scores": {"hook_strength": 4}},
+            {"title": "梨形身材通勤裤的三个版型细节", "premise": "版型数据", "pillar_key": "fit", "scores": {"hook_strength": 4}},
+            {"title": "梨形身材通勤裤的3个版型细节", "premise": "版型数据", "pillar_key": "fit", "scores": {"hook_strength": 3}},
+            {"title": "量体三个数据决定你穿什么", "premise": "量体流程", "pillar_key": "measure", "scores": {"hook_strength": 5}},
         ]
         batch = topic_service.persist_batch(
             db,
@@ -212,7 +210,7 @@ def test_batch_persist_drops_duplicates_and_flags_near_dupes(project_with_strate
             workspace_id=uuid.UUID(c["ws"]),
             project_id=uuid.UUID(c["pid"]),
             user_id=None,
-            proposals=[{"title": "梨形身材通勤裤的三个版型细节分析", "angle": "版型数据", "pillar_key": "fit"}],
+            proposals=[{"title": "梨形身材通勤裤的三个版型细节分析", "premise": "版型数据", "pillar_key": "fit"}],
             requested=1,
             research_mode="none",
             instruction=None,
@@ -281,8 +279,8 @@ def test_topic_plan_requires_approved_strategy(project_with_strategy) -> None:
 def test_topic_isolation_and_similar_explanation(project_with_strategy) -> None:
     c = project_with_strategy
     base = f"/api/v1/workspaces/{c['ws']}/projects/{c['pid']}/topics"
-    t1 = c["client"].post(base, json={"title": "通勤裤卡胯的三个原因", "angle": "版型"}, headers=c["h"]).json()
-    c["client"].post(base, json={"title": "通勤裤卡胯的三个原因分析", "angle": "版型"}, headers=c["h"])
+    t1 = c["client"].post(base, json={"title": "通勤裤卡胯的三个原因", "premise": "版型"}, headers=c["h"]).json()
+    c["client"].post(base, json={"title": "通勤裤卡胯的三个原因分析", "premise": "版型"}, headers=c["h"])
 
     sim = c["client"].get(f"/api/v1/workspaces/{c['ws']}/topics/{t1['id']}/similar", headers=c["h"]).json()
     assert sim["candidates"] and sim["threshold"] == scoring.DUPLICATE_THRESHOLD

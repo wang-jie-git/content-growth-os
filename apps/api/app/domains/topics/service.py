@@ -55,7 +55,7 @@ def topic_context(db: Session, project: ContentProject, *, count: int, instructi
         "strategy": strategy.strategy_json if strategy else None,
         "strategy_version": strategy.version if strategy else None,
         "pillars": [{"key": p.key, "name": p.name, "description": p.description, "objective": p.objective} for p in pillars],
-        "existing_topics": [{"title": t.title, "angle": t.angle} for t in existing],
+        "existing_topics": [{"title": t.title, "premise": t.premise} for t in existing],
         "requested_count": count,
         "user_instruction": instruction,
         "evidence_note": "外部检索结果见上下文；没有检索结果时只能基于品牌资料推断，不得编造数据。",
@@ -94,6 +94,18 @@ def plan_topic_batch(
         project_id=project_id,
         title=f"选题池：{project.name}",
     )
+
+
+def project_score(topic: Topic) -> dict[str, Any]:
+    """Blueprint §7.9 ``score JSONB (scores + explanation)``, assembled from the
+    additive columns that keep the model's proposal and the operator's override apart."""
+    return {
+        "dimensions": scoring.effective_scores(topic.scores, topic.scores_override),
+        "proposed": topic.scores,
+        "overridden": topic.scores_override,
+        "total": topic.score_total,
+        "explanation": topic.score_rationale,
+    }
 
 
 SORTABLE = {
@@ -161,7 +173,7 @@ def create_topic(
     if not title:
         raise ValidationFailed("选题标题不能为空")
 
-    fingerprint = scoring.fingerprint(title, str(data.get("angle") or ""))
+    fingerprint = scoring.fingerprint(title, str(data.get("premise") or ""))
     dup = db.scalar(select(Topic).where(Topic.project_id == project_id, Topic.fingerprint == fingerprint))
     if dup is not None:
         raise Conflict("这个项目里已经有一条完全相同的选题", details={"topic_id": str(dup.id)})
@@ -181,12 +193,15 @@ def create_topic(
         pillar_id=pillar_id,
         strategy_id=data.get("strategy_id"),
         title=title,
-        angle=str(data.get("angle") or ""),
-        hook=str(data.get("hook") or ""),
+        premise=str(data.get("premise") or ""),
+        audience_pain=str(data.get("audience_pain") or ""),
+        hook_idea=str(data.get("hook_idea") or ""),
+        cta=str(data.get("cta") or ""),
         format=str(data.get("format") or "short_video"),
-        objective=scoring.objective_of(data.get("objective") or ""),
-        talking_points=[str(x) for x in (data.get("talking_points") or [])],
-        evidence=[e for e in (data.get("evidence") or []) if isinstance(e, dict)],
+        content_goal=data.get("content_goal") or scoring.objective_of(data.get("premise") or ""),
+        key_points=[str(x) for x in (data.get("key_points") or [])],
+        evidence_notes=[e for e in (data.get("evidence_notes") or []) if isinstance(e, dict)],
+        source_refs=[e for e in (data.get("source_refs") or []) if isinstance(e, dict)],
         scores=scores,
         scores_override=override,
         score_total=scoring.total_score(effective),
@@ -217,13 +232,13 @@ def patch_topic(db: Session, *, workspace_id: uuid.UUID, topic_id: uuid.UUID, us
     topic = get_topic(db, workspace_id, topic_id)
     if topic.status in ("converted",):
         raise Conflict("已转为内容的选题不可修改（历史必须可追溯）")
-    editable_text = ("title", "angle", "hook", "format", "objective", "notes")
+    editable_text = ("title", "premise", "audience_pain", "content_goal", "hook_idea", "cta", "format", "notes")
     changed: list[str] = []
     for field in editable_text:
         if field in patch and patch[field] is not None:
             setattr(topic, field, patch[field])
             changed.append(field)
-    for list_field in ("talking_points", "evidence"):
+    for list_field in ("key_points", "evidence_notes", "source_refs"):
         if list_field in patch and patch[list_field] is not None:
             setattr(topic, list_field, patch[list_field])
             changed.append(list_field)
@@ -239,7 +254,7 @@ def patch_topic(db: Session, *, workspace_id: uuid.UUID, topic_id: uuid.UUID, us
         changed.append("scores")
     if changed:
         topic.score_total = scoring.total_score(scoring.effective_scores(topic.scores, topic.scores_override))
-        topic.fingerprint = scoring.fingerprint(topic.title, topic.angle)
+        topic.fingerprint = scoring.fingerprint(topic.title, topic.premise)
     audit.record(
         db,
         workspace_id=workspace_id,
@@ -344,7 +359,7 @@ def persist_batch(
         for p in db.scalars(select(ContentPillar).where(ContentPillar.project_id == project_id, ContentPillar.status == "active"))
     }
     existing_rows = list(db.scalars(select(Topic).where(Topic.project_id == project_id)))
-    existing = [(str(t.id), f"{t.title} {t.angle}") for t in existing_rows]
+    existing = [(str(t.id), f"{t.title} {t.premise}") for t in existing_rows]
     existing_fps = {t.fingerprint for t in existing_rows}
 
     batch = TopicBatch(
@@ -366,31 +381,33 @@ def persist_batch(
     accepted_texts: list[tuple[str, str]] = []
     for proposal in proposals:
         title = str(proposal.get("title") or "").strip()
-        angle = str(proposal.get("angle") or "").strip()
+        premise = str(proposal.get("premise") or "").strip()
         if not title:
             dropped += 1
             continue
         # Fingerprint normalises digits ("三个" == "3个"), so an exact-rewording duplicate
         # lands here too. Only when the *text* is genuinely new do we also run the fuzzy
         # comparison, which flags near-duplicates for a human instead of dropping them.
-        fp = scoring.fingerprint(title, angle)
+        fp = scoring.fingerprint(title, premise)
         if fp in existing_fps:
             dropped += 1
             continue
-        duplicate_of, sim = scoring.find_duplicate(f"{title} {angle}", [*existing, *accepted_texts])
+        duplicate_of, sim = scoring.find_duplicate(f"{title} {premise}", [*existing, *accepted_texts])
         scores = scoring.normalize_scores(proposal.get("scores"))
         topic = Topic(
             workspace_id=workspace_id,
             project_id=project_id,
             pillar_id=pillars.get(str(proposal.get("pillar_key") or "")).id if proposal.get("pillar_key") in pillars else None,
             strategy_id=strategy.id if strategy else None,
-            title=title[:240],
-            angle=angle,
-            hook=str(proposal.get("hook") or ""),
+            title=title[:300],
+            premise=premise,
+            audience_pain=str(proposal.get("audience_pain") or ""),
+            content_goal=str(proposal.get("content_goal") or "") or scoring.objective_of(premise),
             format=str(proposal.get("format") or "short_video"),
-            objective=scoring.objective_of(proposal.get("objective") or ""),
-            talking_points=[str(x) for x in (proposal.get("talking_points") or [])][:6],
-            evidence=[e for e in (proposal.get("evidence") or []) if isinstance(e, dict)][:6],
+            hook_idea=str(proposal.get("hook_idea") or ""),
+            cta=str(proposal.get("cta") or ""),
+            key_points=[str(x) for x in (proposal.get("key_points") or [])][:6],
+            evidence_notes=[e for e in (proposal.get("evidence_notes") or []) if isinstance(e, dict) or isinstance(e, str)][:6],
             scores=scores,
             scores_override={},
             score_total=scoring.total_score(scores),
@@ -406,7 +423,7 @@ def persist_batch(
         )
         db.add(topic)
         existing_fps.add(fp)
-        accepted_texts.append((str(topic.id), f"{title} {angle}"))
+        accepted_texts.append((str(topic.id), f"{title} {premise}"))
         created += 1
 
     batch.created_count = created
@@ -432,7 +449,7 @@ def batch_diversity(db: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID) -
     items = [
         {
             "title": t.title,
-            "hook": t.hook,
+            "hook": t.hook_idea,
             "format": t.format,
             "pillar_key": str(t.pillar_id) if t.pillar_id else None,
             "score": t.score_total,

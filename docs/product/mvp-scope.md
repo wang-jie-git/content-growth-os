@@ -13,6 +13,17 @@
 | 5 | 23 个 Agent 全部一等 UI | 全部登记进 Agent Registry；Phase 2–8 逐步接入 UI 入口 | 注册表完整、入口按 Phase 增补（蓝图 §27.3 尾注允许） |
 | 6 | 向量检索 | V1 只做 PostgreSQL 结构化 + 全文检索 | 蓝图 §27.10 明确「先结构化过滤」，向量仅在必要时引入 |
 
+## Schema 附加列登记（ADR-0004）
+
+蓝图 §7 是 schema 的唯一权威。以下附加列经登记后保留，逐条理由见 `docs/decisions/ADR-0004-schema-alignment.md`：
+
+`workspace_id`（全部业务表）· `topics.{scores, scores_override, score_total, score_rationale, fingerprint, duplicate_of_id, similarity, strategy_id, plan_id, task_id, selected_at, converted_at, notes}` ·
+`content_versions.{source, task_id}` · `project_strategies.{checks, sources, plan_id, approved_by, approved_at}` ·
+`content_pillars.{key, objective_code, strategy_id}` · `brands.facts` · `content_projects.success_metrics` ·
+`users.last_login_at` · `workspaces.settings`
+
+> 新增蓝图外字段前，先在本文件与 ADR 登记；否则视为违反 `AGENTS.md` §1。
+
 ## Phase 与验收（按蓝图 §27.16）
 
 | Phase | 交付 | 验收证据 |

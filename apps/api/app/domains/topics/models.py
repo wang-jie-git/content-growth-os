@@ -46,15 +46,21 @@ class Topic(Base, TimestampMixin):
     pillar_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content_pillars.id", ondelete="SET NULL"), nullable=True)
     strategy_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("project_strategies.id", ondelete="SET NULL"), nullable=True)
 
-    title: Mapped[str] = mapped_column(String(240), nullable=False)
-    angle: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    hook: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    format: Mapped[str] = mapped_column(String(48), default="short_video", nullable=False)
-    objective: Mapped[str] = mapped_column(String(48), default="awareness", nullable=False)
-    talking_points: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
-    evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
-
-    # model proposal vs operator override; ``scores_effective`` is what sorting uses
+    # --- Blueprint §7.9 field names (ADR-0004: schema follows the blueprint) ---
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    premise: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    audience_pain: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    content_goal: Mapped[str] = mapped_column(String(80), default="", nullable=False)
+    format: Mapped[str] = mapped_column(String(40), default="short_video", nullable=False)
+    hook_idea: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    key_points: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    evidence_notes: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
+    cta: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # Blueprint §7.9 field. Populated as a projected view (service.project_score);
+    # the additive columns below hold the model proposal, the operator override and
+    # the derived total, so neither side can silently overwrite the other.
+    score: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    source_refs: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
     scores: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     scores_override: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     score_total: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

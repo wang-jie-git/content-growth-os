@@ -35,7 +35,6 @@ def _create_brand(c: dict, name: str = "远山如") -> str:
 
 PROFILE = {
     "dna": {
-        "brand_name": "远山如",
         "positioning": "为 35+ 职场女性做「一次买对」的版型顾问店",
         "audience": "38–50 岁职场女性，身高 158–168，久坐偏梨形",
         "value_proposition": "先量体再选衣，避免试十件退八件",
@@ -48,7 +47,6 @@ PROFILE = {
         "goals": ["到店客单价提升 30%"],
         "platform_preferences": ["视频号", "小红书"],
         "identity": {"所在城市": "杭州"},
-        "unknowns": ["回头客比例"],
     },
     "meta": {},
 }
@@ -122,7 +120,7 @@ def test_approval_gate_requires_override_reason(ws_client: dict) -> None:
     c = ws_client
     base = f"/api/v1/workspaces/{c['ws']}/brands"
     bid = _create_brand(c, "不完整品牌")
-    thin = {"dna": {"brand_name": "不完整品牌"}, "meta": {}}
+    thin = {"dna": {"positioning": ""}, "meta": {}}
     p = c["client"].post(f"{base}/{bid}/profiles", json={"profile_json": thin}, headers=c["h"]).json()
     assert p["completeness"]["ready"] is False
     assert set(p["completeness"]["essential_missing"]) >= {"定位", "目标受众", "价值主张"}

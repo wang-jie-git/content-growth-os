@@ -110,7 +110,7 @@ def create_from_topic(
         title=(title or topic.title)[:300],
         content_type=DEFAULT_CONTENT_TYPE.get(topic.format, "short_video"),
         platform=project.primary_platform if project else "shipinhao",
-        objective=topic.objective,
+        objective=topic.content_goal,
         status="draft",
         created_by=user_id,
     )
@@ -133,8 +133,8 @@ def create_from_topic(
     seed = script_logic.normalize(
         {
             "title": topic.title,
-            "hook": topic.hook,
-            "outline": topic.talking_points,
+            "hook": topic.hook_idea,
+            "outline": topic.key_points,
             "target_duration_seconds": 45 if content.content_type == "short_video" else 0,
         }
     )
@@ -300,10 +300,10 @@ def script_context(db: Session, content: Content) -> dict[str, Any]:
         "pillar": {"name": pillar.name, "description": pillar.description} if pillar else None,
         "topic": {
             "title": topic.title if topic else content.title,
-            "angle": topic.angle if topic else "",
-            "hook": topic.hook if topic else "",
-            "talking_points": topic.talking_points if topic else [],
-            "evidence": topic.evidence if topic else [],
+            "premise": topic.premise if topic else "",
+            "hook": topic.hook_idea if topic else "",
+            "key_points": topic.key_points if topic else [],
+            "evidence_notes": topic.evidence_notes if topic else [],
         }
         if topic
         else None,
