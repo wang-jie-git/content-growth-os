@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.2.0] — 2026-11-29
+
+### Added — Phase 2 品牌中心
+- `brands` / `brand_profiles` / `brand_interviews` 三张表与迁移（`f49807b56a1c`）。
+- Brand DNA 契约：14 个分区，其中 5 个为核心段落（品牌名 / 定位 / 受众 / 价值主张 / 品牌语气），完整度逐项可查。
+- 品牌访谈：8 个问题，任何一条可跳过；跳过会变成 DNA 的「待确认项」而不是被 AI 编造。
+- Brand Strategist 生成任务：读取品牌资料 + 访谈回答 + 当前正式版本，产出新草稿版本。
+- 版本不变量：同一时刻只有一个「正式版本」；批准新版自动把旧版标为「已被取代」；已批准版本只读；恢复 = 新建版本。
+- 审批门：核心段落缺失时需填写理由强制批准，理由写入 `audit_events` 与档案 meta。
+- 品牌中心 UI：品牌列表（完整度/版本状态）、品牌详情（访谈 / DNA 编辑 / 版本时间线 / AI 上下文预览 + 草稿与正式版逐段 diff）。
+- Context Builder 正式接入 `brand` 分区；上下文快照可证明 Agent 实际读到什么。
+- Agent 产出经 artifact sink 落库为领域工件（AI 不直接写业务表）。
+
+### Fixed
+- **Provider 严格 schema 缺陷（严重）**：非严格 schema 下 Agnes 会省略带默认值的字段并返回 `null`，pydantic 随即套用空默认值，导致「看起来算出来了、其实空着」的假数据。现改为：所有属性必填且可空 + 落库前 null 归一。真实复测：完整度 4/14 → 13/14，受众与语气由空变为正确内容。回归测试见 `test_schema_strictness.py`。
+
+### Changed
+- Mock provider 支持 union（`["string","null"]`）类型，与新的严格 schema 一致。
+- 状态徽标支持自定义文案，版本状态显示为「正式版本 / 草稿 / 已被取代」。
+
 ## [0.1.0] — 2026-11-29
 
 ### Added
@@ -17,6 +37,6 @@
 - 刷新令牌把 `sub` 当作 `jti` 写库，导致第二次调用登录时唯一约束冲突（由测试发现）。
 
 ### Known limitations
-- 仅 2 个 Agent 可执行；其余 21 个角色只有契约，按 Phase 2–8 逐个实现。
+- 可执行 Agent 仍是 2 个（runtime_probe / brand_strategist）；其余 21 个角色只有契约，按 Phase 3–8 逐个实现。
 - `TASK_EXECUTION=inline` 为默认；Celery 代码路径已就位但未在试点中启用。
 - 资产存储、日历、分析、实验等页面尚未交付（标注 Phase）。

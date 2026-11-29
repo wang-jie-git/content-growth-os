@@ -31,14 +31,26 @@
 | 1.12 | 前端：登录/工作台/AI 团队/任务详情/设置 | DONE (2026-11-29) |
 | 1.13 | 真实 provider 端到端验证（agnes-3.0-flash） | DONE (2026-11-29) |
 
-## Phase 2 — 品牌中心 + 品牌 Agent（下一步）
+## Phase 2 — 品牌中心 + 品牌 Agent
 | # | 任务 | 状态 |
 |---|---|---|
-| 2.1 | brands / brand_profiles 模型与迁移 | TODO |
-| 2.2 | Brand Strategist 访谈与 DNA 生成任务 | TODO |
-| 2.3 | 版本化、审批、恢复（恢复=新版本） | TODO |
-| 2.4 | 品牌中心 UI（资料编辑 / 访谈向导 / DNA 审批） | TODO |
-| 2.5 | 工作流 A 验收 | TODO |
+| 2.1 | brands / brand_profiles / brand_interviews 模型与迁移 | DONE (2026-11-29) |
+| 2.2 | 品牌访谈（8 问，可跳过）+ Brand Strategist DNA 生成任务 | DONE (2026-11-29) |
+| 2.3 | 版本化、单正式版不变量、恢复=新版本、逐段 diff | DONE (2026-11-29) |
+| 2.4 | 品牌中心 UI（列表 / 资料 / 访谈 / DNA 编辑 / 版本 / 上下文预览） | DONE (2026-11-29) |
+| 2.5 | 工作流 A 验收（真实模型端到端） | DONE (2026-11-29) |
+| 2.6 | Context Builder 正式接入 brand 分区（非仅指令拼装） | DONE (2026-11-29) |
+| 2.7 | Agent 产出 → 领域工件落库（artifact sink） | DONE (2026-11-29) |
+| 2.8 | 修复 provider 严格 schema 导致的静默空值缺陷 | DONE (2026-11-29) |
 
-## Phase 3–9
+## Phase 3 — 项目与策略 + 研究 Agent（下一步）
+| # | 任务 | 状态 |
+|---|---|---|
+| 3.1 | content_projects / project_strategies / content_pillars 迁移 | TODO |
+| 3.2 | Content Strategist 策略生成（引用该品牌正式 DNA） | TODO |
+| 3.3 | Director 多步任务图（agent_task_plans / nodes） | TODO |
+| 3.4 | 项目详情 UI（Overview / Strategy / Pillars） | TODO |
+| 3.5 | 工作流 B 验收 | TODO |
+
+## Phase 4–9
 见 `docs/product/mvp-scope.md`，按顺序逐段展开。

@@ -7,7 +7,7 @@ export type NavItem = { to: string; label: string; en: string; ready: boolean; p
 
 export const NAV_ITEMS: NavItem[] = [
   { to: '/dashboard', label: '工作台', en: 'Dashboard', ready: true },
-  { to: '/brands', label: '品牌中心', en: 'Brand Center', ready: false, phase: 'Phase 2' },
+  { to: '/brands', label: '品牌中心', en: 'Brand Center', ready: true },
   { to: '/projects', label: '内容项目', en: 'Projects', ready: false, phase: 'Phase 3' },
   { to: '/content', label: '内容创作', en: 'Content Studio', ready: false, phase: 'Phase 5' },
   { to: '/calendar', label: '内容日历', en: 'Calendar', ready: false, phase: 'Phase 7' },

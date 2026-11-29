@@ -1,0 +1,61 @@
+"""Artifact sinks: how a succeeded AI task becomes a durable domain artifact.
+
+The runner calls ``persist_artifact(task, output)`` after schema validation.
+Sinks are domain-owned: the AI layer never writes business tables directly.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.domains.ai_runtime.models import AgentTask
+
+log = logging.getLogger("cgos.artifact_sink")
+
+ArtifactSink = Callable[[Session, AgentTask, dict[str, Any]], None]
+
+
+def _persist_brand_profile_draft(db: Session, task: AgentTask, output: dict[str, Any]) -> None:
+    from app.ai.schemas.agent_outputs import BrandProfileDraft
+    from app.domains.brands import dna as dna_logic
+    from app.domains.brands import service as brand_service
+
+    brand_id = task.input_json.get("brand_id")
+    if not brand_id:
+        return  # interview or ad-hoc run: nothing to persist
+    import uuid
+
+    draft = BrandProfileDraft.model_validate(output)
+    brand_service.create_profile(
+        db,
+        workspace_id=task.workspace_id,
+        brand_id=uuid.UUID(str(brand_id)),
+        user_id=task.created_by,
+        profile_json={"dna": dna_logic.from_ai_draft(draft), "meta": {"agent_key": task.agent_key}},
+        summary=draft.summary,
+        source="ai",
+        task_id=task.id,
+    )
+
+
+SINKS: dict[str, ArtifactSink] = {
+    "brand_profile_draft": _persist_brand_profile_draft,
+}
+
+
+def persist_artifact(db: Session, task: AgentTask, output: dict[str, Any]) -> bool:
+    sink = SINKS.get(task.artifact_type or "")
+    if sink is None:
+        return False
+    try:
+        sink(db, task, output)
+        return True
+    except Exception as exc:
+        log.exception("artifact sink failed for task %s", task.id)
+        task.warnings = [*task.warnings, f"工件落库失败：{type(exc).__name__}: {str(exc)[:200]}"]
+        db.commit()
+        return False

@@ -60,7 +60,7 @@ AGENTS: dict[str, AgentSpec] = {
         output_schema=BrandProfileDraft,
         artifact_type="brand_profile_draft",
         allowed_tools=("read_brand_context", "read_workspace_summary"),
-        context_profile={"sections": ["workspace", "brand", "product_context", "user_request"]},
+        context_profile={"sections": ["workspace", "brand"]},
         max_tokens=3000,
         human_review_policy="L1",
     ),

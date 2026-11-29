@@ -5,6 +5,8 @@ import { LoginPage } from '../pages/login/LoginPage'
 import { DashboardPage } from '../pages/dashboard/DashboardPage'
 import { AiTeamPage } from '../pages/ai-team/AiTeamPage'
 import { SettingsPage } from '../pages/settings/SettingsPage'
+import { BrandsPage } from '../pages/brands/BrandsPage'
+import { BrandDetailPage } from '../pages/brands/BrandDetailPage'
 
 const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -18,6 +20,8 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="/dashboard" replace /> },
       { path: 'dashboard', element: <DashboardPage /> },
+      { path: 'brands', element: <BrandsPage /> },
+      { path: 'brands/:brandId', element: <BrandDetailPage /> },
       { path: 'ai-team/*', element: <AiTeamPage /> },
       { path: 'settings', element: <SettingsPage /> },
     ],

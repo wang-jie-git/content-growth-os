@@ -48,7 +48,15 @@ const STATUS_STYLES: Record<string, string> = {
   cancelled: 'bg-ink-600 text-mist-300 border-ink-500',
 }
 
-export function StatusPill({ status, className }: { status: string; className?: string }) {
+export function StatusPill({
+  status,
+  label,
+  className,
+}: {
+  status: string
+  label?: string
+  className?: string
+}) {
   return (
     <span
       className={cx(
@@ -58,7 +66,7 @@ export function StatusPill({ status, className }: { status: string; className?: 
       )}
     >
       <span className="size-1.5 rounded-full bg-current" />
-      {status}
+      {label ?? status}
     </span>
   )
 }

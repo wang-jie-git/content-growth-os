@@ -24,7 +24,7 @@ from app.ai.orchestration.context_builder import PRODUCT_RULES, ContextBuilder
 from app.ai.prompts.templates import get_prompt
 from app.ai.providers.base import AIProvider, ProviderError_, ProviderResult
 from app.ai.providers.registry import get_provider, resolve_model
-from app.ai.schemas.base import to_json_schema
+from app.ai.schemas.base import normalize_nulls, to_json_schema
 from app.core.errors import AppError
 from app.domains.ai_runtime.models import (
     AgentEvent,
@@ -124,6 +124,21 @@ class TaskRunner:
         instruction = str(task.input_json.get("instruction") or "（无额外指令）")
         extra = {k: v for k, v in task.input_json.items() if k not in ("instruction",)}
 
+        # Domain sections are loaded here, workspace-scoped, so agents get the same
+        # bounded view of approved data regardless of who called them.
+        if "brand" in spec.context_profile.get("sections", ()):
+            from app.ai.orchestration.sections import load_brand_section
+
+            brand_id_raw = task.input_json.get("brand_id")
+            section = None
+            if brand_id_raw:
+                section = load_brand_section(self.db, task.workspace_id, uuid.UUID(str(brand_id_raw)))
+            extra.pop("brand_id", None)
+            if brand_id_raw:
+                extra["brand_id"] = brand_id_raw
+            if section is not None:
+                extra.setdefault("brand", section)
+
         ctx = ContextBuilder(self.db).build(
             workspace=workspace,
             member=member,
@@ -160,7 +175,7 @@ class TaskRunner:
 
         parsed = result.parsed or {}
         try:
-            validated = schema.model_validate(parsed)
+            validated = schema.model_validate(normalize_nulls(schema, parsed))
         except Exception as validation_error:  # bounded single repair attempt
             run.validation_repair_attempted = True
             task.warnings = [*task.warnings, "输出未通过 schema 校验，已尝试一次修复"]
@@ -183,13 +198,21 @@ class TaskRunner:
             )
             run.raw_output = result.text
             self._record_usage(task, result)
-            validated = schema.model_validate(result.parsed or {})
+            validated = schema.model_validate(normalize_nulls(schema, result.parsed or {}))
 
         output = validated.model_dump()
         task.output_json = output
         task.artifact_type = spec.artifact_type
         task.warnings = [*task.warnings, *(result.warnings or []), *output.get("warnings", [])]
         run.output_json = output
+        self.db.commit()
+
+        # Domain-owned artifact persistence (e.g. a brand DNA draft becomes vN+1).
+        from app.domains.ai_runtime.artifacts import persist_artifact
+
+        persist_artifact(self.db, task, output)
+        self._event(task, "task.artifact_persisted", {"artifact_type": spec.artifact_type})
+        self.db.commit()
 
     def _record_usage(self, task: AgentTask, result: ProviderResult) -> None:
         task.prompt_tokens = (task.prompt_tokens or 0) + (result.prompt_tokens or 0)

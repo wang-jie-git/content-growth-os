@@ -31,10 +31,21 @@ class MockProvider(AIProvider):
         return ProviderResult(text="mock", parsed=None, provider=self.name, model=self._default_model, latency_ms=1)
 
 
+def _type_of(spec: dict[str, Any]) -> str | None:
+    t = spec.get("type")
+    if isinstance(t, list):
+        non_null = [x for x in t if x != "null"]
+        return non_null[0] if non_null else None
+    if t is None and "anyOf" in spec:
+        non_null = [o.get("type") for o in spec["anyOf"] if o.get("type") != "null"]
+        return non_null[0] if non_null else None
+    return t
+
+
 def _minimal_for_schema(schema: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, spec in (schema.get("properties") or {}).items():
-        t = spec.get("type")
+        t = _type_of(spec)
         if "enum" in spec:
             out[key] = spec["enum"][0]
         elif t == "array":
