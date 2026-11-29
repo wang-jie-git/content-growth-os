@@ -9,10 +9,10 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/dashboard', label: '工作台', en: 'Dashboard', ready: true },
   { to: '/brands', label: '品牌中心', en: 'Brand Center', ready: true },
   { to: '/projects', label: '内容项目', en: 'Projects', ready: true },
-  { to: '/content', label: '内容创作', en: 'Content Studio', ready: false, phase: 'Phase 5' },
+  { to: '/contents', label: '内容创作', en: 'Content Studio', ready: true },
   { to: '/calendar', label: '内容日历', en: 'Calendar', ready: true },
   { to: '/assets', label: '资产中心', en: 'Assets', ready: true },
-  { to: '/analytics', label: '增长分析', en: 'Analytics', ready: false, phase: 'Phase 8' },
+  { to: '/analytics', label: '增长分析', en: 'Analytics', ready: true },
   { to: '/ai-team', label: 'AI 内容团队', en: 'AI Team', ready: true },
   { to: '/settings', label: '设置', en: 'Settings', ready: true },
 ]
