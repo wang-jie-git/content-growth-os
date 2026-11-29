@@ -120,5 +120,18 @@
 | 8.11 | 经验库 UI | DONE (2026-11-29) |
 | 8.12 | Experiment Planner（需先定数据模型，待 ADR-0006） | TODO |
 
-## Phase 9
+## Phase 9 — 生产就绪（DONE，Gate D 待用户验证）
+| # | 任务 | 状态 |
+|---|---|---|
+| P9-1 | AI 质量评测（10 个真实缺陷） | DONE |
+| P9-2 | Agent/任务可靠性（并发、孤儿、取消、重试） | DONE |
+| P9-3 | 知识库与上下文安全（端到端验证 prompt） | DONE |
+| P9-4 | 安全与权限（14 项探测） | DONE |
+| P9-5 | 性能与异常恢复（索引、健康检查） | DONE |
+| P9-6 | UI 全流程（真实浏览器走查） | DONE |
+| P9-7 | 备份、恢复与部署（删库演练） | DONE |
+| P9-8 | Pilot 数据（远山如 30 天，30 条选题） | DONE |
+| P9-9 | 发布评审（Gate A/B/C 通过，D 待验证） | DONE |
+
+## Phase 10
 见 `docs/product/mvp-scope.md`，按顺序逐段展开。
