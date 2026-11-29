@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import uuid
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -78,20 +78,33 @@ def create_app() -> FastAPI:
     app.include_router(api_router, prefix=settings.api_prefix)
 
     @app.get("/healthz", tags=["ops"])
-    def healthz() -> dict[str, object]:
+    def healthz(response: Response) -> dict[str, object]:
+        """Liveness + readiness in one.
+
+        The body always explains which dependency failed; the status code is 503 when
+        the database is down so orchestrators stop routing traffic here. Returning 200
+        with ``db: down`` looks healthy to every probe that only reads the status code.
+        """
         db_ok = True
+        db_error: str | None = None
         try:
             with SessionLocal() as session:
                 session.execute(text("SELECT 1"))
-        except Exception:
+        except Exception as exc:  # report the reason, never the credentials
             db_ok = False
-        return {
+            db_error = type(exc).__name__
+        if not db_ok:
+            response.status_code = 503
+        payload: dict[str, object] = {
             "status": "ok" if db_ok else "degraded",
             "db": "ok" if db_ok else "down",
             "provider": settings.llm_provider,
             "env": settings.app_env,
             "version": app.version,
         }
+        if db_error:
+            payload["db_error"] = db_error
+        return payload
 
     return app
 

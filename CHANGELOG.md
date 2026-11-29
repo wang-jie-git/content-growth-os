@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.14.0] — 2026-11-29
+
+### Fixed — H-3 数据库宕机时健康检查仍报 200（Phase 9）
+- `/healthz` 检测到数据库不可用却返回 HTTP 200，编排探针会误判服务健康。
+  现返回 **503** + `db_error`（仅异常类型名，不含连接串/密码）。
+- 实测：停机 → 503 `degraded`；重启 → 200 `ok`。
+
+### Verified — P9-3 知识库与上下文安全
+- 8 项检查全部通过；**端到端**验证真实 `prompt_text` 与 `context_snapshot`：
+  approved 知识进入上下文，proposed / rejected / 过期 / 兄弟品牌 均未进入。
+- 新增 `test_phase9_context_security.py`（4 个测试，含审计追踪检查）。
+
+### Verified — P9-4 安全与权限
+- 14 项探测全部通过：认证、伪造 workspace、密钥泄漏、上传安全、签名校验、viewer 只读。
+- 新增 `test_phase9_security.py`（9 个测试）。
+
+### Verified — P9-5 性能与恢复
+- 7 条热点查询全部走索引（执行计划验证，非字符串猜测）。
+- 5 个列表接口 20–136ms；分页上限生效。
+
 ## [0.13.0] — 2026-11-29
 
 ### Fixed — M-3 取消不能真正中断模型请求（Phase 9）
