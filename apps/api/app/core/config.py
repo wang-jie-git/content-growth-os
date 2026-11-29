@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     llm_max_retries: int = 2
     llm_max_tokens: int = 4096
 
+    # --- external research (V1: none). Agents must not claim research when none. ---
+    search_provider: Literal["none", "wigolo", "tavily"] = "none"
+    search_api_key: str = ""
+
     # --- storage (local disk in V1) ---
     storage_backend: Literal["local", "s3"] = "local"
     storage_root: str = "./var/storage"

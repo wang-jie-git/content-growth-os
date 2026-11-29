@@ -8,8 +8,11 @@ applied the empty default, and the system persisted a Brand DNA that looked
 
 from __future__ import annotations
 
+import pytest as _pytest
+from pydantic import ValidationError
+
 from app.ai.schemas.agent_outputs import BrandProfileDraft, RuntimeProbeOutput
-from app.ai.schemas.base import normalize_nulls, to_json_schema
+from app.ai.schemas.base import normalize_nulls, to_json_schema, validate_output
 
 
 def test_strict_schema_requires_every_property() -> None:
@@ -53,3 +56,43 @@ def test_non_null_values_survive_normalization() -> None:
     )
     assert probe.echo == "服装店升级实战"
     assert probe.context_seen == ["workspace"]
+
+
+def test_json_encoded_items_are_repaired_before_validation() -> None:
+    """Observed on Agnes: list-of-objects arrived with each object as a JSON string."""
+    from app.ai.schemas.agent_outputs import ContentStrategyDraft
+
+    pillar = {
+        "key": "fit",
+        "name": "版型踩坑",
+        "description": "拆解版型问题",
+        "objective": "education",
+        "target_audience": "梨形身材职场女性",
+        "formats": ["短视频"],
+        "example_angles": ["胯宽不是缺点"],
+    }
+    raw = {
+        "summary": "s",
+        "goal": "sales",
+        "audience": "38-50 岁职场女性",
+        "positioning_angle": "a",
+        "message": "m",
+        "pillars": [__import__("json").dumps(pillar, ensure_ascii=False), __import__("json").dumps(pillar, ensure_ascii=False)],
+        "formats": ["短视频"],
+        "cadence": "每周 2 条",
+        "success_metrics": ["需建立基线：到店咨询数"],
+        "risks": ["产能不足"],
+        "research_refs": [],
+    }
+    model = validate_output(ContentStrategyDraft, raw)
+    assert len(model.pillars) == 2
+    assert model.pillars[0].key == "fit"
+    assert model.pillars[0].example_angles == ["胯宽不是缺点"]
+
+
+def test_unrepairable_shape_still_fails_loudly() -> None:
+    from app.ai.schemas.agent_outputs import ContentStrategyDraft
+
+    raw = {"summary": "s", "pillars": "这不是 JSON", "goal": "sales"}
+    with _pytest.raises(ValidationError):
+        validate_output(ContentStrategyDraft, raw)

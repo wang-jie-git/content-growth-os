@@ -30,6 +30,22 @@ class ToolSpec:
     runner: Callable[..., Any] | None = None  # optional in-process implementation
 
 
+# Tools whose only implementation requires an external provider being configured.
+REQUIRES_PROVIDER: frozenset[str] = frozenset({"search_web"})
+
+
+def unavailable_reason(tool_key: str) -> str | None:
+    """Why a *registered* tool cannot actually be used right now (None = usable)."""
+    if tool_key not in REQUIRES_PROVIDER:
+        return None
+    from app.core.config import get_settings
+
+    s = get_settings()
+    if s.search_provider == "none":
+        return "未配置外部检索 provider（SEARCH_PROVIDER=none）"
+    return None
+
+
 TOOLS: dict[str, ToolSpec] = {
     "read_workspace_summary": ToolSpec(
         key="read_workspace_summary",
@@ -95,6 +111,11 @@ class ToolGate:
             raise AgentToolDenied(
                 f"Agent {agent_key} 未被授权使用工具 {tool_key}",
                 details={"agent": agent_key, "tool": tool_key},
+            )
+        if unavailable_reason(tool_key):
+            raise AgentToolDenied(
+                f"工具 {tool_key} 当前不可用：{unavailable_reason(tool_key)}",
+                details={"tool": tool_key, "reason": "provider_unavailable"},
             )
         if spec.risk == "restricted":
             raise AgentToolDenied(f"受限工具 {tool_key} 不允许 Agent 调用", details={"tool": tool_key, "risk": spec.risk})

@@ -14,6 +14,8 @@ from app.db.base import Base
 from app.domains.ai_runtime import models as _ai_models  # noqa: F401
 from app.domains.brands import models as _brand_models  # noqa: F401
 from app.domains.identity import models as _identity_models  # noqa: F401
+from app.domains.orchestration import models as _orch_models  # noqa: F401
+from app.domains.projects import models as _project_models  # noqa: F401
 
 config = context.config
 

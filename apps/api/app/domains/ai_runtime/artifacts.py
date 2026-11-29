@@ -42,8 +42,50 @@ def _persist_brand_profile_draft(db: Session, task: AgentTask, output: dict[str,
     )
 
 
+def _plan_id_for(task: AgentTask) -> Any:
+    """A strategy produced by a plan node must be traceable to that plan."""
+    from sqlalchemy import select
+
+    from app.domains.orchestration.models import AgentTaskNode
+
+    if task.subject_type != "plan_node" or task.subject_id is None:
+        return None
+    node = select(AgentTaskNode.plan_id).where(AgentTaskNode.id == task.subject_id)
+    from app.db.session import SessionLocal
+
+    with SessionLocal() as s:
+        return s.scalar(node)
+
+
+def _persist_strategy_draft(db: Session, task: AgentTask, output: dict[str, Any]) -> None:
+    from app.ai.schemas.agent_outputs import ContentStrategyDraft
+    from app.domains.projects import service as project_service
+    from app.domains.projects import strategy as strategy_logic
+
+    project_id = task.input_json.get("project_id") or (str(task.project_id) if task.project_id else None)
+    if not project_id:
+        return  # ad-hoc strategy run without a project: nothing to persist
+    import uuid as _uuid
+
+    draft = ContentStrategyDraft.model_validate(output)
+    normalized = strategy_logic.from_ai_draft(draft)
+    project_service.create_strategy(
+        db,
+        workspace_id=task.workspace_id,
+        project_id=_uuid.UUID(str(project_id)),
+        user_id=task.created_by,
+        strategy_json=normalized,
+        summary=draft.summary,
+        source="ai",
+        task_id=task.id,
+        plan_id=_plan_id_for(task),
+        sources=[{"note": "AI 生成，未使用外部检索"}],
+    )
+
+
 SINKS: dict[str, ArtifactSink] = {
     "brand_profile_draft": _persist_brand_profile_draft,
+    "project_strategy_draft": _persist_strategy_draft,
 }
 
 

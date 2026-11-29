@@ -43,14 +43,27 @@
 | 2.7 | Agent 产出 → 领域工件落库（artifact sink） | DONE (2026-11-29) |
 | 2.8 | 修复 provider 严格 schema 导致的静默空值缺陷 | DONE (2026-11-29) |
 
-## Phase 3 — 项目与策略 + 研究 Agent（下一步）
+## Phase 3 — 项目与策略 + 研究 Agent
 | # | 任务 | 状态 |
 |---|---|---|
-| 3.1 | content_projects / project_strategies / content_pillars 迁移 | TODO |
-| 3.2 | Content Strategist 策略生成（引用该品牌正式 DNA） | TODO |
-| 3.3 | Director 多步任务图（agent_task_plans / nodes） | TODO |
-| 3.4 | 项目详情 UI（Overview / Strategy / Pillars） | TODO |
-| 3.5 | 工作流 B 验收 | TODO |
+| 3.1 | content_projects / project_strategies / content_pillars 迁移 | DONE (2026-11-29) |
+| 3.2 | Content Strategist 策略生成（引用该品牌正式 DNA） | DONE (2026-11-29) |
+| 3.3 | 有界任务图（agent_task_plans / nodes / approvals） | DONE (2026-11-29) |
+| 3.4 | 项目详情 UI（概览 / 策略 / 支柱 / 执行计划） | DONE (2026-11-29) |
+| 3.5 | 工作流 B 验收（真实模型三 Agent 编排） | DONE (2026-11-29) |
+| 3.6 | 跨工件确定性校验（受众一致/合规词/指标可观测/支柱重叠） | DONE (2026-11-29) |
+| 3.7 | 无检索工具时步骤"跳过并说明"而非伪造研究 | DONE (2026-11-29) |
+| 3.8 | 计划心跳 + 停滞自动重驱（防永久挂起） | DONE (2026-11-29) |
 
-## Phase 4–9
+## Phase 4 — 选题引擎 + 情报（下一步）
+| # | 任务 | 状态 |
+|---|---|---|
+| 4.1 | topics 表与状态机（idea → researched → selected → converted） | TODO |
+| 4.2 | Topic Planner 批量选题 + 多维评分 + 近似重复检测 | TODO |
+| 4.3 | Trend Researcher / Competitor Analyst（无检索时明确降级为头脑风暴） | TODO |
+| 4.4 | Calendar Planner 排期建议 | TODO |
+| 4.5 | 选题池 UI（筛选/排序/评分理由/转内容） | TODO |
+| 4.6 | 工作流 C 验收 | TODO |
+
+## Phase 5–9
 见 `docs/product/mvp-scope.md`，按顺序逐段展开。

@@ -40,6 +40,42 @@ PROMPTS: dict[str, dict[str, str]] = {
 - summary 用两三句话概括这份品牌当前的 DNA 与主要缺口。
 - 全部用简体中文。""",
     },
+    "research_brief": {
+        "v1": """\
+你负责为内容策略做研究准备。请严格遵守：
+- 判断你是否拥有真实检索工具。若上下文里没有检索结果、你也没有联网调用能力，
+  research_available 必须填 false，mode 必须填 brainstorming，sources_used 必须为空数组。
+- brainstorming 模式下，findings 的 source 一律为 null，evidence 写「内部推断」，confidence 不要高于 low。
+- 严禁编造 URL、报告名、数据、平台官方规则。
+- 不要给出泛泛而谈的行业趋势，只给对这个品牌/项目立刻可用的判断。
+- key_points 写 3–6 条可以直接变成内容要点的句子。
+- 全部中文。""",
+    },
+    "strategy_generate": {
+        "v1": """\
+你在为一个真实品牌的项目制定内容策略。输入包含品牌 DNA（正式版本）与项目设定。
+
+硬性要求：
+- audience 必须与品牌 DNA 的受众一致；若项目设定与品牌 DNA 冲突，在 warnings 里指出冲突。
+- pillars 必须 3–5 个，彼此不重叠：每个支柱回答的是受众不同的入口问题。
+  同一个意思换个说法不算新支柱。
+- 每个支柱给 2–4 个 example_angles（示例角度，不是完整选题）。
+- success_metrics 必须是可观测的：没有基线就写「需建立基线：<指标>」。
+- cadence 要能落地：按个人/小店的实际产能写，不要写「每日一更」这种做不到的。
+- research_refs：若上下文显示没有检索能力，填空数组，并在 warnings 写「未使用外部检索」。
+- risks 写执行层面的真实风险（产能、出镜限制、内容同质化等）。
+- summary 两三句话说明这套策略怎么把品牌 DNA 落到这个项目上。
+- 全部中文。""",
+    },
+    "strategy_review": {
+        "v1": """\
+你是内容策略的质检员，只做评估，不重写策略。
+按 0–5 分给以下维度打分：目标清晰度、受众相关性、支柱区分度、可执行性、品牌一致性。
+- verdict：pass / revise / block。
+- findings 写具体问题，引用策略里的原句说明问题在哪。
+- blocking_issues：会导致策略无法执行的问题（例如支柱互相重叠、指标不可观测、受众与品牌 DNA 冲突）。
+- 不因为「不够有创意」而 block。全部中文。""",
+    },
 }
 
 

@@ -1,0 +1,144 @@
+import { Link } from 'react-router-dom'
+import { Button, Card, StatusPill, formatTime } from '../../components/ui/primitives'
+import { cx } from '../../components/ui/primitives'
+import type { PlanDetail, PlanNode } from '../../lib/project-types'
+
+const PLAN_STATUS: Record<string, { tone: string; label: string }> = {
+  awaiting_approval: { tone: 'queued', label: '待你批准' },
+  running: { tone: 'running', label: '执行中' },
+  succeeded: { tone: 'succeeded', label: '已完成' },
+  failed: { tone: 'failed', label: '有步骤失败' },
+  cancelled: { tone: 'cancelled', label: '已取消' },
+  planning: { tone: 'queued', label: '规划中' },
+}
+
+const NODE_STATUS: Record<string, { tone: string; label: string }> = {
+  pending: { tone: 'queued', label: '等待' },
+  queued: { tone: 'queued', label: '已排队' },
+  running: { tone: 'running', label: '执行中' },
+  succeeded: { tone: 'succeeded', label: '成功' },
+  failed: { tone: 'failed', label: '失败' },
+  skipped: { tone: 'cancelled', label: '已跳过' },
+  cancelled: { tone: 'cancelled', label: '已取消' },
+  waiting_human: { tone: 'running', label: '等待你决定' },
+}
+
+export function PlanGraph({
+  data,
+  onApprove,
+  onResume,
+  approving,
+  resuming,
+  error,
+  onOpenStrategy,
+}: {
+  data: PlanDetail
+  onApprove: () => void
+  onResume: () => void
+  approving: boolean
+  resuming: boolean
+  error: Error | null
+  onOpenStrategy: () => void
+}) {
+  const { plan, nodes } = data
+  const st = PLAN_STATUS[plan.status] ?? { tone: 'queued', label: plan.status }
+
+  return (
+    <Card className="p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h3 className="font-display text-[17px] text-mist-100">{plan.title}</h3>
+            <StatusPill status={st.tone} label={st.label} />
+          </div>
+          <p className="mt-1 text-[12.5px] text-mist-300">{plan.objective}</p>
+          <p className="mt-0.5 text-[11.5px] text-ink-500">
+            {plan.workflow_key} · 创建 {formatTime(plan.created_at)}
+            {plan.finished_at ? ` · 结束 ${formatTime(plan.finished_at)}` : ''}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          {plan.status === 'awaiting_approval' ? (
+            <Button size="sm" onClick={onApprove} loading={approving}>
+              批准并执行
+            </Button>
+          ) : null}
+          {plan.status === 'failed' || plan.status === 'running' ? (
+            <Button size="sm" variant="outline" onClick={onResume} loading={resuming}>
+              继续执行未完成步骤
+            </Button>
+          ) : null}
+          {plan.status === 'succeeded' ? (
+            <Button size="sm" variant="outline" onClick={onOpenStrategy}>
+              查看策略
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {plan.status === 'awaiting_approval' ? (
+        <p className="mt-3 rounded-lg border border-gold-400/25 bg-gold-400/5 p-3 text-[12.5px] text-gold-400">
+          计划批准前不会调用任何模型。批准后按依赖顺序执行，每一步都是一个可在任务中心追踪的 AI 任务。
+        </p>
+      ) : null}
+      {error ? <p className="mt-2 text-[12px] text-ember-400">{error.message}</p> : null}
+
+      <ol className="mt-4 space-y-2">
+        {nodes.map((n, idx) => (
+          <li key={n.id}>
+            <NodeRow node={n} index={idx} />
+          </li>
+        ))}
+      </ol>
+
+      {plan.conflicts.length > 0 ? (
+        <div className="mt-3 rounded-lg border border-ink-700 p-3 text-[12px] text-mist-300">
+          <p className="text-ink-500">计划备注</p>
+          {plan.conflicts.map((c, i) => (
+            <p key={i} className="mt-1">
+              · {c.step ? `[${c.step}] ` : ''}
+              {c.reason ?? c.type}
+            </p>
+          ))}
+        </div>
+      ) : null}
+    </Card>
+  )
+}
+
+function NodeRow({ node, index }: { node: PlanNode; index: number }) {
+  const st = NODE_STATUS[node.status] ?? { tone: 'queued', label: node.status }
+  const summary = node.output_json
+    ? String((node.output_json as { summary?: string }).summary ?? node.output_json.verdict ?? '')
+    : ''
+  return (
+    <div
+      className={cx(
+        'rounded-lg border px-3 py-2.5',
+        node.status === 'failed' ? 'border-ember-500/30 bg-ember-500/5' : 'border-ink-700 bg-ink-900/40',
+      )}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-[13px]">
+          <span className="font-mono text-[11px] text-ink-500">{String(index + 1).padStart(2, '0')}</span>
+          <span className="text-mist-100">{node.label}</span>
+          <span className="font-mono text-[11px] text-ink-500">{node.agent_key}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <StatusPill status={st.tone} label={st.label} />
+          {node.task_id ? (
+            <Link to={`/ai-team/tasks/${node.task_id}`} className="text-[11.5px] text-ember-400 hover:underline">
+              追踪
+            </Link>
+          ) : null}
+        </div>
+      </div>
+      {node.depends_on.length ? (
+        <p className="mt-1 text-[11px] text-ink-500">依赖：{node.depends_on.join(', ')}</p>
+      ) : null}
+      {node.skipped_reason ? <p className="mt-1 text-[12px] text-gold-400">跳过原因：{node.skipped_reason}</p> : null}
+      {node.error_message ? <p className="mt-1 text-[12px] text-ember-400">失败：{node.error_message}</p> : null}
+      {summary ? <p className="mt-1 line-clamp-2 text-[12px] text-mist-300">{summary}</p> : null}
+    </div>
+  )
+}

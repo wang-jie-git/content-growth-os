@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.3.0] — 2026-11-29
+
+### Added — Phase 3 项目、策略与多 Agent 编排
+- `content_projects` / `project_strategies` / `content_pillars` / `agent_task_plans` / `agent_task_nodes` / `agent_approval_requests` 六张表与迁移。
+- 项目状态机（planning/active/paused/completed/archived），非法转移 409。
+- 策略版本化：单正式版不变量、已批准只读、批准时实体化内容支柱（按 key 幂等，失去的支柱归档而非删除）。
+- **有界编排引擎**：固定工作流模板（检索 → 策略 → 质检），节点依赖来自模板而非模型；每个节点是真实 `agent_tasks`，可在任务中心追踪/重试/取消。
+- 计划必须人工批准才开始执行；未批准时 `resume` 也不会执行任何步骤。
+- 无检索 provider 时，`content_researcher` 所需工具不可用 → 步骤**跳过并写明原因**，下游 prompt 明确告知"上一步已跳过"，禁止假装做过研究。
+- 新增 3 个可执行 Agent：`content_researcher`、`content_strategist`、`content_auditor`。
+- 跨工件确定性校验：策略受众须与已批准 Brand DNA 一致、绝对化违规词拦截、成功指标必须可观测、支柱必须互不重叠（含示例角度去重）、目标与指标用词一致性提示。
+- 项目 UI：概览（下一步清单）、策略（版本/编辑/质检报告/强制批准）、内容支柱、执行计划（节点图 + 追踪入口 + 继续执行）。
+
+### Fixed
+- **模型把 JSON 嵌套编码**：Provider 偶发把列表元素编码成 JSON 字符串（`"{\"key\":...}"`），或把枚举字段编码成 `"\"sales\""`。现在在校验前做确定性修复，修复不了才失败。
+- **把合法内容当非法拒收**：模型用「建立专业信任」这类自然语言填 `objective` 字段。现保留原话并归一化为 `objective_code`，不再因此让整条策略失败。
+- **计划永久挂起**：内联执行时若完成钩子丢失，计划会停在 running。新增心跳 `last_progress_at` + 停滞自动重驱 + 回归测试。
+
+### Changed
+- 校验失败会保存**被拒的完整载荷**到 `task.validation_failed` 事件，不再只有最终一次的输出，便于定位真实原因。
+
 ## [0.2.0] — 2026-11-29
 
 ### Added — Phase 2 品牌中心

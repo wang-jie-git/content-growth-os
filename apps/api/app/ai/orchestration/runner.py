@@ -24,8 +24,8 @@ from app.ai.orchestration.context_builder import PRODUCT_RULES, ContextBuilder
 from app.ai.prompts.templates import get_prompt
 from app.ai.providers.base import AIProvider, ProviderError_, ProviderResult
 from app.ai.providers.registry import get_provider, resolve_model
-from app.ai.schemas.base import normalize_nulls, to_json_schema
-from app.core.errors import AppError
+from app.ai.schemas.base import to_json_schema, validate_output
+from app.core.errors import AppError, ValidationFailed
 from app.domains.ai_runtime.models import (
     AgentEvent,
     AgentTask,
@@ -35,6 +35,52 @@ from app.domains.ai_runtime.models import (
 from app.domains.identity.models import User, Workspace, WorkspaceMember
 
 log = logging.getLogger("cgos.task_runner")
+
+
+def _repair_parsed(result: ProviderResult) -> dict[str, Any]:
+    """Re-parse the raw text when the adapter already JSON-decoded one nesting level.
+
+    Observed: the provider sometimes returns the whole object *JSON-encoded as a string*
+    inside the content field, so ``parsed`` becomes a single-key wrapper. Repairing this
+    saves a model retry and keeps the trace honest (we record what was rejected).
+    """
+    parsed = result.parsed or {}
+    if len(parsed) == 1:
+        only_value = next(iter(parsed.values()))
+        if isinstance(only_value, str):
+            try:
+                inner = json.loads(only_value)
+            except json.JSONDecodeError:
+                inner = None
+            if isinstance(inner, dict):
+                return inner
+    # Some providers return enum-constrained fields as a JSON string ("\"sales\"").
+    for key, value in list(parsed.items()):
+        if isinstance(value, str) and value[:1] in ('"', "[", "{"):
+            try:
+                parsed[key] = json.loads(value)
+            except json.JSONDecodeError:
+                continue
+    return parsed
+
+
+def _truncate(payload: Any, limit: int) -> Any:
+    text = json.dumps(payload, ensure_ascii=False, default=str)
+    if len(text) <= limit:
+        return payload
+    return {"_truncated": True, "preview": text[:limit]}
+
+
+def _validation_report(error: Exception) -> str:
+    """Compact, actionable description of a schema rejection (paths + messages)."""
+    errors = getattr(error, "errors", None)
+    if callable(errors):
+        parts = []
+        for e in errors()[:8]:
+            loc = ".".join(str(x) for x in e.get("loc", ()))
+            parts.append(f"{loc}: {e.get('msg')}")
+        return " | ".join(parts)
+    return str(error)[:500]
 
 
 def _now() -> datetime:
@@ -126,6 +172,16 @@ class TaskRunner:
 
         # Domain sections are loaded here, workspace-scoped, so agents get the same
         # bounded view of approved data regardless of who called them.
+        if "project" in spec.context_profile.get("sections", ()):
+            from app.ai.orchestration.sections import load_project_section
+
+            project_id_raw = task.input_json.get("project_id") or (str(task.project_id) if task.project_id else None)
+            if project_id_raw:
+                section = load_project_section(self.db, task.workspace_id, uuid.UUID(str(project_id_raw)))
+                if section is not None:
+                    extra.setdefault("project", section)
+                extra["project_id"] = str(project_id_raw)
+
         if "brand" in spec.context_profile.get("sections", ()):
             from app.ai.orchestration.sections import load_brand_section
 
@@ -173,13 +229,26 @@ class TaskRunner:
         run.raw_output = result.text
         self._record_usage(task, result)
 
-        parsed = result.parsed or {}
+        parsed = _repair_parsed(result)
         try:
-            validated = schema.model_validate(normalize_nulls(schema, parsed))
+            validated = validate_output(schema, parsed)
         except Exception as validation_error:  # bounded single repair attempt
             run.validation_repair_attempted = True
+            # Keep every rejected payload: the FINAL raw_output would otherwise hide the
+            # real cause and make debugging guesswork.
+            self.db.add(
+                AgentEvent(
+                    workspace_id=task.workspace_id,
+                    task_id=task.id,
+                    event_type="task.validation_failed",
+                    payload={
+                        "error": _validation_report(validation_error),
+                        "rejected_output": _truncate(parsed, 8000),
+                    },
+                )
+            )
             task.warnings = [*task.warnings, "输出未通过 schema 校验，已尝试一次修复"]
-            self._event(task, "task.repair_attempted", {"error": str(validation_error)[:300]})
+            self._event(task, "task.repair_attempted", {"error": _validation_report(validation_error)})
             repair_prompt = (
                 user_prompt
                 + "\n\n## 上一次输出不符合 schema\n"
@@ -198,7 +267,25 @@ class TaskRunner:
             )
             run.raw_output = result.text
             self._record_usage(task, result)
-            validated = schema.model_validate(normalize_nulls(schema, result.parsed or {}))
+            try:
+                validated = validate_output(schema, _repair_parsed(result))
+            except Exception as second_error:
+                self.db.add(
+                    AgentEvent(
+                        workspace_id=task.workspace_id,
+                        task_id=task.id,
+                        event_type="task.validation_failed",
+                        payload={
+                            "attempt": "repair",
+                            "error": _validation_report(second_error),
+                            "rejected_output": _truncate(result.parsed or {}, 8000),
+                        },
+                    )
+                )
+                self.db.commit()
+                raise ValidationFailed(
+                    f"模型输出两次未通过 schema 校验：{_validation_report(second_error)[:400]}"
+                ) from second_error
 
         output = validated.model_dump()
         task.output_json = output
@@ -242,6 +329,13 @@ class TaskRunner:
             task.error_message = message
         self._event(task, f"task.{status}", {"code": code or ""})
         self.db.commit()
+        if status in ("succeeded", "failed", "cancelled"):
+            try:
+                from app.domains.orchestration.engine import on_task_finished
+
+                on_task_finished(self.db, task_id=task.id)
+            except Exception:
+                log.exception("plan hook failed for task %s", task.id)
 
     def _event(self, task: AgentTask, event_type: str, payload: dict[str, Any]) -> None:
         self.db.add(AgentEvent(workspace_id=task.workspace_id, task_id=task.id, event_type=event_type, payload=payload))

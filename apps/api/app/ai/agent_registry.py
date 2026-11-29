@@ -8,7 +8,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from app.ai.schemas.agent_outputs import BrandInterviewTurn, BrandProfileDraft, RuntimeProbeOutput
+from app.ai.schemas.agent_outputs import (
+    BrandInterviewTurn,
+    BrandProfileDraft,
+    ContentStrategyDraft,
+    ResearchBriefDraft,
+    RuntimeProbeOutput,
+    StrategyReviewDraft,
+)
 
 
 @dataclass(frozen=True)
@@ -28,6 +35,7 @@ class AgentSpec:
     timeout_seconds: int = 180
     max_tokens: int = 3000
     human_review_policy: str = "L1"
+    requires_tools: tuple[str, ...] = ()
     prohibited_actions: tuple[str, ...] = (
         "publish",
         "approve",
@@ -64,6 +72,48 @@ AGENTS: dict[str, AgentSpec] = {
         max_tokens=3000,
         human_review_policy="L1",
     ),
+    "content_researcher": AgentSpec(
+        key="content_researcher",
+        name="研究 Agent",
+        description="在有真实检索工具时组织研究证据；未配置检索时明确声明只能头脑风暴，不得声称研究。",
+        category="intelligence",
+        task_types=("research_brief",),
+        output_schema=ResearchBriefDraft,
+        artifact_type="research_brief",
+        allowed_tools=("search_web", "read_brand_context"),
+        # No external search in V1: the plan engine skips this step with an explicit reason
+        # instead of producing a "research" artifact that contains no research.
+        requires_tools=("search_web",),
+        context_profile={"sections": ["workspace", "brand"]},
+        max_tokens=2500,
+        human_review_policy="L1",
+    ),
+    "content_strategist": AgentSpec(
+        key="content_strategist",
+        name="内容策略 Agent",
+        description="把品牌 DNA 与项目目标转成可执行的内容策略、支柱与指标；必须有已批准的品牌 DNA。",
+        category="core",
+        task_types=("strategy_generate",),
+        output_schema=ContentStrategyDraft,
+        artifact_type="project_strategy_draft",
+        allowed_tools=("read_brand_context", "read_workspace_summary"),
+        context_profile={"sections": ["workspace", "brand", "project"]},
+        max_tokens=4000,
+        human_review_policy="L1",
+    ),
+    "content_auditor": AgentSpec(
+        key="content_auditor",
+        name="内容审计 Agent",
+        description="按可见 rubric 评估产出的质量与合规性；只能给建议，不能审批或发布。",
+        category="creative",
+        task_types=("strategy_review",),
+        output_schema=StrategyReviewDraft,
+        artifact_type="audit_report",
+        allowed_tools=("read_brand_context",),
+        context_profile={"sections": ["workspace", "brand", "project"]},
+        max_tokens=2000,
+        human_review_policy="L0",
+    ),
 }
 
 
@@ -76,9 +126,23 @@ def get_agent(key: str) -> AgentSpec:
     return spec
 
 
+def unavailable_tools(spec: AgentSpec) -> list[str]:
+    """Registered-but-unusable tools for this agent (e.g. search without a provider)."""
+    from app.ai.tool_registry import TOOLS, unavailable_reason
+
+    out: list[str] = []
+    for tool in spec.requires_tools:
+        if tool in TOOLS and unavailable_reason(tool):
+            out.append(unavailable_reason(tool) or tool)
+    return out
+
+
 def schema_for_task_type(task_type: str) -> tuple[AgentSpec, type] | None:
     for spec in AGENTS.values():
         if task_type in spec.task_types:
-            schema = BrandInterviewTurn if task_type == "brand_interview_turn" else spec.output_schema
+            if task_type == "brand_interview_turn":
+                schema = BrandInterviewTurn
+            else:
+                schema = spec.output_schema
             return spec, schema
     return None

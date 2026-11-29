@@ -22,3 +22,25 @@ def load_brand_section(db: Session, workspace_id: uuid.UUID, brand_id: uuid.UUID
     if brand is None or brand.workspace_id != workspace_id:
         return None
     return brand_context(db, brand)
+
+
+def load_project_section(db: Session, workspace_id: uuid.UUID, project_id: uuid.UUID) -> dict[str, Any] | None:
+    """Project setup + approved strategy + pillars, workspace-scoped."""
+    from app.domains.projects.models import ContentProject
+    from app.domains.projects.service import current_strategy, list_pillars, strategy_context
+
+    project = db.get(ContentProject, project_id)
+    if project is None or project.workspace_id != workspace_id:
+        return None
+    ctx = strategy_context(db, project)
+    approved = current_strategy(db, project.id)
+    pillars = list_pillars(db, workspace_id, project.id)
+    return {
+        "project": ctx["project"],
+        "approved_strategy": approved.strategy_json if approved else None,
+        "approved_strategy_version": approved.version if approved else None,
+        "pillars": [{"key": p.key, "name": p.name, "description": p.description, "objective": p.objective} for p in pillars],
+        "prior_strategy": ctx["prior_strategy"],
+        "research_available": ctx["research_available"],
+        "research_note": ctx["research_note"],
+    }

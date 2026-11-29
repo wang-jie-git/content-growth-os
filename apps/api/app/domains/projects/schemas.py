@@ -1,0 +1,184 @@
+"""Project / strategy / plan request-response schemas."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ProjectCreate(BaseModel):
+    brand_id: uuid.UUID
+    name: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    objective: str = "awareness"
+    primary_platform: str = "xiaohongshu"
+    target_audience: dict[str, Any] = Field(default_factory=dict)
+    start_date: date | None = None
+    end_date: date | None = None
+    cadence: dict[str, Any] = Field(default_factory=dict)
+    success_metrics: list[str] = Field(default_factory=list)
+
+
+class ProjectPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    objective: str | None = None
+    primary_platform: str | None = None
+    target_audience: dict[str, Any] | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    cadence: dict[str, Any] | None = None
+    success_metrics: list[str] | None = None
+
+
+class ProjectStatusIn(BaseModel):
+    status: str
+
+
+class ProjectOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    brand_id: uuid.UUID
+    name: str
+    description: str | None
+    objective: str
+    primary_platform: str
+    target_audience: dict[str, Any]
+    start_date: date | None
+    end_date: date | None
+    cadence: dict[str, Any]
+    success_metrics: list[str]
+    status: str
+    created_at: datetime
+
+
+class StrategyOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    version: int
+    strategy_json: dict[str, Any]
+    summary: str | None
+    checks: dict[str, Any]
+    sources: list[dict[str, Any]]
+    status: str
+    source: str
+    task_id: uuid.UUID | None
+    plan_id: uuid.UUID | None
+    created_at: datetime
+    approved_at: datetime | None
+
+
+class StrategyUpdate(BaseModel):
+    strategy_json: dict[str, Any]
+
+
+class ApproveIn(BaseModel):
+    override_reason: str | None = Field(default=None, max_length=500)
+
+
+class PillarOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    key: str
+    name: str
+    description: str
+    objective: str
+    objective_code: str = "other"
+    target_audience: str
+    formats: list[str]
+    priority: int
+    status: str
+
+
+class PillarCreate(BaseModel):
+    key: str = Field(min_length=1, max_length=64)
+    name: str | None = Field(default=None, max_length=160)
+    description: str = ""
+    objective: str = "awareness"
+    target_audience: str = ""
+    formats: list[str] = Field(default_factory=list)
+    priority: int = 0
+
+
+class PillarPatch(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    objective: str | None = None
+    target_audience: str | None = None
+    formats: list[str] | None = None
+    priority: int | None = None
+    status: str | None = None
+
+
+class ProjectDetailOut(BaseModel):
+    project: ProjectOut
+    brand_name: str
+    brand_dna_version: int | None
+    current_strategy: StrategyOut | None
+    latest_strategy: StrategyOut | None
+    strategies_count: int
+    pillars_count: int
+
+
+class GenerateStrategyIn(BaseModel):
+    instruction: str | None = Field(default=None, max_length=2000)
+    via_plan: bool = True
+
+
+class NodeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    key: str
+    label: str
+    agent_key: str
+    task_type: str
+    depends_on: list[str]
+    status: str
+    task_id: uuid.UUID | None
+    error_message: str | None
+    skipped_reason: str | None
+    output_json: dict[str, Any] | None
+
+
+class ApprovalOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    plan_id: uuid.UUID | None
+    approval_type: str
+    title: str
+    detail: dict[str, Any]
+    status: str
+    note: str | None
+    decided_at: datetime | None
+    created_at: datetime
+
+
+class PlanOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    project_id: uuid.UUID | None
+    workflow_key: str
+    title: str
+    objective: str
+    status: str
+    summary: str | None
+    conflicts: list[dict[str, Any]]
+    warnings: list[str]
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class PlanDetailOut(BaseModel):
+    plan: PlanOut
+    nodes: list[NodeOut]
+    approvals: list[ApprovalOut]

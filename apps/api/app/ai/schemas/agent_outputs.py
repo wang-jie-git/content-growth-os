@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai.schemas.base import AgentOutput
 
@@ -40,6 +40,65 @@ class BrandProfileDraft(AgentOutput):
     goals: list[str] = Field(default_factory=list, description="6–12 个月经营目标")
     platform_preferences: list[str] = Field(default_factory=list, description="主战场平台与原因")
     unknowns: list[str] = Field(default_factory=list, description="资料无法确认、需要用户补充的项")
+
+
+class StrategyPillarDraft(BaseModel):
+    """Mirror of domains.projects.strategy.StrategyPillar (kept separate so the AI
+    layer never imports domain code). A test asserts both stay in sync."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(description="英文小写键，如 fit-problems")
+    name: str = Field(description="中文支柱名，如 版型踩坑")
+    description: str = Field(description="这个支柱长期讲什么、为什么与品牌相关")
+    objective: str = Field(description="内容目标：awareness/engagement/leads/sales/education/community/other")
+    target_audience: str = Field(description="这个支柱具体对谁说话")
+    formats: list[str] = Field(description="适合的内容格式")
+    example_angles: list[str] = Field(description="2-4 个示例选题角度，不是完整选题")
+    objective_code: str = Field(
+        "",
+        description="内容目标代码：awareness/engagement/leads/sales/education/community/other（由系统按 objective 归类，可留空）",
+    )
+
+
+class ContentStrategyDraft(AgentOutput):
+    goal: str = Field(description="策略目标，一句话：做完这套内容，业务上要发生什么变化")
+    audience: str = Field(description="受众描述，必须来自品牌 DNA 或项目设定")
+    positioning_angle: str = Field(description="在这个项目里切入的角度")
+    message: str = Field(description="贯穿所有内容的核心信息")
+    pillars: list[StrategyPillarDraft] = Field(description="3-5 个互不重叠的内容支柱")
+    formats: list[str] = Field(description="主力内容格式")
+    cadence: str = Field(description="发布节奏，如「每周 3 条短视频 + 1 篇图文」")
+    success_metrics: list[str] = Field(description="可观测指标；没有基线就写「需建立基线」")
+    risks: list[str] = Field(description="执行风险")
+    research_refs: list[str] = Field(description="引用的资料来源；无外部检索时填空数组")
+
+
+class ResearchFinding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    claim: str = Field(description="一条结论或观察")
+    evidence: str = Field(description="支撑它的依据；若来自常识推断，写「内部推断」")
+    source: str | None = Field(description="来源描述或 URL；没有来源必须为 null")
+    relevance: str = Field(description="对当前品牌/项目的相关性说明")
+    confidence: str = Field(description="high / medium / low")
+
+
+class ResearchBriefDraft(AgentOutput):
+    findings: list[ResearchFinding] = Field(description="研究结论，必须区分有来源与内部推断")
+    key_points: list[str] = Field(description="可直接用于内容的要点")
+    sources_used: list[str] = Field(description="实际使用的来源；没有检索工具时为空数组")
+    research_available: bool = Field(description="本次是否真的使用了外部检索")
+    mode: str = Field(description="grounded（有来源）或 brainstorming（无检索，仅头脑风暴）")
+
+
+class StrategyReviewDraft(AgentOutput):
+    scores: dict[str, int] = Field(description="维度评分 0–5：目标清晰度、受众相关性、支柱区分度、可执行性、品牌一致性")
+    verdict: str = Field(description="pass / revise / block")
+    findings: list[str] = Field(description="发现的问题")
+    revision_priorities: list[str] = Field(description="按优先级排序的修改建议")
+    blocking_issues: list[str] = Field(description="必须解决才能执行的问题；没有则为空数组")
+    strengths: list[str] = Field(default_factory=list, description="值得保留的优点，避免改稿时把对的也改掉")
 
 
 class BrandInterviewTurn(AgentOutput):

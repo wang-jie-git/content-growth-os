@@ -1,0 +1,159 @@
+/** Project / strategy / plan types — mirrors apps/api/app/domains/projects/schemas.py */
+
+export type Project = {
+  id: string
+  brand_id: string
+  name: string
+  description: string | null
+  objective: string
+  primary_platform: string
+  target_audience: Record<string, unknown>
+  start_date: string | null
+  end_date: string | null
+  cadence: Record<string, unknown>
+  success_metrics: string[]
+  status: string
+  created_at: string
+}
+
+export type StrategyPillar = {
+  key: string
+  name: string
+  description: string
+  objective: string
+  objective_code?: string
+  target_audience: string
+  formats: string[]
+  example_angles: string[]
+}
+
+export type StrategyJson = {
+  goal: string
+  audience: string
+  positioning_angle: string
+  message: string
+  pillars: StrategyPillar[]
+  formats: string[]
+  cadence: string
+  success_metrics: string[]
+  risks: string[]
+  assumptions: string[]
+  research_refs: string[]
+  approval_override?: string
+}
+
+export type StrategyChecks = {
+  ok: boolean
+  blockers: string[]
+  warnings: string[]
+  pillar_count: number
+}
+
+export type Strategy = {
+  id: string
+  project_id: string
+  version: number
+  strategy_json: StrategyJson
+  summary: string | null
+  checks: StrategyChecks
+  sources: { note?: string }[]
+  status: 'draft' | 'approved' | 'superseded'
+  source: 'manual' | 'ai'
+  task_id: string | null
+  plan_id: string | null
+  created_at: string
+  approved_at: string | null
+}
+
+export type Pillar = {
+  id: string
+  key: string
+  name: string
+  description: string
+  objective: string
+  objective_code: string
+  target_audience: string
+  formats: string[]
+  priority: number
+  status: string
+}
+
+export type ProjectDetail = {
+  project: Project
+  brand_name: string
+  brand_dna_version: number | null
+  current_strategy: Strategy | null
+  latest_strategy: Strategy | null
+  strategies_count: number
+  pillars_count: number
+}
+
+export type PlanNode = {
+  id: string
+  key: string
+  label: string
+  agent_key: string
+  task_type: string
+  depends_on: string[]
+  status: string
+  task_id: string | null
+  error_message: string | null
+  skipped_reason: string | null
+  output_json: Record<string, unknown> | null
+}
+
+export type Plan = {
+  id: string
+  project_id: string | null
+  workflow_key: string
+  title: string
+  objective: string
+  status: string
+  summary: string | null
+  conflicts: { type?: string; step?: string; reason?: string }[]
+  warnings: string[]
+  created_at: string
+  finished_at: string | null
+}
+
+export type Approval = {
+  id: string
+  plan_id: string | null
+  approval_type: string
+  title: string
+  detail: Record<string, unknown>
+  status: string
+  note: string | null
+  decided_at: string | null
+  created_at: string
+}
+
+export type PlanDetail = { plan: Plan; nodes: PlanNode[]; approvals: Approval[] }
+
+export const PLATFORM_LABELS: Record<string, string> = {
+  xiaohongshu: '小红书',
+  douyin: '抖音',
+  shipinhao: '视频号',
+  bilibili: 'B站',
+  wechat_oa: '公众号',
+  weibo: '微博',
+  other: '其他',
+}
+
+export const OBJECTIVE_LABELS: Record<string, string> = {
+  awareness: '认知',
+  engagement: '互动',
+  leads: '线索',
+  sales: '销售',
+  education: '教育',
+  community: '社群',
+  other: '其他',
+}
+
+export const PROJECT_STATUS_LABELS: Record<string, string> = {
+  planning: '规划中',
+  active: '进行中',
+  paused: '已暂停',
+  completed: '已完成',
+  archived: '已归档',
+}
