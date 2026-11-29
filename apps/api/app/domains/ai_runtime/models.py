@@ -26,6 +26,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
@@ -102,6 +103,16 @@ class AgentTask(Base, TimestampMixin):
         CheckConstraint("status IN ('queued','running','succeeded','failed','cancelled')", name="ck_task_status"),
         Index("ix_agent_tasks_ws_status", "workspace_id", "status", "created_at"),
         Index("ix_agent_tasks_agent", "workspace_id", "agent_key", "created_at"),
+        # Declared here so the model and the database agree: this partial unique index
+        # was added by hand in a migration, and without it here `alembic check` reports
+        # the index as an unexpected removal on every run.
+        Index(
+            "uq_agent_tasks_workspace_idem",
+            "workspace_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()

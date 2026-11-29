@@ -22,3 +22,6 @@ var/
 
 # os
 .DS_Store
+
+# 备份文件含全部业务数据，绝不入库
+var/backups/

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.16.0] — 2026-11-29
+
+### Added — P9-7 备份与恢复
+- `scripts/backup.sh`：pg_dump 自定义格式 + 可读性自检 + 校验清单（表清单/行数/SHA256）。
+- `scripts/verify-backup.sh`：恢复到临时库逐表比对，**不碰生产库**。
+- `docs/BACKUP-AND-DEPLOY.md`：灾难恢复的真实操作顺序与部署要求。
+
+### Verified — 实际演练（非纸面流程）
+- 备份 35 张表；恢复演练 35/35 一致。
+- **删库 → 恢复**：数据基线逐字节一致，恢复后 `alembic check` 干净、170 测试全过。
+- 从空库跑完迁移链：`agent_tasks` 索引集合与生产库完全相同。
+
+### Fixed — 手写索引与模型不一致
+- `uq_agent_tasks_workspace_idem` 只存在于迁移中，模型未声明，导致 `alembic check`
+  每次都报「要删掉该索引」。现已在 `AgentTask.__table_args__` 中声明。
+- 该问题在备份恢复后才暴露：恢复后的库与模型对不上，而平时既存库把报错当成了噪音。
+
 ## [0.15.0] — 2026-11-29
 
 ### Added — P9-1 AI 质量评测
