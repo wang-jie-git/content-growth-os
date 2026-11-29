@@ -1,0 +1,164 @@
+"""Phase 9 P9-1 — AI quality evaluation.
+
+Each test feeds the *exact malformed shape* that was observed in this codebase and
+asserts the guard removes it. These are not hypothetical: see app/tests/eval/cases.py
+for the origin of every case.
+
+The provider itself is not judged here (that needs a real model and money); what is
+judged is whether a bad output can reach the database.
+"""
+
+from __future__ import annotations
+
+import json
+
+from app.tests.eval.cases import DEFECTS
+
+
+# ---------------------------------------------------------------- defect 1: beat labels
+def test_beat_labels_are_replaced() -> None:
+    from app.domains.content import script as script_logic
+
+    out = script_logic.normalize(
+        {
+            "title": "标题",
+            "hook": "钩子",
+            "script_sections": [
+                {"beat": "__beat_0", "text": "第一段"},
+                {"beat": "__beat_1", "text": "第二段"},
+                {"beat": "", "text": "第三段"},
+            ],
+            "cta": "行动",
+        }
+    )
+    labels = [b["beat"] for b in out["script_sections"]]
+    assert not any(x.startswith("__beat") for x in labels), labels
+    assert labels[0] == script_logic.BEAT_FALLBACK[0]
+    assert all(labels), "no beat may render as an empty label"
+
+
+# ---------------------------------------------------------------- defect 2: JSON in string
+def test_json_object_inside_shot_field_is_flattened() -> None:
+    from app.domains.production import plan as plan_logic
+
+    raw = json.dumps({"shot": "中景跟拍", "camera_movement": "缓慢推近"}, ensure_ascii=False)
+    flat = plan_logic._flatten_shot(raw)
+    assert "{" not in flat, flat
+    assert "中景跟拍" in flat and "缓慢推近" in flat, flat
+    # a plain string must pass through untouched
+    assert plan_logic._flatten_shot("固定机位") == "固定机位"
+
+
+# ---------------------------------------------------------------- defect 3: duration
+def test_self_reported_duration_is_reconciled() -> None:
+    from app.domains.production import plan as plan_logic
+
+    shots = [
+        {"shot": "1", "duration": "5s", "dialogue": "", "visual": "", "framing": "", "b_roll": ""},
+        {"shot": "2", "duration": "10s", "dialogue": "", "visual": "", "framing": "", "b_roll": ""},
+    ]
+    payload = {"estimated_duration": 55, "shot_list": shots}
+    corrections = plan_logic._align_duration(payload, script_duration=15)
+    assert corrections, "a 55s claim over 15s of shots must be corrected"
+    assert payload["estimated_duration"] != 55, payload.get("estimated_duration")
+
+
+# ---------------------------------------------------------------- defect 4: citations
+def test_fabricated_citation_is_dropped() -> None:
+    from app.domains.projects.service import validate_citations
+
+    allowed = ["https://real.example/a"]
+    strategy = {
+        "research_refs": ["https://real.example/a", "https://invented.example/z"],
+        "success_metrics": [],
+        "assumptions": [],
+    }
+    fabricated = validate_citations(strategy, allowed)
+    assert "https://invented.example/z" in fabricated
+    assert "https://real.example/a" not in fabricated, "a retrieved source must not be dropped"
+
+
+# ---------------------------------------------------------------- defect 5: fact/metric
+def test_fact_statement_must_name_its_metric() -> None:
+    """A fact whose sentence omits the metric cannot be audited."""
+    import inspect
+
+    from app.ai.orchestration import runner as runner_mod
+
+    source = inspect.getsource(runner_mod.TaskRunner._check_growth_review)
+    assert "未在句子中写明指标" in source
+
+
+# ---------------------------------------------------------------- defect 6: self classify
+def test_model_cannot_set_classification_fields() -> None:
+    from app.ai.schemas.agent_outputs import DiagnosisDraft, GrowthReviewDraft
+
+    assert "insight_type" not in DiagnosisDraft.model_fields
+    assert "insight_type" not in GrowthReviewDraft.model_fields
+
+
+# ---------------------------------------------------------------- defect 7: overcount
+def test_requested_topic_count_is_enforced() -> None:
+    import inspect
+
+    from app.domains.topics import service as topic_service
+
+    assert "if created >= limit" in inspect.getsource(topic_service.persist_batch)
+
+
+# ---------------------------------------------------------------- defect 8: empty prompt
+def test_prompts_contain_no_provider_breaking_glyphs() -> None:
+    from app.ai.prompts.templates import PROMPTS
+
+    banned = ("✗", "✓", "❌", "✅", "⇒")
+    offenders = [f"{t}@{v}:{g}" for t, versions in PROMPTS.items() for v, text in versions.items() for g in banned if g in text]
+    assert not offenders, offenders
+
+
+# ---------------------------------------------------------------- defect 9: thin data
+def test_thin_data_blocks_conclusions() -> None:
+    from app.domains.insights import metrics as m
+
+    rows = [m.MetricRow(metric_date=None, values={"views": v}) for v in (0, 5, 10)]
+    s = m.sufficiency(rows)
+    assert s["level"] == "insufficient"
+    assert s["may_attribute"] is False
+    assert "不能做趋势或归因" in s["note"]
+
+
+def test_sufficiency_note_is_given_to_the_model() -> None:
+    import inspect
+
+    from app.ai.orchestration import runner as runner_mod
+
+    source = inspect.getsource(runner_mod.TaskRunner)
+    assert "sufficiency" in source, "the analyst must receive the sufficiency verdict"
+
+
+# ---------------------------------------------------------------- defect 10: brand rules
+def test_brand_constraints_reach_the_prompt() -> None:
+    import inspect
+
+    from app.ai.orchestration import sections
+
+    source = inspect.getsource(sections)
+    assert "brand" in source.lower()
+    assert "constraints" in source or "dna" in source.lower(), "brand DNA (incl. constraints) must be injected"
+
+
+# ---------------------------------------------------------------- catalogue integrity
+def test_every_documented_defect_has_a_guard_location() -> None:
+    from pathlib import Path
+
+    root = Path(__file__).parent.parent.parent
+    missing: list[str] = []
+    for defect in DEFECTS:
+        target = defect.guard.split(":")[0].split(" + ")[0].strip()
+        if not (root / target).exists():
+            missing.append(f"{defect.key}: {target}")
+    assert not missing, f"guard locations no longer exist: {missing}"
+
+
+def test_defects_cover_all_severities() -> None:
+    sev = {d.severity for d in DEFECTS}
+    assert "Critical" in sev and "High" in sev

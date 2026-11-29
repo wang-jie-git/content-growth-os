@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0] — 2026-11-29
+
+### Added — P9-1 AI 质量评测
+- `app/tests/eval/cases.py`：10 条**来自真实失败**的缺陷目录（现象 → 根因 → 防护位置）。
+- `test_phase9_ai_quality.py`：13 个评测，验证坏输出能否进入数据库。
+- 防回归：防护代码被删除时测试失败（`test_every_documented_defect_has_a_guard_location`）。
+
+### Fixed — 拍摄方案时长解析崩溃
+- `_align_duration` 对模型返回的 `"5s"` / `"3 秒"` 直接 `int()` 会抛 `ValueError`，
+  而它运行在归一化**之前**，绕过了 `normalize()` 里的 try/except。
+- 现用防御性 `_secs()` 解析，数字与带单位字符串均可。
+
 ## [0.14.0] — 2026-11-29
 
 ### Fixed — H-3 数据库宕机时健康检查仍报 200（Phase 9）

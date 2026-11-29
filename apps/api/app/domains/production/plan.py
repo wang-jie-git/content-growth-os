@@ -66,8 +66,17 @@ def _align_duration(plan: dict[str, Any], script_duration: int) -> list[str]:
     than useless on shoot day.
     """
     notes: list[str] = []
-    total = sum(int(s.get("duration") or 0) for s in plan.get("shot_list") or [])
-    declared = int(plan.get("estimated_duration") or 0)
+
+    # Coerce defensively: this runs on the raw draft, before normalization, and models
+    # do emit "5s" / "3 秒". A bare int() here crashed the whole plan generation.
+    def _secs(value: Any) -> int:
+        if isinstance(value, (int, float)):
+            return int(value)
+        digits = "".join(ch for ch in str(value or "") if ch.isdigit())
+        return int(digits) if digits else 0
+
+    total = sum(_secs(s.get("duration")) for s in plan.get("shot_list") or [])
+    declared = _secs(plan.get("estimated_duration"))
     if total and declared and abs(total - declared) > max(10, total * 0.4):
         plan["estimated_duration"] = total
         notes.append(f"拍摄方案自报 {declared}s，镜头合计 {total}s，已按镜头清单校正")

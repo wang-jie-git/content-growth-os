@@ -54,9 +54,7 @@ def test_healthz_never_leaks_credentials(monkeypatch) -> None:
             return None
 
         def execute(self, *args: object, **kwargs: object) -> None:
-            raise OperationalError(
-                "SELECT 1", {}, Exception("password=cgos_dev_pw host=127.0.0.1 database=cgos")
-            )
+            raise OperationalError("SELECT 1", {}, Exception("password=cgos_dev_pw host=127.0.0.1 database=cgos"))
 
     monkeypatch.setattr(main_mod, "SessionLocal", LeakySession)
     text = TestClient(shared_app).get("/healthz").text
