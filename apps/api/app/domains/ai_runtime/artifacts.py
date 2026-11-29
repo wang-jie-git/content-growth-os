@@ -142,7 +142,32 @@ def _persist_script_draft(db: Session, task: AgentTask, output: dict[str, Any]) 
     )
 
 
+def _persist_production_plan(db: Session, task: AgentTask, output: dict[str, Any]) -> None:
+    from app.ai.schemas.agent_outputs import ProductionPlanDraft
+    from app.domains.production import service as production_service
+
+    content_id = task.input_json.get("content_id")
+    if not content_id:
+        raise RuntimeError("production_plan artifact 缺少 content_id，无法落库")
+    import uuid as _uuid
+
+    draft = ProductionPlanDraft.model_validate(output)
+    if not draft.shot_list:
+        # An empty plan is not a plan. Fail loudly so the node reports the real reason
+        # instead of marking a blank shoot list as success.
+        raise RuntimeError("模型未产出任何镜头：" + (draft.summary or "未说明原因"))
+    production_service.save_plan(
+        db,
+        workspace_id=task.workspace_id,
+        content_id=_uuid.UUID(str(content_id)),
+        user_id=task.created_by,
+        plan_json=draft.model_dump(),
+        source="ai",
+    )
+
+
 SINKS: dict[str, ArtifactSink] = {
+    "production_plan": _persist_production_plan,
     "content_script_draft": _persist_script_draft,
     "topic_batch": _persist_topic_batch,
     "brand_profile_draft": _persist_brand_profile_draft,

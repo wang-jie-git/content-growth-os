@@ -94,6 +94,20 @@ WORKFLOWS: dict[str, WorkflowTemplate] = {
             ),
         ),
     ),
+    "build_production_plan": WorkflowTemplate(
+        key="build_production_plan",
+        title="生成拍摄方案",
+        steps=(
+            StepTemplate(
+                key="production",
+                label="拍摄方案",
+                agent_key="production_director",
+                task_type="production_plan",
+                with_brand=True,
+                with_project=True,
+            ),
+        ),
+    ),
     "generate_topics": WorkflowTemplate(
         key="generate_topics",
         title="生成选题池",
@@ -404,7 +418,7 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
     # tends to cite whatever it remembers, including platforms we never retrieved).
     # Steps that operate on a specific entity get it from the plan objective
     # ("内容ID：<uuid>"), so one workflow can serve any content row.
-    if node.task_type == "script_generate":
+    if node.task_type in ("script_generate", "production_plan"):
         content_id = _content_id_from(plan.objective)
         if content_id:
             task_input["content_id"] = content_id

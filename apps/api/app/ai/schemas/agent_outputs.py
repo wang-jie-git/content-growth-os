@@ -160,6 +160,33 @@ class ScriptDraft(AgentOutput):
     target_duration_seconds: int = Field(description="目标总时长（秒）")
 
 
+class ShotItem(BaseModel):
+    """Blueprint §6 Production Director: shot, duration, dialogue, visual, framing, B-roll."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    shot: str = Field(description="镜头编号与内容，如「镜头1：软尺绕臀围」")
+    duration: int = Field(description="该镜头秒数")
+    dialogue: str = Field(description="这一镜的口播/同期声，没有就填空字符串")
+    visual: str = Field(description="画面内容")
+    framing: str = Field(description="景别与机位，如「俯拍特写」「平视中景」")
+    b_roll: str = Field(description="可搭配的空镜；没有就填空字符串")
+
+
+class ProductionPlanDraft(AgentOutput):
+    """Blueprint §7.12 plan_json."""
+
+    shoot_mode: str = Field(description="拍摄方式，如「手机固定机位 + 手部特写」")
+    estimated_duration: int = Field(description="预计总时长（秒）")
+    locations: list[str] = Field(description="拍摄地点，必须是店内现有场地")
+    props: list[str] = Field(description="需要的道具，必须是店里现成的东西")
+    shot_list: list[ShotItem] = Field(description="按拍摄顺序的镜头清单")
+    b_roll: list[str] = Field(description="可补拍的空镜")
+    edit_notes: str = Field(description="剪辑注意事项")
+    subtitle_notes: str = Field(description="字幕样式与节奏说明")
+    cover_idea: str = Field(description="封面想法")
+
+
 class BrandInterviewTurn(AgentOutput):
     next_question: str
     purpose: str

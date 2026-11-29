@@ -15,9 +15,11 @@ import {
   type ScriptDiffItem,
 } from '../../lib/content-types'
 import { ScriptEditor } from './ScriptEditor'
+import { ProductionPanel } from './ProductionPanel'
 
 const TABS = [
   { key: 'script', label: '脚本' },
+  { key: 'production', label: '拍摄方案' },
   { key: 'versions', label: '版本' },
 ] as const
 
@@ -179,6 +181,8 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
             }}
           />
         </div>
+      ) : tab === 'production' ? (
+        <ProductionPanel contentId={contentId} canGenerate={!locked} />
       ) : (
         <VersionsPanel
           ws={ws}

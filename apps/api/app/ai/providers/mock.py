@@ -50,6 +50,8 @@ def _fixture_for(system: str) -> dict[str, Any] | None:
         "topic_generate": "topic_generate.json",
         "可直接开拍的短视频": "script_generate.json",
         "script_generate": "script_generate.json",
+        "production_plan": "production_plan.json",
+        "把一份已经定稿的脚本翻译成拍摄方案": "production_plan.json",
     }
     for marker, filename in mapping.items():
         if marker in (system or ""):

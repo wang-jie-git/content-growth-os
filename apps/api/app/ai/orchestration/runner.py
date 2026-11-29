@@ -206,6 +206,24 @@ class TaskRunner:
                 extra.setdefault("brand", section)
                 extra.setdefault("brand_brief", {"dna": section.get("current_dna"), "name": section.get("brand", {}).get("name")})
 
+        if "content_script" in spec.context_profile.get("sections", ()):
+            # Production planning must read the approved script; without it the model
+            # (correctly) refuses to invent shots and the whole step is wasted.
+            content_id_raw = task.input_json.get("content_id")
+            if content_id_raw:
+                from app.domains.content import service as content_service
+
+                content = content_service.get_content(self.db, task.workspace_id, uuid.UUID(str(content_id_raw)))
+                version = content_service.current_version(self.db, content)
+                extra.setdefault(
+                    "content_script",
+                    {
+                        "content": {"title": content.title, "content_type": content.content_type, "platform": content.platform},
+                        "version": version.version if version else None,
+                        "script": version.content_json if version else None,
+                    },
+                )
+
         if extra_tools:
             extra = {**extra, **extra_tools}
         ctx = ContextBuilder(self.db).build(

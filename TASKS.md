@@ -81,14 +81,17 @@
 | 5.7 | 分镜 / 拍摄清单（production plan） | TODO (Phase 6) |
 | 5.8 | 多平台改写（Repurposing） | TODO |
 
-## Phase 6 — 生产与批量（下一步）
+## Phase 6 — 生产与批量
 | # | 任务 | 状态 |
 |---|---|---|
-| 6.1 | production_plans / production_checklist_items 表与迁移 | TODO |
-| 6.2 | Production Director：脚本 → 拍摄清单 | TODO |
-| 6.3 | 拍摄清单 UI（可勾选、可打印） | TODO |
-| 6.4 | 批量生产工作流（多内容并行 + 预算上限） | TODO |
-| 6.5 | 工作流 E 验收 | TODO |
+| 6.1 | production_plans / production_checklist_items 表与迁移（蓝图 §7.12/§7.13） | DONE (2026-11-29) |
+| 6.2 | Production Director：脚本 → 拍摄方案（9 字段 + 6 字段镜头） | DONE (2026-11-29) |
+| 6.3 | 清单自动派生 + 可勾选（场地/道具/镜头/空镜/封面） | DONE (2026-11-29) |
+| 6.4 | 完整性闸门 + 品牌边界冲突检测 | DONE (2026-11-29) |
+| 6.5 | 拍摄方案 UI（镜头清单 / 场地道具 / 清单勾选） | DONE (2026-11-29) |
+| 6.6 | 工作流 E | DONE (2026-11-29) |
+| 6.7 | 批量拍摄场次编组 | TODO |
+| 6.8 | 清单打印 / 导出 | TODO |
 
 ## Phase 7–9
 见 `docs/product/mvp-scope.md`，按顺序逐段展开。

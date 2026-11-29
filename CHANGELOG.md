@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.9.0] — 2026-11-29
+
+### Added — Phase 6 生产与拍摄方案
+- `production_plans` / `production_checklist_items`（蓝图 §7.12/§7.13）。
+  `plan_json` 严格 9 个字段；`shot_list[]` 按蓝图 §6 的 6 个字段（shot / duration / dialogue / visual / framing / b_roll）。
+- Production Director：脚本 → 拍摄方案，按**实际拍摄顺序**排镜头。
+- 清单自动从方案派生（场地 / 道具 / 镜头数 / 空镜 / 封面），可逐项勾选。
+- **完整性闸门**：缺拍摄方式、镜头少于 2 个、没有画面、没有场地 → 不允许标为待拍。
+- **品牌边界冲突检测**：方案里出现「出镜」而品牌写着「不出镜」时直接报错。
+- 工作流 E：脚本 → 拍摄方案，人工批准后执行。
+
+### Fixed
+- **方案拿不到脚本**：`production_director` 的 context 没包含脚本，模型只能回「脚本缺失」并产出空镜头。
+  现新增 `content_script` 上下文分区。
+- **空方案被当成成功**：0 镜头的方案原先会落库并标记 succeeded，现在直接失败并说明原因。
+- **模型把镜头字段写成 JSON 对象**：Agnes 在 `shot` 里塞了自造的
+  `{shot_type, camera_movement, subject, location, note}`，界面上原样显示成 JSON。
+  现拍平为可读文本，只保留蓝图定义的 6 个字段，多余键丢弃。
+- **方案自报时长与镜头矛盾**：声称 55s，镜头合计 15s。现在以镜头清单为准校正并给出警告。
+
 ## [0.8.0] — 2026-11-29
 
 ### Changed — Schema 严格对齐蓝图（ADR-0004）
