@@ -43,7 +43,7 @@ def test_restore_drill_compares_every_table() -> None:
     src = (ROOT / "scripts/verify-backup.sh").read_text()
     assert "sha256" in src, "the drill must verify the file checksum first"
     assert "exit 1" in src, "a mismatch must fail the drill"
-    assert 'drop database if exists $RESTORE_DB' in src, "the drill must never touch production"
+    assert "drop database if exists $RESTORE_DB" in src, "the drill must never touch production"
 
 
 def test_scripts_are_executable() -> None:

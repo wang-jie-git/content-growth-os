@@ -2,7 +2,7 @@ SHELL := /bin/bash
 API := apps/api
 WEB := apps/web
 
-.PHONY: help dev api web db-up db-down migrate test lint typecheck fmt check e2e
+.PHONY: help dev dev-up dev-down api web db-up db-down migrate test lint typecheck contract fmt check e2e
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -25,11 +25,13 @@ api: ## 启动后端（127.0.0.1:8010）
 web: ## 启动前端（127.0.0.1:3081，/api 代理到 8010）
 	cd $(WEB) && pnpm dev
 
-dev: ## 同时启动 db + api + web
-	@make db-up
-	@make migrate
-	@(cd $(API) && uv run uvicorn app.main:app --host 127.0.0.1 --port 8010 &) && \
-	 (cd $(WEB) && pnpm dev)
+dev-up: ## 一条命令拉齐 db + api + web（Docker 掉了会自动重启，失败会说明是哪一环）
+	@scripts/dev-up.sh
+
+dev-down: ## 停止 api + web（STOP_DB=1 时连数据库一起停）
+	@scripts/dev-down.sh
+
+dev: dev-up ## dev-up 的别名
 
 test: ## 后端测试
 	cd $(API) && uv run pytest
