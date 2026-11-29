@@ -17,6 +17,7 @@ from app.domains.content import models as _content_models  # noqa: F401
 from app.domains.production import models as _production_models  # noqa: F401
 from app.domains.publishing import models as _publishing_models  # noqa: F401
 from app.domains.identity import models as _identity_models  # noqa: F401
+from app.domains.insights import models as _insights_models  # noqa: F401
 from app.domains.orchestration import models as _orch_models  # noqa: F401
 from app.domains.projects import models as _project_models  # noqa: F401
 from app.domains.topics import models as _topic_models  # noqa: F401

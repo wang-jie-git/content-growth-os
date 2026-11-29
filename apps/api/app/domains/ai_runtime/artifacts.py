@@ -166,7 +166,29 @@ def _persist_production_plan(db: Session, task: AgentTask, output: dict[str, Any
     )
 
 
+def _persist_growth_review(db: Session, task: AgentTask, output: dict[str, Any]) -> None:
+    import uuid
+
+    from app.ai.schemas.agent_outputs import GrowthReviewDraft
+    from app.domains.insights import service as insights_service
+
+    draft = GrowthReviewDraft.model_validate(output)
+    project_id = task.input_json.get("project_id")
+    metrics_ids = (task.input_json or {}).get("metric_ids") or []
+    insights_service.save_insight(
+        db,
+        workspace_id=task.workspace_id,
+        user_id=task.created_by,
+        project_id=uuid.UUID(str(project_id)) if project_id else None,
+        content_id=None,
+        payload=draft.model_dump(),
+        source_metrics_ids=[str(m) for m in metrics_ids],
+        task_id=task.id,
+    )
+
+
 SINKS: dict[str, ArtifactSink] = {
+    "growth_review": _persist_growth_review,
     "production_plan": _persist_production_plan,
     "content_script_draft": _persist_script_draft,
     "topic_batch": _persist_topic_batch,

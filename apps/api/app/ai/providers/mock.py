@@ -51,6 +51,8 @@ def _fixture_for(system: str) -> dict[str, Any] | None:
         "可直接开拍的短视频": "script_generate.json",
         "script_generate": "script_generate.json",
         "production_plan": "production_plan.json",
+        "growth_review": "growth_review.json",
+        "增长复盘": "growth_review.json",
         "把一份已经定稿的脚本翻译成拍摄方案": "production_plan.json",
     }
     for marker, filename in mapping.items():

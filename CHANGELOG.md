@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.11.0] — 2026-11-29
+
+### Added — Phase 8 指标与增长复盘
+- `insights` / `reviews`（蓝图 §7.19/§7.20）。**没有自造 experiment 表**：蓝图 §7 未定义，
+  实验以 `insights.recommendations` 的形式存在。
+- 指标导入：平台导出（xlsx/csv）→ **预览（不落库）→ 人工确认 → 入库**。
+  同平台同日期同来源重复导入会覆盖而不是重复。
+- 指标解析处理真实导出里的坑：中文千分位（`12,486` 不得变成 `12.486`）、`-` 表示无数据、
+  带 `%`/`s` 单位、负数点赞。
+- **数据充分性分级**（none/insufficient/weak/ok）：按总播放量而非行数判断，
+  决定「能不能下结论」「能不能归因」。15 次播放的数据集明确返回 insufficient。
+- 异常检测：0 播放却有完播率、点赞为负、百分比越界。
+- `content_metrics.publishing_record_id` 改为可空：账号级日汇总无法归属到单条内容，
+  宁可留空也不错误归因。
+- Growth Analyst：严格分离 facts / hypotheses / recommendations；数据不足时强制 low 置信度。
+- 洞察状态 new/accepted/dismissed/applied 只能由人改变。
+
+### Fixed
+- **提示词会让 provider 返回空内容**：prompt 里使用了 `✗`/`✓` 两个符号，Agnes 直接返回空体
+  （`OUTPUT_NOT_JSON`）。复现确认后改为纯文本，并加了测试禁止 prompt 出现装饰性符号。
+- **事实句丢失指标名**：模型输出「7天内累计为15」——数字在、指标没了，无法核对。
+  提示词要求把指标写进句子，并加了确定性检查（缺指标的记录进 warnings）。
+- 指标解析把「日期」映射成 values 的键，导致 `metric_date` 变成字典、日期全部丢失。
+
 ## [0.10.0] — 2026-11-29
 
 ### Added — Phase 7 日历 / 资产 / 发布准备

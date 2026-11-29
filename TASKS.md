@@ -104,5 +104,17 @@
 | 7.6 | 资产中心 UI（上传/筛选） | DONE (2026-11-29) |
 | 7.7 | Platform Advisor / Publishing Readiness Agent 作为独立 Agent | TODO |
 
-## Phase 8–9
+## Phase 8 — 指标与增长复盘
+| # | 任务 | 状态 |
+|---|---|---|
+| 8.1 | insights / reviews 表与迁移（蓝图 §7.19/§7.20） | DONE (2026-11-29) |
+| 8.2 | 指标导入（xlsx/csv 解析 + 预览 + 人工确认） | DONE (2026-11-29) |
+| 8.3 | 数据充分性分级与异常检测 | DONE (2026-11-29) |
+| 8.4 | 分析聚合接口（series / totals / sufficiency） | DONE (2026-11-29) |
+| 8.5 | Growth Analyst（事实/假设/建议严格分离） | DONE (2026-11-29) |
+| 8.6 | 洞察 accept / dismiss / apply（人工） | DONE (2026-11-29) |
+| 8.7 | 分析 UI（指标导入、趋势、洞察列表） | TODO |
+| 8.8 | Diagnostician / Experiment Planner / Knowledge Curator | TODO |
+
+## Phase 9
 见 `docs/product/mvp-scope.md`，按顺序逐段展开。

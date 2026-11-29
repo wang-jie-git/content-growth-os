@@ -187,6 +187,42 @@ class ProductionPlanDraft(AgentOutput):
     cover_idea: str = Field(description="封面想法")
 
 
+class InsightFact(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    statement: str = Field(description="完整的句子，指标名写进句子里，如「近 7 天总播放量为 15 次」")
+    metric: str = Field(description="对应指标名，如 views / completion_rate")
+    value: str = Field(description="数值，原样引用，不要换算")
+
+
+class InsightHypothesis(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    statement: str = Field(description="一个可被证伪的推测，不是结论")
+    test: str = Field(description="怎样用数据验证它")
+    confidence: str = Field(description="low / medium / high")
+
+
+class InsightRecommendation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: str = Field(description="下一步具体动作")
+    reason: str = Field(description="依据哪条事实或假设")
+    evidence: list[str] = Field(description="引用的指标或结论；没有依据就填空数组")
+
+
+class GrowthReviewDraft(AgentOutput):
+    """Blueprint §7.20 insights: facts / hypotheses / recommendations kept separate."""
+
+    insight_type: str = Field(description="growth_review")
+    title: str = Field(description="一句话概括这次复盘")
+    facts: list[InsightFact] = Field(description="只能来自给定数据的观察")
+    hypotheses: list[InsightHypothesis] = Field(description="对事实的解释，必须可验证")
+    recommendations: list[InsightRecommendation] = Field(description="下一步动作")
+    confidence: str = Field(description="low / medium / high；数据不足时必须是 low")
+    data_sufficiency: str = Field(description="原样回填输入的充分性等级，不要自己判断")
+
+
 class BrandInterviewTurn(AgentOutput):
     next_question: str
     purpose: str

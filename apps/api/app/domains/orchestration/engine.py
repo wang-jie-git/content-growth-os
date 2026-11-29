@@ -108,6 +108,19 @@ WORKFLOWS: dict[str, WorkflowTemplate] = {
             ),
         ),
     ),
+    "growth_review": WorkflowTemplate(
+        key="growth_review",
+        title="增长复盘",
+        steps=(
+            StepTemplate(
+                key="review",
+                label="增长复盘",
+                agent_key="growth_analyst",
+                task_type="growth_review",
+                with_project=True,
+            ),
+        ),
+    ),
     "generate_topics": WorkflowTemplate(
         key="generate_topics",
         title="生成选题池",
@@ -418,6 +431,13 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
     # tends to cite whatever it remembers, including platforms we never retrieved).
     # Steps that operate on a specific entity get it from the plan objective
     # ("内容ID：<uuid>"), so one workflow can serve any content row.
+    if node.task_type == "growth_review":
+        from app.domains.insights import service as insights_service
+
+        pid = plan.project_id
+        data = insights_service.analytics(db, plan.workspace_id, project_id=pid)
+        task_input["metric_ids"] = data["metric_ids"]
+
     if node.task_type in ("script_generate", "production_plan"):
         content_id = _content_id_from(plan.objective)
         if content_id:

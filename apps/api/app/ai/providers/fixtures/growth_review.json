@@ -1,0 +1,23 @@
+{
+  "insight_type": "growth_review",
+  "title": "7 天 15 次播放：当前无法归因，只能确认覆盖量极小",
+  "facts": [
+    {"statement": "统计周期内总播放 15 次", "metric": "views", "value": "15"},
+    {"statement": "周期内仅投稿 1 条", "metric": "raw_metrics.posts", "value": "1"},
+    {"statement": "粉丝净增 2 人，其中 1 人为回访粉丝", "metric": "followers_gained", "value": "2"}
+  ],
+  "hypotheses": [
+    {"statement": "内容可能尚未进入平台的初始推荐池，因此曝光量极低", "test": "再发 3 条同题材内容，观察首 24 小时播放是否仍低于 50", "confidence": "low"},
+    {"statement": "封面点击率数据全为 0，但样本仅 15 次，无法判断封面是否有问题", "test": "累计播放超过 500 后再看封面点击率", "confidence": "low"}
+  ],
+  "recommendations": [
+    {"action": "先把投稿量提升到每周 3 条，再谈内容优化", "reason": "1 条投稿不足以判断任何策略", "evidence": ["raw_metrics.posts=1"]},
+    {"action": "累计播放超过 500 之前，不做选题或封面的 A/B 判断", "reason": "样本过小，结论会随机波动", "evidence": ["views=15"]}
+  ],
+  "confidence": "low",
+  "data_sufficiency": "insufficient",
+  "summary": "数据量不足以支撑归因，本轮只记录事实与待验证假设。",
+  "assumptions": [],
+  "missing_information": ["单条视频的独立指标（当前导出为账号级日汇总）"],
+  "warnings": ["所有结论均为低置信度"]
+}

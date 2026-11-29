@@ -206,6 +206,24 @@ class TaskRunner:
                 extra.setdefault("brand", section)
                 extra.setdefault("brand_brief", {"dna": section.get("current_dna"), "name": section.get("brand", {}).get("name")})
 
+        if "metrics" in spec.context_profile.get("sections", ()):
+            # The analyst must see the same sufficiency verdict the API computes, so it
+            # cannot "discover" a trend in 15 views.
+            from app.domains.insights import service as insights_service
+
+            project_id_raw = task.input_json.get("project_id")
+            data = insights_service.analytics(
+                self.db, task.workspace_id, project_id=uuid.UUID(str(project_id_raw)) if project_id_raw else None
+            )
+            extra.setdefault(
+                "metrics",
+                {
+                    "series": data["series"],
+                    "totals": data["totals"],
+                    "sufficiency": data["sufficiency"],
+                },
+            )
+
         if "content_script" in spec.context_profile.get("sections", ()):
             # Production planning must read the approved script; without it the model
             # (correctly) refuses to invent shots and the whole step is wasted.
@@ -319,6 +337,8 @@ class TaskRunner:
                 ) from second_error
 
         output = validated.model_dump()
+        if spec.key == "growth_analyst":
+            output = self._check_growth_review(task, output)
         if spec.key == "content_researcher":
             output = self._enforce_research_claims(task, output, tool_context)
         task.output_json = output
@@ -445,6 +465,33 @@ class TaskRunner:
         )
         self.db.commit()
         return {"search": best, "attempts": attempts, "queries": queries[:2]}
+
+    def _check_growth_review(self, task: AgentTask, output: dict[str, Any]) -> dict[str, Any]:
+        """Deterministic checks on a growth review.
+
+        Observed: facts arrived as "7天内累计为15" — the number survived but the metric
+        did not, so the statement cannot be audited. Also: an empty recommendation list
+        is honest but must never be silent.
+        """
+        warnings: list[str] = []
+        vague: list[str] = []
+        for fact in output.get("facts") or []:
+            statement = str(fact.get("statement") or "")
+            metric = str(fact.get("metric") or "")
+            core = metric.split("(")[0].strip()
+            if core and core not in statement and metric not in statement:
+                vague.append(statement)
+        if vague:
+            warnings.append(f"{len(vague)} 条事实未在句子中写明指标，无法核对：{vague[0][:40]}")
+        if not (output.get("recommendations") or []):
+            summary = str(output.get("summary") or "")
+            if "不足" not in summary and "累积" not in summary:
+                warnings.append("没有任何建议，但 summary 未说明原因")
+        if warnings:
+            output["warnings"] = [*output.get("warnings", []), *warnings]
+        self._event(task, "growth.guard", {"violations": warnings})
+        self.db.commit()
+        return output
 
     def _enforce_research_claims(
         self, task: AgentTask, output: dict[str, Any], tool_context: dict[str, Any] | None

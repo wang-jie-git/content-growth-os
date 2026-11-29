@@ -32,6 +32,7 @@ BY_TASK_TYPE = {
     "runtime_probe": "runtime_probe.json",
     "topic_generate": "topic_generate.json",
     "production_plan": "production_plan.json",
+    "growth_review": "growth_review.json",
 }
 
 
@@ -96,4 +97,5 @@ def _heading(task_type: str) -> str:
         "runtime_probe": "运行时自检",
         "topic_generate": "选题池",
         "production_plan": "拍摄方案",
+        "growth_review": "增长复盘",
     }.get(task_type, task_type)

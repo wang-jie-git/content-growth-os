@@ -7,10 +7,10 @@ statement of "I posted this, here is the link". Nothing in this module can post.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, Numeric, String, Text, func
+from sqlalchemy import BigInteger, CheckConstraint, Date, DateTime, ForeignKey, Index, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -69,7 +69,15 @@ class ContentMetric(Base):
 
     id: Mapped[uuid.UUID] = uuid_pk()
     workspace_id: Mapped[uuid.UUID] = fk("workspaces.id", ondelete="CASCADE")
-    publishing_record_id: Mapped[uuid.UUID] = fk("publishing_records.id", ondelete="CASCADE")
+    # nullable: account-level platform exports (抖音「作品数据」) aggregate the whole
+    # account for a date range and cannot be attributed to one post.
+    publishing_record_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("publishing_records.id", ondelete="CASCADE"), nullable=True
+    )
+    project_id: Mapped[uuid.UUID | None] = fk("content_projects.id", nullable=True, ondelete="CASCADE")
+    platform: Mapped[str] = mapped_column(String(40), default="", nullable=False)
+    metric_date: Mapped[date | None] = mapped_column(Date)
+    source: Mapped[str] = mapped_column(String(32), default="manual", nullable=False)
     captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     views: Mapped[int | None] = mapped_column(BigInteger)
     impressions: Mapped[int | None] = mapped_column(BigInteger)
