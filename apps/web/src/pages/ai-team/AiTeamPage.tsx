@@ -1,0 +1,194 @@
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link, Route, Routes } from 'react-router-dom'
+import { Card, EmptyState, ErrorState, Skeleton, StatusPill, formatTime } from '../../components/ui/primitives'
+import { cx } from '../../components/ui/primitives'
+import { request, type AgentCard, type AiTask, type Page, type ToolCard } from '../../lib/api-client'
+import { useWorkspaceId } from '../../lib/auth'
+import { TaskDetailPage } from './TaskDetailPage'
+
+const TABS = [
+  { key: 'tasks', label: '任务中心' },
+  { key: 'agents', label: 'Agent 团队' },
+  { key: 'tools', label: '工具注册表' },
+] as const
+
+export function AiTeamPage() {
+  const ws = useWorkspaceId()
+  const [tab, setTab] = useState<(typeof TABS)[number]['key']>('tasks')
+
+  return (
+    <div className="mx-auto max-w-6xl px-8 py-10">
+      <div className="mb-6 flex items-center justify-between">
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.25em] text-ink-500">AI Team</p>
+          <h1 className="mt-1 font-display text-[28px] text-mist-100">AI 内容团队</h1>
+        </div>
+        <div className="flex gap-1 rounded-md border border-ink-700 p-0.5 text-[13px]">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={cx('rounded px-3 py-1.5', tab === t.key ? 'bg-ink-700 text-mist-100' : 'text-ink-500 hover:text-mist-300')}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <Routes>
+        <Route index element={tab === 'tasks' ? <TaskList ws={ws} /> : tab === 'agents' ? <AgentList ws={ws} /> : <ToolList ws={ws} />} />
+        <Route path="tasks/:taskId" element={<TaskDetailPage />} />
+      </Routes>
+    </div>
+  )
+}
+
+function TaskList({ ws }: { ws: string }) {
+  const [status, setStatus] = useState<string>('')
+  const q = useQuery({
+    queryKey: ['tasks', ws, status],
+    queryFn: () => request<Page<AiTask>>(`/api/v1/workspaces/${ws}/ai-tasks?limit=50${status ? `&status=${status}` : ''}`),
+    refetchInterval: (query) =>
+      query.state.data?.items.some((t) => t.status === 'queued' || t.status === 'running') ? 2000 : false,
+  })
+
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-1 text-[12.5px]">
+        {['', 'queued', 'running', 'succeeded', 'failed', 'cancelled'].map((s) => (
+          <button
+            key={s || 'all'}
+            onClick={() => setStatus(s)}
+            className={cx('rounded-full border px-3 py-1', status === s ? 'border-ember-500/50 text-mist-100' : 'border-ink-700 text-ink-500')}
+          >
+            {s || '全部'}
+          </button>
+        ))}
+      </div>
+
+      {q.isLoading ? (
+        <Skeleton className="h-40" />
+      ) : q.isError ? (
+        <ErrorState error={q.error} onRetry={() => void q.refetch()} />
+      ) : (q.data?.items.length ?? 0) === 0 ? (
+        <EmptyState title="该状态下暂无任务" body="AI 任务会在你从工作台或后续页面发起时出现在这里。" />
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-ink-700">
+          <table className="w-full text-left text-[13px]">
+            <thead className="bg-ink-900/80 text-[11.5px] uppercase tracking-wider text-ink-500">
+              <tr>
+                <th className="px-4 py-2.5">Agent / 任务类型</th>
+                <th className="px-4 py-2.5">状态</th>
+                <th className="px-4 py-2.5">模型</th>
+                <th className="px-4 py-2.5">耗时</th>
+                <th className="px-4 py-2.5">尝试</th>
+                <th className="px-4 py-2.5">创建时间</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ink-800">
+              {q.data?.items.map((t) => (
+                <tr key={t.id} className="bg-ink-900/30 hover:bg-ink-800/50">
+                  <td className="px-4 py-2.5">
+                    <Link to={`/ai-team/tasks/${t.id}`} className="text-mist-100 hover:text-ember-400">
+                      {t.agent_key}
+                    </Link>
+                    <span className="ml-2 text-ink-500">{t.task_type}</span>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <StatusPill status={t.status} />
+                  </td>
+                  <td className="px-4 py-2.5 text-mist-300">{t.model_name ?? '—'}</td>
+                  <td className="px-4 py-2.5 text-mist-300">{t.duration_ms ? `${(t.duration_ms / 1000).toFixed(1)}s` : '—'}</td>
+                  <td className="px-4 py-2.5 text-mist-300">
+                    {t.attempts}/{t.max_attempts}
+                  </td>
+                  <td className="px-4 py-2.5 text-ink-500">{formatTime(t.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function AgentList({ ws }: { ws: string }) {
+  const q = useQuery({ queryKey: ['agents', ws], queryFn: () => request<Page<AgentCard>>(`/api/v1/workspaces/${ws}/agents`) })
+  if (q.isLoading) return <Skeleton className="h-40" />
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      {q.data?.items.map((a) => (
+        <Card key={a.agent_key} className="p-5">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="font-display text-[17px] text-mist-100">{a.name}</p>
+              <p className="mt-0.5 font-mono text-[11.5px] text-ink-500">
+                {a.agent_key} · v{a.version}
+              </p>
+            </div>
+            <span className="rounded-full border border-moss-400/30 bg-moss-400/10 px-2 py-0.5 text-[11px] text-moss-400">
+              {a.human_review_policy}
+            </span>
+          </div>
+          <p className="mt-3 text-[13px] leading-relaxed text-mist-300">{a.description}</p>
+          <dl className="mt-4 space-y-1.5 text-[12px]">
+            <div className="flex gap-2">
+              <dt className="w-20 shrink-0 text-ink-500">任务类型</dt>
+              <dd className="font-mono text-mist-200">{a.task_types.join(', ')}</dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="w-20 shrink-0 text-ink-500">产出工件</dt>
+              <dd className="font-mono text-mist-200">{a.artifact_type}</dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="w-20 shrink-0 text-ink-500">允许工具</dt>
+              <dd className="font-mono text-mist-200">{a.allowed_tools.join(', ') || '（无）'}</dd>
+            </div>
+          </dl>
+        </Card>
+      ))}
+    </div>
+  )
+}
+
+function ToolList({ ws }: { ws: string }) {
+  const q = useQuery({ queryKey: ['tools', ws], queryFn: () => request<Page<ToolCard>>(`/api/v1/workspaces/${ws}/tools`) })
+  if (q.isLoading) return <Skeleton className="h-40" />
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />
+  const riskColor: Record<string, string> = {
+    read: 'text-moss-400 border-moss-400/30',
+    propose_write: 'text-gold-400 border-gold-400/30',
+    human_confirmed_write: 'text-gold-400 border-gold-400/30',
+    restricted: 'text-ember-400 border-ember-500/30',
+  }
+  return (
+    <div className="overflow-hidden rounded-xl border border-ink-700">
+      <table className="w-full text-left text-[13px]">
+        <thead className="bg-ink-900/80 text-[11.5px] uppercase tracking-wider text-ink-500">
+          <tr>
+            <th className="px-4 py-2.5">工具</th>
+            <th className="px-4 py-2.5">分类</th>
+            <th className="px-4 py-2.5">风险等级</th>
+            <th className="px-4 py-2.5">说明</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-ink-800">
+          {q.data?.items.map((t) => (
+            <tr key={t.tool_key} className="bg-ink-900/30">
+              <td className="px-4 py-2.5 font-mono text-mist-100">{t.tool_key}</td>
+              <td className="px-4 py-2.5 text-mist-300">{t.category}</td>
+              <td className="px-4 py-2.5">
+                <span className={cx('rounded-full border px-2 py-0.5 text-[11px]', riskColor[t.risk])}>{t.risk}</span>
+              </td>
+              <td className="px-4 py-2.5 text-mist-300">{t.description}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}

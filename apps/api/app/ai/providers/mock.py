@@ -1,0 +1,50 @@
+"""Deterministic mock adapter for tests only. Never selected in production paths."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from app.ai.providers.base import AIProvider, ProviderResult
+
+
+class MockProvider(AIProvider):
+    name = "mock"
+
+    def __init__(self, canned: dict[str, Any] | None = None, default_model: str = "mock-model"):
+        self._canned = canned or {}
+        self._default_model = default_model
+        self.calls: list[dict[str, Any]] = []
+
+    @property
+    def default_model(self) -> str:
+        return self._default_model
+
+    def generate_structured(self, *, system: str, user: str, json_schema: dict[str, Any], **_kw: Any) -> ProviderResult:
+        self.calls.append({"system": system, "user": user, "schema": json_schema})
+        payload = self._canned or _minimal_for_schema(json_schema)
+        text = json.dumps(payload, ensure_ascii=False)
+        return ProviderResult(text=text, parsed=payload, provider=self.name, model=self._default_model, latency_ms=1)
+
+    def generate_text(self, *, system: str, user: str, **_kw: Any) -> ProviderResult:
+        self.calls.append({"system": system, "user": user})
+        return ProviderResult(text="mock", parsed=None, provider=self.name, model=self._default_model, latency_ms=1)
+
+
+def _minimal_for_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, spec in (schema.get("properties") or {}).items():
+        t = spec.get("type")
+        if "enum" in spec:
+            out[key] = spec["enum"][0]
+        elif t == "array":
+            out[key] = []
+        elif t == "object":
+            out[key] = {}
+        elif t == "integer" or t == "number":
+            out[key] = 0
+        elif t == "boolean":
+            out[key] = False
+        else:
+            out[key] = ""
+    return out

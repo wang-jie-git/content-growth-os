@@ -1,0 +1,161 @@
+/** API client: the only place that talks HTTP. Access token + workspace header handled here. */
+
+export class ApiError extends Error {
+  code: string
+  details: Record<string, unknown>
+  status: number
+  constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}) {
+    super(message)
+    this.status = status
+    this.code = code
+    this.details = details
+  }
+}
+
+const TOKEN_KEY = 'cgos.tokens'
+const WS_KEY = 'cgos.workspace'
+
+export type TokenPair = { access_token: string; refresh_token: string; expires_in: number }
+
+export function getTokens(): TokenPair | null {
+  const raw = localStorage.getItem(TOKEN_KEY)
+  return raw ? (JSON.parse(raw) as TokenPair) : null
+}
+
+export function setTokens(tokens: TokenPair | null) {
+  if (tokens) localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens))
+  else localStorage.removeItem(TOKEN_KEY)
+}
+
+export function getWorkspaceId(): string | null {
+  return localStorage.getItem(WS_KEY)
+}
+
+export function setWorkspaceId(id: string | null) {
+  if (id) localStorage.setItem(WS_KEY, id)
+  else localStorage.removeItem(WS_KEY)
+}
+
+let refreshing: Promise<boolean> | null = null
+
+async function tryRefresh(): Promise<boolean> {
+  const tokens = getTokens()
+  if (!tokens?.refresh_token) return false
+  refreshing ??= (async () => {
+    const res = await fetch('/api/v1/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: tokens.refresh_token }),
+    })
+    if (!res.ok) {
+      setTokens(null)
+      return false
+    }
+    setTokens((await res.json()) as TokenPair)
+    return true
+  })()
+  const ok = await refreshing
+  refreshing = null
+  return ok
+}
+
+type RequestOptions = {
+  method?: string
+  body?: unknown
+  headers?: Record<string, string>
+  workspaceId?: string | null
+  raw?: boolean
+}
+
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', body, headers = {}, workspaceId = getWorkspaceId(), raw } = options
+  const tokens = getTokens()
+  const h: Record<string, string> = { ...headers }
+  if (body !== undefined) h['Content-Type'] = 'application/json'
+  if (tokens?.access_token) h.Authorization = `Bearer ${tokens.access_token}`
+  if (workspaceId) h['X-Workspace-Id'] = workspaceId
+
+  let res = await fetch(path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) })
+
+  if (res.status === 401 && tokens?.refresh_token) {
+    const ok = await tryRefresh()
+    if (ok) {
+      const t2 = getTokens()
+      if (t2) h.Authorization = `Bearer ${t2.access_token}`
+      res = await fetch(path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) })
+    }
+  }
+
+  if (raw) {
+    if (!res.ok) throw await toError(res)
+    return undefined as T
+  }
+
+  if (!res.ok) throw await toError(res)
+  if (res.status === 204) return undefined as T
+  return (await res.json()) as T
+}
+
+async function toError(res: Response): Promise<ApiError> {
+  try {
+    const data = await res.json()
+    const err = data?.error ?? {}
+    return new ApiError(res.status, err.code ?? 'HTTP_ERROR', err.message ?? res.statusText, err.details ?? {})
+  } catch {
+    return new ApiError(res.status, 'HTTP_ERROR', res.statusText || '请求失败')
+  }
+}
+
+// ------------------------------------------------------------------ types
+export type Page<T> = { items: T[]; next_cursor: string | null; total: number }
+export type Workspace = { id: string; name: string; slug: string; timezone: string; created_at: string }
+export type Membership = { workspace: Workspace; role: string }
+export type Me = { user: { id: string; email: string; display_name: string | null }; memberships: Membership[] }
+export type AiTask = {
+  id: string
+  task_type: string
+  agent_key: string
+  agent_version: string
+  prompt_version: string
+  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+  input_json: Record<string, unknown>
+  output_json: Record<string, unknown> | null
+  artifact_type: string | null
+  model_provider: string | null
+  model_name: string | null
+  attempts: number
+  max_attempts: number
+  error_code: string | null
+  error_message: string | null
+  warnings: string[]
+  duration_ms: number | null
+  prompt_tokens: number | null
+  completion_tokens: number | null
+  started_at: string | null
+  finished_at: string | null
+  created_at: string
+}
+export type TaskRun = {
+  id: string
+  attempt: number
+  status: string
+  context_snapshot: { sections: { key: string; status: string; note: string; summary: unknown }[] } | null
+  output_json: Record<string, unknown> | null
+  error_json: Record<string, unknown> | null
+  validation_repair_attempted: boolean
+  duration_ms: number | null
+}
+export type TaskEvent = { id: string; event_type: string; payload: Record<string, unknown>; created_at: string }
+export type AgentCard = {
+  agent_key: string
+  name: string
+  description: string
+  category: string
+  version: string
+  task_types: string[]
+  artifact_type: string
+  allowed_tools: string[]
+  human_review_policy: string
+  enabled: boolean
+}
+export type ToolCard = { tool_key: string; name: string; description: string; category: string; risk: string; version: string }

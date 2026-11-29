@@ -1,0 +1,101 @@
+"""Central tool registry + policy gate (blueprint §27.9).
+
+Deny by default: a tool must be registered AND listed in the agent's
+``allowed_tools``. Restricted-risk tools can never be executed by an Agent.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from sqlalchemy.orm import Session
+
+from app.core.errors import AgentToolDenied
+
+Risk = Literal["read", "propose_write", "human_confirmed_write", "restricted"]
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    key: str
+    name: str
+    description: str
+    category: str
+    risk: Risk
+    version: str = "1.0.0"
+    input_schema: dict[str, Any] | None = None
+    output_schema: dict[str, Any] | None = None
+    runner: Callable[..., Any] | None = None  # optional in-process implementation
+
+
+TOOLS: dict[str, ToolSpec] = {
+    "read_workspace_summary": ToolSpec(
+        key="read_workspace_summary",
+        name="读取工作区摘要",
+        description="返回当前工作区的名称、时区与品牌/项目计数（只读）。",
+        category="workspace",
+        risk="read",
+    ),
+    "read_brand_context": ToolSpec(
+        key="read_brand_context",
+        name="读取品牌上下文",
+        description="返回指定品牌的当前已批准 DNA 摘要（只读，Phase 2 启用）。",
+        category="brand",
+        risk="read",
+    ),
+    "read_analytics": ToolSpec(
+        key="read_analytics",
+        name="读取指标",
+        description="返回已记录的发布指标聚合（只读）。",
+        category="analytics",
+        risk="read",
+    ),
+    "search_web": ToolSpec(
+        key="search_web",
+        name="联网检索",
+        description="需配置真实检索 provider 才可用；未配置时调用会被拒绝。",
+        category="research",
+        risk="read",
+    ),
+    "create_artifact_proposal": ToolSpec(
+        key="create_artifact_proposal",
+        name="产出提案工件",
+        description="创建待人工接受的工件提案（可逆写）。",
+        category="artifact",
+        risk="propose_write",
+    ),
+    "publish_content": ToolSpec(
+        key="publish_content",
+        name="发布内容",
+        description="受限动作：V1 禁止 Agent 调用。",
+        category="distribution",
+        risk="restricted",
+    ),
+    "delete_entity": ToolSpec(
+        key="delete_entity",
+        name="删除实体",
+        description="受限动作：V1 禁止 Agent 调用。",
+        category="data",
+        risk="restricted",
+    ),
+}
+
+
+class ToolGate:
+    def __init__(self, db: Session) -> None:
+        self.db = db
+
+    def check(self, *, agent_key: str, allowed_tools: tuple[str, ...], tool_key: str) -> ToolSpec:
+        spec = TOOLS.get(tool_key)
+        if spec is None:
+            raise AgentToolDenied(f"工具未注册：{tool_key}", details={"tool": tool_key})
+        if tool_key not in allowed_tools:
+            raise AgentToolDenied(
+                f"Agent {agent_key} 未被授权使用工具 {tool_key}",
+                details={"agent": agent_key, "tool": tool_key},
+            )
+        if spec.risk == "restricted":
+            raise AgentToolDenied(f"受限工具 {tool_key} 不允许 Agent 调用", details={"tool": tool_key, "risk": spec.risk})
+        return spec

@@ -1,0 +1,67 @@
+"""Application settings. All secrets come from environment; nothing is baked in."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(".env", ".env.local"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # --- app ---
+    app_name: str = "远山如 · 内容运营中心"
+    app_env: Literal["dev", "test", "prod"] = "dev"
+    debug: bool = False
+    api_prefix: str = "/api/v1"
+    # Comma-separated in env: CORS_ORIGINS=http://a,http://b
+    cors_origins: str = "http://localhost:3081,http://127.0.0.1:3081"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    # --- database ---
+    database_url: str = "postgresql+psycopg://cgos:cgos_dev_pw@127.0.0.1:15532/cgos"
+
+    # --- auth ---
+    jwt_secret: str = "change-me-in-env"
+    jwt_algorithm: str = "HS256"
+    access_token_ttl_minutes: int = 60
+    refresh_token_ttl_days: int = 14
+
+    # --- task execution ---
+    task_execution: Literal["inline", "celery"] = "inline"
+    redis_url: str = "redis://127.0.0.1:16379/0"
+
+    # --- AI provider (OpenAI-compatible adapter) ---
+    llm_provider: Literal["openai_compatible", "mock"] = "openai_compatible"
+    llm_base_url: str = "https://api.agnes-ai.cn/v1"
+    llm_api_key: str = ""
+    llm_default_model: str = "agnes-3.0-flash"
+    llm_fast_model: str = "agnes-3.0-flash"
+    llm_request_timeout_seconds: float = 120.0
+    llm_max_retries: int = 2
+    llm_max_tokens: int = 4096
+
+    # --- storage (local disk in V1) ---
+    storage_backend: Literal["local", "s3"] = "local"
+    storage_root: str = "./var/storage"
+    max_upload_mb: int = 50
+
+    # --- limits ---
+    max_retries_per_task: int = 2
+    rate_limit_auth_per_minute: int = 20
+    rate_limit_ai_per_minute: int = 30
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,206 @@
+"""Identity & workspace services: business rules live here, not in routes."""
+
+from __future__ import annotations
+
+import re
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.errors import Conflict, Forbidden, NotFound, Unauthorized
+from app.core.security import (
+    create_access_token,
+    create_refresh_token,
+    decode_claims,
+    hash_password,
+    verify_password,
+)
+from app.domains import audit
+from app.domains.audit import record as record_audit
+from app.domains.identity import repository as repo
+from app.domains.identity.models import RefreshToken, User, Workspace, WorkspaceMember
+from app.domains.identity.schemas import TokenPair
+
+_SLUG_RE = re.compile(r"[^a-z0-9]+")
+
+
+def _slugify(name: str) -> str:
+    base = _SLUG_RE.sub("-", name.lower()).strip("-") or "workspace"
+    return base[:48]
+
+
+def _unique_slug(db: Session, name: str) -> str:
+    base = _slugify(name)
+    slug, n = base, 1
+    while repo.slug_exists(db, slug):
+        n += 1
+        slug = f"{base}-{n}"
+    return slug
+
+
+def register(
+    db: Session, *, email: str, password: str, display_name: str | None, workspace_name: str | None
+) -> tuple[User, Workspace, TokenPair]:
+    email = email.strip().lower()
+    if db.scalar(select(func.count()).select_from(User).where(User.email == email)):
+        raise Conflict("该邮箱已注册")
+    user = User(email=email, password_hash=hash_password(password), display_name=display_name)
+    db.add(user)
+    db.flush()
+
+    ws_name = workspace_name or f"{display_name or email.split('@')[0]} 的内容工作区"
+    workspace = Workspace(name=ws_name, slug=_unique_slug(db, ws_name))
+    repo.add(db, workspace)
+    repo.add_member(db, workspace.id, user.id, "owner")
+    record_audit(
+        db,
+        workspace_id=workspace.id,
+        action="workspace.created",
+        entity_type="workspace",
+        entity_id=workspace.id,
+        actor_user_id=user.id,
+    )
+    db.commit()
+    return user, workspace, _issue_tokens(db, user)
+
+
+def login(db: Session, *, email: str, password: str) -> tuple[User, TokenPair]:
+    user = db.scalar(select(User).where(User.email == email.strip().lower()))
+    if user is None or not verify_password(password, user.password_hash):
+        raise Unauthorized("邮箱或密码错误")
+    if not user.is_active:
+        raise Unauthorized("账号已停用")
+    user.last_login_at = datetime.now(UTC)
+    db.commit()
+    return user, _issue_tokens(db, user)
+
+
+def _issue_tokens(db: Session, user: User) -> TokenPair:
+    s = get_settings()
+    refresh = create_refresh_token(user.id)
+    claims = decode_claims(refresh, "refresh")
+    db.add(
+        RefreshToken(
+            user_id=user.id,
+            jti=claims.jti,
+            expires_at=datetime.now(UTC) + timedelta(days=s.refresh_token_ttl_days),
+        )
+    )
+    db.commit()
+    return TokenPair(
+        access_token=create_access_token(user.id),
+        refresh_token=refresh,
+        expires_in=s.access_token_ttl_minutes * 60,
+    )
+
+
+def refresh(db: Session, *, refresh_token: str) -> TokenPair:
+    """Rotating refresh: the presented token is revoked and a new pair is issued."""
+    claims = decode_claims(refresh_token, "refresh")
+    row = db.scalar(select(RefreshToken).where(RefreshToken.jti == claims.jti))
+    if row is None or row.revoked_at is not None:
+        raise Unauthorized("刷新令牌已失效，请重新登录")
+    if row.expires_at < datetime.now(UTC):
+        raise Unauthorized("刷新令牌已过期")
+    row.revoked_at = datetime.now(UTC)
+    user = db.get(User, claims.user_id)
+    if user is None or not user.is_active:
+        raise Unauthorized("用户不存在或已停用")
+    db.commit()
+    return _issue_tokens(db, user)
+
+
+def logout(db: Session, *, refresh_token: str) -> None:
+    try:
+        claims = decode_claims(refresh_token, "refresh")
+    except Unauthorized:
+        return
+    row = db.scalar(select(RefreshToken).where(RefreshToken.jti == claims.jti))
+    if row and row.revoked_at is None:
+        row.revoked_at = datetime.now(UTC)
+        db.commit()
+
+
+def me(db: Session, user: User) -> dict:
+    memberships = repo.list_for_user(db, user.id)
+    return {
+        "user": user,
+        "memberships": [{"workspace": w, "role": r} for w, r in memberships],
+    }
+
+
+def create_workspace(db: Session, user: User, *, name: str, timezone: str) -> tuple[Workspace, str]:
+    workspace = Workspace(name=name, slug=_unique_slug(db, name), timezone=timezone)
+    repo.add(db, workspace)
+    repo.add_member(db, workspace.id, user.id, "owner")
+    record_audit(
+        db,
+        workspace_id=workspace.id,
+        action="workspace.created",
+        entity_type="workspace",
+        entity_id=workspace.id,
+        actor_user_id=user.id,
+    )
+    db.commit()
+    return workspace, "owner"
+
+
+def patch_workspace(
+    db: Session, *, workspace: Workspace, member: WorkspaceMember, name: str | None, timezone: str | None
+) -> Workspace:
+    if member.role not in ("owner", "admin"):
+        raise Forbidden("只有 owner/admin 可以修改工作区设置")
+    changed: dict[str, object] = {}
+    if name is not None and name != workspace.name:
+        changed["name"] = {"from": workspace.name, "to": name}
+        workspace.name = name
+    if timezone is not None and timezone != workspace.timezone:
+        changed["timezone"] = {"from": workspace.timezone, "to": timezone}
+        workspace.timezone = timezone
+    if changed:
+        record_audit(
+            db,
+            workspace_id=workspace.id,
+            action="workspace.updated",
+            entity_type="workspace",
+            entity_id=workspace.id,
+            actor_user_id=member.user_id,
+            metadata=changed,
+        )
+    db.commit()
+    return workspace
+
+
+def list_members(db: Session, workspace_id: uuid.UUID) -> list[tuple[WorkspaceMember, User]]:
+    rows = db.execute(
+        select(WorkspaceMember, User)
+        .join(User, User.id == WorkspaceMember.user_id)
+        .where(WorkspaceMember.workspace_id == workspace_id)
+        .order_by(WorkspaceMember.created_at)
+    ).all()
+    return [(m, u) for m, u in rows]
+
+
+def get_workspace_or_404(db: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> tuple[Workspace, WorkspaceMember]:
+    member = repo.get_membership(db, workspace_id, user_id)
+    workspace = db.get(Workspace, workspace_id)
+    if member is None or workspace is None:
+        raise NotFound("工作区不存在")
+    return workspace, member
+
+
+__all__ = [
+    "audit",
+    "create_workspace",
+    "get_workspace_or_404",
+    "list_members",
+    "login",
+    "logout",
+    "me",
+    "patch_workspace",
+    "refresh",
+    "register",
+]

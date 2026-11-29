@@ -1,0 +1,48 @@
+"""Provider factory + model routing policy (blueprint §27.8)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from app.ai.providers.base import AIProvider
+from app.ai.providers.mock import MockProvider
+from app.ai.providers.openai_compatible import OpenAICompatibleProvider
+from app.core.config import Settings, get_settings
+
+
+@lru_cache
+def _build(provider: str, base_url: str, api_key: str, model: str, timeout: float, max_tokens: int) -> AIProvider:
+    if provider == "mock":
+        return MockProvider(default_model=model)
+    return OpenAICompatibleProvider(
+        name="agnes" if "agnes" in base_url else "openai_compatible",
+        base_url=base_url,
+        api_key=api_key,
+        default_model=model,
+        timeout=timeout,
+        max_tokens=max_tokens,
+    )
+
+
+def get_provider(settings: Settings | None = None) -> AIProvider:
+    s = settings or get_settings()
+    return _build(
+        s.llm_provider,
+        s.llm_base_url,
+        s.llm_api_key,
+        s.llm_default_model,
+        s.llm_request_timeout_seconds,
+        s.llm_max_tokens,
+    )
+
+
+def resolve_model(tier: str, settings: Settings | None = None) -> str:
+    """Tier-based routing. Only documented tiers are accepted."""
+    s = settings or get_settings()
+    match tier:
+        case "fast":
+            return s.llm_fast_model
+        case "default" | "":
+            return s.llm_default_model
+        case other:
+            raise ValueError(f"unknown model tier: {other}")
