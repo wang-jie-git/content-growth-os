@@ -80,6 +80,30 @@ WORKFLOWS: dict[str, WorkflowTemplate] = {
             ),
         ),
     ),
+    "generate_topics": WorkflowTemplate(
+        key="generate_topics",
+        title="生成选题池",
+        steps=(
+            StepTemplate(
+                key="research",
+                label="检索研究",
+                agent_key="content_researcher",
+                task_type="research_brief",
+                optional=True,
+                with_brand=True,
+                with_project=True,
+            ),
+            StepTemplate(
+                key="topics",
+                label="生成选题",
+                agent_key="topic_planner",
+                task_type="topic_generate",
+                depends_on=("research",),
+                with_brand=True,
+                with_project=True,
+            ),
+        ),
+    ),
 }
 
 TERMINAL_NODE = {"succeeded", "failed", "skipped", "cancelled"}
@@ -252,6 +276,22 @@ def _node_input(plan: AgentTaskPlan, node: AgentTaskNode, nodes: dict[str, Agent
     return {"instruction": "\n\n".join(parts)}
 
 
+def _requested_count(objective: str) -> int:
+    import re
+
+    match = re.search(r"选题数量[:：]\s*(\d+)", objective or "")
+    if match:
+        return max(1, min(20, int(match.group(1))))
+    return 8
+
+
+def _user_instruction(objective: str) -> str | None:
+    for line in (objective or "").splitlines():
+        if line.startswith("用户要求："):
+            return line[len("用户要求：") :].strip() or None
+    return None
+
+
 def _source_ledger(payload: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         {"url": url, "origin": "research_step"}
@@ -344,6 +384,14 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
     research = by_key.get("research")
     if research is not None and research.status == "succeeded" and research.output_json:
         task_input["research_sources"] = _source_ledger(research.output_json)
+        task_input["research_mode"] = research.output_json.get("mode") or "none"
+    elif research is not None:
+        task_input["research_mode"] = "none"
+
+    if node.task_type == "topic_generate":
+        count = _requested_count(plan.objective)
+        task_input["requested"] = count
+        task_input["user_instruction"] = _user_instruction(plan.objective)
 
     _recompute_upstream(db, plan, node, by_key)
 

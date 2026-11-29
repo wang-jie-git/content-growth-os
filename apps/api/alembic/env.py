@@ -16,6 +16,7 @@ from app.domains.brands import models as _brand_models  # noqa: F401
 from app.domains.identity import models as _identity_models  # noqa: F401
 from app.domains.orchestration import models as _orch_models  # noqa: F401
 from app.domains.projects import models as _project_models  # noqa: F401
+from app.domains.topics import models as _topic_models  # noqa: F401
 
 config = context.config
 

@@ -21,6 +21,15 @@ class MockProvider(AIProvider):
         return self._default_model
 
     def generate_structured(self, *, system: str, user: str, json_schema: dict[str, Any], **_kw: Any) -> ProviderResult:
+        fixture = _fixture_for(system)
+        if fixture is not None:
+            return ProviderResult(
+                text=json.dumps(fixture, ensure_ascii=False),
+                parsed=fixture,
+                provider="mock",
+                model=self._default_model,
+                latency_ms=0,
+            )
         self.calls.append({"system": system, "user": user, "schema": json_schema})
         payload = self._canned or _minimal_for_schema(json_schema)
         text = json.dumps(payload, ensure_ascii=False)
@@ -29,6 +38,20 @@ class MockProvider(AIProvider):
     def generate_text(self, *, system: str, user: str, **_kw: Any) -> ProviderResult:
         self.calls.append({"system": system, "user": user})
         return ProviderResult(text="mock", parsed=None, provider=self.name, model=self._default_model, latency_ms=1)
+
+
+def _fixture_for(system: str) -> dict[str, Any] | None:
+    """A few task types have a realistic fixture so tests assert on real shapes."""
+    import json
+    from pathlib import Path
+
+    mapping = {"选题池": "topic_generate.json", "topic_generate": "topic_generate.json"}
+    for marker, filename in mapping.items():
+        if marker in (system or ""):
+            path = Path(__file__).parent / "fixtures" / filename
+            if path.exists():
+                return json.loads(path.read_text(encoding="utf-8"))
+    return None
 
 
 def _type_of(spec: dict[str, Any]) -> str | None:

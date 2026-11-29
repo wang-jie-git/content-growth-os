@@ -30,6 +30,7 @@ BY_TASK_TYPE = {
     "strategy_generate": "strategy_generate.json",
     "strategy_review": "strategy_review.json",
     "runtime_probe": "runtime_probe.json",
+    "topic_generate": "topic_generate.json",
 }
 
 
@@ -92,4 +93,5 @@ def _heading(task_type: str) -> str:
         "strategy_generate": "内容策略",
         "strategy_review": "质检员",
         "runtime_probe": "运行时自检",
+        "topic_generate": "选题池",
     }.get(task_type, task_type)

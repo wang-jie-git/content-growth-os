@@ -101,6 +101,35 @@ class StrategyReviewDraft(AgentOutput):
     strengths: list[str] = Field(default_factory=list, description="值得保留的优点，避免改稿时把对的也改掉")
 
 
+class TopicScores(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    audience_fit: int = Field(description="受众贴合度 0–5：这条选题是不是这个受众真的会停下来看的")
+    strategy_fit: int = Field(description="策略贴合度 0–5：是否直接服务策略目标与所在支柱")
+    hook_strength: int = Field(description="钩子强度 0–5：前 3 秒/标题能否让人停下")
+    originality: int = Field(description="原创度 0–5：是否与已有内容或同行常见说法重复")
+    feasibility: int = Field(description="可执行度 0–5：现有产能与约束（如不出镜）下能不能做出来")
+
+
+class TopicProposal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(description="选题标题，具体到可以直接写稿，不要「穿搭技巧」这类泛指")
+    angle: str = Field(description="切入角度：这条选题到底在讲什么判断或反差")
+    pillar_key: str = Field(description="所属内容支柱的 key，必须来自给定支柱列表")
+    format: str = Field(description="内容格式：short_video / image_text / long_post")
+    objective: str = Field(description="内容目标：awareness/engagement/leads/sales/education/community")
+    hook: str = Field(description="开场钩子，一句话，必须具体（数字、场景、反差）")
+    talking_points: list[str] = Field(description="3–5 个要点，写清这条内容要讲哪几件事")
+    evidence: list[str] = Field(description="可用的可信凭据；没有就填空数组，严禁编造数据")
+    scores: TopicScores
+    score_rationale: str = Field(description="打分理由，一句话说清扣分点在哪")
+
+
+class TopicBatchDraft(AgentOutput):
+    topics: list[TopicProposal] = Field(description="一批选题，彼此必须真的不同")
+
+
 class BrandInterviewTurn(AgentOutput):
     next_question: str
     purpose: str

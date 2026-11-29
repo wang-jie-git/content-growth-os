@@ -17,10 +17,12 @@ import {
 import { OverviewTab } from './OverviewTab'
 import { PlanGraph } from './PlanGraph'
 import { StrategyTab } from './StrategyTab'
+import { TopicsTab } from './TopicsTab'
 
 const TABS = [
   { key: 'overview', label: '概览' },
   { key: 'strategy', label: '策略' },
+  { key: 'topics', label: '选题池' },
   { key: 'pillars', label: '内容支柱' },
   { key: 'plans', label: '执行计划' },
 ] as const
@@ -174,6 +176,8 @@ export function ProjectDetailPage() {
           onStartPlan={() => { setTab('plans') }}
         />
       ) : null}
+
+      {tab === 'topics' ? <TopicsTab projectId={projectId!} detail={d} /> : null}
 
       {tab === 'pillars' ? (
         <PillarList pillars={pillars.data?.items ?? []} loading={pillars.isLoading} />

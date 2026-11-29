@@ -15,6 +15,7 @@ from app.ai.schemas.agent_outputs import (
     ResearchBriefDraft,
     RuntimeProbeOutput,
     StrategyReviewDraft,
+    TopicBatchDraft,
 )
 from app.ai.tool_registry import unavailable_reason
 
@@ -99,6 +100,19 @@ AGENTS: dict[str, AgentSpec] = {
         output_schema=ContentStrategyDraft,
         artifact_type="project_strategy_draft",
         allowed_tools=("read_brand_context", "read_workspace_summary"),
+        context_profile={"sections": ["workspace", "brand", "project"]},
+        max_tokens=4000,
+        human_review_policy="L1",
+    ),
+    "topic_planner": AgentSpec(
+        key="topic_planner",
+        name="选题 Agent",
+        description="在已批准策略与内容支柱下批量产出差异化选题，带打分与理由；不编造数据。",
+        category="core",
+        task_types=("topic_generate",),
+        output_schema=TopicBatchDraft,
+        artifact_type="topic_batch",
+        allowed_tools=("read_brand_context",),
         context_profile={"sections": ["workspace", "brand", "project"]},
         max_tokens=4000,
         human_review_policy="L1",

@@ -58,15 +58,25 @@
 | 3.10 | 接入 Tavily（默认 provider）+ 查询模板实测定型 + 引用校验 + 来源台账 | DONE (2026-11-29) |
 | 3.11 | demo_adapter 回放模式（零成本演示整条链路） | DONE (2026-11-29) |
 
-## Phase 4 — 选题引擎 + 情报（下一步）
+## Phase 4 — 选题引擎 + 情报
 | # | 任务 | 状态 |
 |---|---|---|
-| 4.1 | topics 表与状态机（idea → researched → selected → converted） | TODO |
-| 4.2 | Topic Planner 批量选题 + 多维评分 + 近似重复检测 | TODO |
-| 4.3 | Trend Researcher / Competitor Analyst（无检索时明确降级为头脑风暴） | TODO |
-| 4.4 | Calendar Planner 排期建议 | TODO |
-| 4.5 | 选题池 UI（筛选/排序/评分理由/转内容） | TODO |
-| 4.6 | 工作流 C 验收 | TODO |
+| 4.1 | topics / topic_batches 表与状态机（idea → selected → converted） | DONE (2026-11-29) |
+| 4.2 | Topic Planner 批量选题 + 五维加权评分 + 指纹去重 | DONE (2026-11-29) |
+| 4.3 | 多样性体检：支柱覆盖 / 格式分布 / 重复对 / **钩子形态同质化** | DONE (2026-11-29) |
+| 4.4 | 选题池 UI（筛选 / 评分调整 / 选中 / 淘汰 / 转内容 / 追踪） | DONE (2026-11-29) |
+| 4.5 | 工作流 C（检索 → 选题）落地 | DONE (2026-11-29) |
+| 4.6 | Trend Researcher / Competitor Analyst 独立 Agent | TODO |
+| 4.7 | Calendar Planner 排期建议 | TODO |
 
-## Phase 5–9
+## Phase 5 — 内容工作室（下一步）
+| # | 任务 | 状态 |
+|---|---|---|
+| 5.1 | contents / content_versions 表与状态机 | TODO |
+| 5.2 | 选题转内容的实体化（topic.converted → content draft） | TODO |
+| 5.3 | Copywriter / Script Writer 产出（结构化稿） | TODO |
+| 5.4 | 内容编辑器 UI + 版本 diff | TODO |
+| 5.5 | 工作流 D 验收 | TODO |
+
+## Phase 6–9
 见 `docs/product/mvp-scope.md`，按顺序逐段展开。

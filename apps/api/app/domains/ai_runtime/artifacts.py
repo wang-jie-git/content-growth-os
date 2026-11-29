@@ -86,7 +86,36 @@ def _persist_strategy_draft(db: Session, task: AgentTask, output: dict[str, Any]
     )
 
 
+def _persist_topic_batch(db: Session, task: AgentTask, output: dict[str, Any]) -> None:
+    from app.ai.schemas.agent_outputs import TopicBatchDraft
+    from app.domains.topics import service as topic_service
+
+    project_id = task.input_json.get("project_id") or (str(task.project_id) if task.project_id else None)
+    if not project_id:
+        raise RuntimeError("topic_batch artifact 缺少 project_id，无法落库")
+    import uuid as _uuid
+
+    draft = TopicBatchDraft.model_validate(output)
+    topics = [t.model_dump() for t in draft.topics]
+    research = (task.input_json or {}).get("research_sources") or []
+    mode = (task.input_json or {}).get("research_mode") or ("grounded" if research else "none")
+    topic_service.persist_batch(
+        db,
+        workspace_id=task.workspace_id,
+        project_id=_uuid.UUID(str(project_id)),
+        user_id=task.created_by,
+        proposals=topics,
+        requested=int((task.input_json or {}).get("requested") or len(topics)),
+        research_mode=mode,
+        instruction=(task.input_json or {}).get("user_instruction"),
+        summary=draft.summary,
+        task_id=task.id,
+        plan_id=_plan_id_for(task),
+    )
+
+
 SINKS: dict[str, ArtifactSink] = {
+    "topic_batch": _persist_topic_batch,
     "brand_profile_draft": _persist_brand_profile_draft,
     "project_strategy_draft": _persist_strategy_draft,
 }
