@@ -8,12 +8,16 @@ export type Topic = {
   pillar_id: string | null
   strategy_id: string | null
   title: string
-  angle: string
-  hook: string
+  // Blueprint §7.9 field names. These used to be angle/hook/objective/talking_points
+  // and the drift made TopicCard crash on .length of an undefined array.
+  premise: string
+  audience_pain: string
+  content_goal: string
   format: string
-  objective: string
-  talking_points: string[]
-  evidence: unknown[]
+  hook_idea: string
+  key_points: string[]
+  evidence_notes: unknown[]
+  cta: string
   scores: Partial<Record<TopicScoreKey, number>>
   scores_override: Partial<Record<TopicScoreKey, number>>
   score_total: number

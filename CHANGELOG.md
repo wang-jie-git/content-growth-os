@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.17.0] — 2026-11-29
+
+### Added — Pilot 种子数据（远山如 30 天账号启动）
+- 品牌 + 已批准 DNA（12 段）+ 项目 + 已批准策略（5 支柱）+ 30 条完整选题。
+- 来源文档与取舍清单归档于 `docs/source/`。
+
+### Fixed — 4 个真实缺陷（Pilot 过程中暴露）
+- **选题池白屏**：前端仍用旧字段 `talking_points`，后端已改 `key_points`。
+  新增 `scripts/check-api-types.py` 接入 `make check`，字段漂移立即失败。
+- **重试标记从未被消费**：`retryable` 只被记录，`max_attempts` 形同虚设。
+  现区分 `OUTPUT_EMPTY`（可重试）与 `OUTPUT_NOT_JSON`（不可重试）并做有界重试。
+- **钩子形态分类器误报**：4 组关键词导致 88% 判为 plain，触发假警告。扩充为 8 类。
+- **模型给钩子加标签前缀**：`反差：` / `具体场景：` 等，新增 `strip_hook_label()`。
+
 ## [0.16.0] — 2026-11-29
 
 ### Added — P9-7 备份与恢复

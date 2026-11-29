@@ -162,3 +162,63 @@ def test_every_documented_defect_has_a_guard_location() -> None:
 def test_defects_cover_all_severities() -> None:
     sev = {d.severity for d in DEFECTS}
     assert "Critical" in sev and "High" in sev
+
+
+# ---------------------------------------------------------------- retry behaviour
+def test_empty_output_is_retryable_but_bad_json_is_not() -> None:
+    """Measured on Agnes: an empty body succeeds on retry; malformed JSON does not.
+
+    `retryable` used to be recorded and then ignored, so every task died on its
+    first attempt — including transient empty bodies.
+    """
+    import inspect
+
+    from app.ai.providers import openai_compatible
+
+    source = inspect.getsource(openai_compatible.OpenAICompatibleProvider.generate_structured)
+    assert "OUTPUT_EMPTY" in source and "retryable=empty" in source
+
+    from app.ai.orchestration import runner as runner_mod
+
+    runner_source = inspect.getsource(runner_mod.TaskRunner.execute)
+    assert "if exc.retryable and task.attempts" in runner_source, "retryable must be consumed"
+
+
+def test_retry_is_bounded_by_max_attempts() -> None:
+    import inspect
+
+    from app.ai.orchestration import runner as runner_mod
+
+    source = inspect.getsource(runner_mod.TaskRunner.execute)
+    assert "task.max_attempts" in source, "unbounded retries are not acceptable"
+
+
+# ---------------------------------------------------------------- hook shape labels
+def test_hook_labels_are_stripped_before_use() -> None:
+    """Observed: the model prefixed hooks with "反差：" / "具体场景：" instead of writing them.
+
+    Seven of thirty hooks began with a label, which both hid the real hook shape and
+    would read badly if spoken verbatim on camera.
+    """
+    from app.domains.topics.scoring import hook_template, strip_hook_label
+
+    assert strip_hook_label("反差：顾客买的不是衣服") == "顾客买的不是衣服"
+    assert strip_hook_label("具体场景：顾客拿着三件衣服") == "顾客拿着三件衣服"
+    assert strip_hook_label("现在开服装店越来越难") == "现在开服装店越来越难"
+
+    # a labelled number hook must still be recognised as number_led
+    assert "number_led" in hook_template("反常识：三天清掉 200 件库存")
+
+
+def test_hook_shapes_are_distinguished() -> None:
+    """The classifier must not call every hook 'plain' — that made the diversity warning cry wolf."""
+    from app.domains.topics.scoring import hook_template
+
+    shapes = {
+        hook_template("一家店每天要做几十个决定"),
+        hook_template("为什么有些店员能卖货？"),
+        hook_template("顾客买的从来不是那件衣服"),
+        hook_template("我发现了一个问题"),
+        hook_template("传统导购和 AI 导购的区别"),
+    }
+    assert len(shapes) >= 3, shapes

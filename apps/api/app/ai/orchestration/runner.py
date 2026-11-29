@@ -141,6 +141,18 @@ class TaskRunner:
             run.error_json = {"code": exc.code, "message": exc.message, "retryable": exc.retryable}
             run.finished_at = _now()
             run.duration_ms = int((time.perf_counter() - started) * 1000)
+            # ``retryable`` used to be recorded and then ignored: every failure ended
+            # the task on the first attempt. A transient empty body (measured on Agnes)
+            # succeeds on retry, so bounded retries are worth it; a deterministic parse
+            # error is not, and the provider marks it non-retryable.
+            if exc.retryable and task.attempts < (task.max_attempts or 1):
+                self._event(
+                    task,
+                    "task.retry_scheduled",
+                    {"attempt": task.attempts, "max": task.max_attempts, "code": exc.code},
+                )
+                self.db.commit()
+                return self.execute(task.id)
             self._finish(task, "failed", code=exc.code, message=exc.message)
         except Exception as exc:
             log.exception("task %s crashed", task.id)

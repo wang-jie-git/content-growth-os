@@ -149,7 +149,16 @@ class OpenAICompatibleProvider(AIProvider):
         result = self._post(payload, timeout or self._timeout, should_cancel)
         result.parsed = _extract_json(result.text)
         if result.parsed is None:
-            raise ProviderError_("OUTPUT_NOT_JSON", "模型输出不是合法 JSON", retryable=False)
+            # An empty body is a transient provider fault: measured on Agnes, the same
+            # request succeeds when retried (7 of 8 identical calls returned a full
+            # body). Content that is present but not JSON is deterministic, so retrying
+            # only burns money.
+            empty = not (result.text or "").strip()
+            raise ProviderError_(
+                "OUTPUT_EMPTY" if empty else "OUTPUT_NOT_JSON",
+                "模型返回空内容" if empty else "模型输出不是合法 JSON",
+                retryable=empty,
+            )
         return result
 
     def generate_text(

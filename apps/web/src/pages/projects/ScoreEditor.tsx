@@ -17,13 +17,13 @@ export function ScoreEditor({
 }) {
   const [override, setOverride] = useState<Record<string, number>>({ ...(topic.scores_override as Record<string, number>) })
   const [title, setTitle] = useState(topic.title)
-  const [hook, setHook] = useState(topic.hook)
+  const [hook, setHook] = useState(topic.hook_idea)
 
   const save = useMutation({
     mutationFn: () =>
       request<Topic>(`/api/v1/workspaces/${ws}/topics/${topic.id}`, {
         method: 'PATCH',
-        body: { title, hook, scores_override: Object.keys(override).length ? override : {} },
+        body: { title, hook_idea: hook, scores_override: Object.keys(override).length ? override : {} },
       }),
     onSuccess: onSaved,
   })

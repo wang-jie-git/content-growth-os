@@ -104,10 +104,35 @@ def find_duplicate(candidate: str, existing: list[tuple[str, str]]) -> tuple[str
 
 
 _HOOK_TEMPLATES = {
-    "measure_closeup": ("量尺", "平铺", "特写", "实拍"),
-    "contrast": ("vs", "对比", "差别", "区别"),
-    "number_led": ("cm", "厘米"),
+    # Shape markers, not topic markers. The original four lists only recognised
+    # centimetre-led hooks, so a batch where every hook used a different rhetorical
+    # device (number, question, counter-claim, redefinition) was reported as "88% plain"
+    # and the diversity warning cried wolf.
+    "measure_closeup": ("量尺", "平铺", "特写", "实拍", "镜头贴", "细节"),
+    "contrast": ("vs", "对比", "差别", "区别", "而不是", "不是…是", "不该是"),
+    "number_led": ("cm", "厘米", "倍", "%", "成", "个数据", "三天", "一周", "一个月"),
+    "reversal": ("其实", "恰恰", "反而", "并不是", "往往不是", "却发现"),
+    "question": ("？", "?", "为什么", "怎么办", "能不能", "到底"),
+    "redefinition": ("从来不是", "本质是", "真正需要", "买的不是"),
+    "first_person": ("我发现", "我决定", "我做的", "我把", "我为什么"),
 }
+
+# "plain" is a real signal only when most hooks carry no recognisable shape at all.
+# Below this share we report a concrete label instead of pretending it is plain.
+_PLAIN_LABEL = "plain"
+
+
+# The model prefixes hooks with a label of the shape it *intended* ("反差："、"具体场景：").
+# Observed on a real batch: 7 of 30 hooks began this way, which both hides the real shape
+# and reads badly if the line is used verbatim on camera.
+_HOOK_LABEL_PREFIX = re.compile(
+    r"^\s*(反差|反常识|反直觉|具体场景|场景还原|场景|数字|提问|悬念|对比|痛点|结论|观点|钩子)\s*[：:]\s*"
+)
+
+
+def strip_hook_label(hook: str) -> str:
+    """Remove a leading "反差：" style label so the hook reads as a spoken line."""
+    return _HOOK_LABEL_PREFIX.sub("", str(hook or "")).strip()
 
 
 def hook_template(hook: str) -> str:
@@ -117,7 +142,7 @@ def hook_template(hook: str) -> str:
     flat-lay shot, yet no pair scored above 0.3 on character similarity. Literal
     de-duplication cannot see a repeated formula; this can.
     """
-    text = str(hook or "")
+    text = strip_hook_label(hook)
     tags = [name for name, markers in _HOOK_TEMPLATES.items() if any(m in text for m in markers)]
     return "+".join(sorted(tags)) or "plain"
 

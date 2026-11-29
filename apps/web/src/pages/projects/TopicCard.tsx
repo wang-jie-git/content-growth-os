@@ -24,7 +24,7 @@ export function TopicCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-display text-[15.5px] leading-snug text-mist-100">{topic.title}</p>
-          <p className="mt-1 text-[12.5px] text-mist-300">{topic.angle}</p>
+          <p className="mt-1 text-[12.5px] text-mist-300">{topic.premise}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <span
@@ -42,7 +42,7 @@ export function TopicCard({
 
       <p className="mt-2 rounded border border-ink-700 bg-ink-950/40 px-2 py-1.5 text-[12.5px] text-mist-200">
         <span className="text-ink-500">钩子：</span>
-        {topic.hook || '（无）'}
+        {topic.hook_idea || '（无）'}
       </p>
 
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px]">
@@ -63,9 +63,9 @@ export function TopicCard({
         </p>
       ) : null}
 
-      {topic.talking_points.length > 0 ? (
+      {(topic.key_points?.length ?? 0) > 0 ? (
         <ul className="mt-2 space-y-0.5 text-[12px] text-mist-300">
-          {topic.talking_points.slice(0, 4).map((p, i) => (
+          {(topic.key_points ?? []).slice(0, 4).map((p, i) => (
             <li key={i}>· {p}</li>
           ))}
         </ul>

@@ -34,6 +34,9 @@ dev: ## 同时启动 db + api + web
 test: ## 后端测试
 	cd $(API) && uv run pytest
 
+contract: ## 前后端字段契约（重命名字段时防止前端静默失效）
+	@python3 scripts/check-api-types.py
+
 lint: ## 后端 lint + 前端 lint
 	cd $(API) && uv run ruff check app
 	cd $(WEB) && pnpm exec oxlint src
@@ -44,4 +47,4 @@ typecheck: ## 前端类型检查
 fmt: ## 格式化后端
 	cd $(API) && uv run ruff format app
 
-check: lint typecheck test ## 质量门：lint + typecheck + test
+check: lint typecheck contract test ## 质量门：lint + typecheck + 契约 + test
