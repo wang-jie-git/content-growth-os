@@ -54,13 +54,13 @@ export function DnaEditor({ dna, readOnly, onChange }: { dna: Dna; readOnly: boo
             />
           ) : f.kind === 'list' ? (
             <ListEditor
-              values={dna[f.key] as string[]}
+              values={(dna[f.key] ?? []) as string[]}
               readOnly={readOnly}
               onChange={(values) => onChange({ ...dna, [f.key]: values })}
             />
           ) : (
             <DictEditor
-              values={dna.identity}
+              values={dna.identity ?? {}}
               readOnly={readOnly}
               onChange={(values) => onChange({ ...dna, identity: values })}
             />
@@ -74,10 +74,13 @@ export function DnaEditor({ dna, readOnly, onChange }: { dna: Dna; readOnly: boo
 
 function ListEditor({ values, readOnly, onChange }: { values: string[]; readOnly: boolean; onChange: (v: string[]) => void }) {
   const [adding, setAdding] = useState('')
+  // A section absent from the profile (older version, partial AI output) must render as
+  // an empty list. It used to throw and white-screen the whole brand page.
+  const list = Array.isArray(values) ? values : []
   return (
     <div className="space-y-1.5">
-      {values.length === 0 ? <p className="text-[12px] text-ink-500">（空）——留空是诚实的空，不是失败</p> : null}
-      {values.map((v, i) => (
+      {list.length === 0 ? <p className="text-[12px] text-ink-500">（空）——留空是诚实的空，不是失败</p> : null}
+      {list.map((v, i) => (
         <div key={i} className="flex items-center gap-2">
           <span className="text-ink-600">·</span>
           <input
@@ -114,7 +117,7 @@ function ListEditor({ values, readOnly, onChange }: { values: string[]; readOnly
 }
 
 function DictEditor({ values, readOnly, onChange }: { values: Record<string, string>; readOnly: boolean; onChange: (v: Record<string, string>) => void }) {
-  const entries = Object.entries(values)
+  const entries = Object.entries(values && typeof values === 'object' ? values : {})
   return (
     <div className="space-y-1.5">
       {entries.length === 0 ? <p className="text-[12px] text-ink-500">（空）</p> : null}

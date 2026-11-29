@@ -47,6 +47,7 @@ export function BrandDetailPage() {
   const [draft, setDraft] = useState<Dna>(EMPTY_DNA)
   const [dirty, setDirty] = useState(false)
   const [generateNote, setGenerateNote] = useState('')
+  const [generateError, setGenerateError] = useState<string | null>(null)
 
   const list = profiles.data?.items ?? []
   const selected = useMemo(() => list.find((p) => p.id === selectedId) ?? list[0] ?? null, [list, selectedId])
@@ -61,14 +62,41 @@ export function BrandDetailPage() {
         method: 'POST',
         body: { instruction: generateNote || null },
       }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       setGenerateNote('')
-      setTimeout(() => {
-        void qc.invalidateQueries({ queryKey: ['profiles', ws, brandId] })
-        void qc.invalidateQueries({ queryKey: ['brand', ws, brandId] })
-      }, 3000)
+      // A single setTimeout was wrong: a model call that runs longer than 3s left the
+      // page showing "no DNA" forever, with no error and no way to tell it was working.
+      void pollTask(res.task_id)
     },
   })
+
+  async function pollTask(taskId: string) {
+    const deadline = Date.now() + 120_000
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 1500))
+      try {
+        const t = await request<{ status: string; error_message?: string | null }>(
+          `/api/v1/workspaces/${ws}/ai-tasks/${taskId}`,
+        )
+        if (t.status === 'succeeded') {
+          // refetch (not invalidate): invalidate only marks data stale and the UI can
+          // still paint the old "0 versions" until a later render triggers a fetch.
+          await Promise.all([
+            qc.refetchQueries({ queryKey: ['profiles', ws, brandId] }),
+            qc.refetchQueries({ queryKey: ['brand', ws, brandId] }),
+          ])
+          return
+        }
+        if (t.status === 'failed' || t.status === 'cancelled') {
+          setGenerateError(t.error_message || '生成失败，请重试')
+          return
+        }
+      } catch {
+        // keep polling: a transient network error must not end the wait
+      }
+    }
+    setGenerateError('生成超时（2 分钟），请到 AI 内容团队查看任务状态')
+  }
 
   const save = useMutation({
     mutationFn: async () => {
@@ -179,9 +207,22 @@ export function BrandDetailPage() {
                 value={generateNote}
                 onChange={(e) => setGenerateNote(e.target.value)}
               />
-              <Button className="mt-3 w-full" size="sm" onClick={() => generate.mutate()} loading={generate.isPending}>
+              <Button
+                className="mt-3 w-full"
+                size="sm"
+                onClick={() => {
+                  setGenerateError(null)
+                  generate.mutate()
+                }}
+                loading={generate.isPending}
+              >
                 生成 Brand DNA 草稿
               </Button>
+              {generateError ? (
+                <p className="mt-2 rounded border border-ember-500/30 bg-ember-500/5 p-2 text-[11.5px] text-ember-400">
+                  {generateError}
+                </p>
+              ) : null}
               {generate.data ? (
                 <Link to={`/ai-team/tasks/${generate.data.task_id}`} className="mt-2 block text-[11.5px] text-moss-400 hover:underline">
                   查看本次任务追踪 →
@@ -255,7 +296,11 @@ export function BrandDetailPage() {
           ) : (
             <Card className="p-8 text-center">
               <p className="font-display text-[17px] text-mist-100">还没有 Brand DNA</p>
-              <p className="mt-2 text-[13px] text-mist-300">先完成品牌访谈，再点左侧「生成 Brand DNA 草稿」。</p>
+              <p className="mt-2 text-[13px] text-mist-300">
+                {generate.isPending || generate.data
+                  ? '正在生成…完成后这里会自动刷新。'
+                  : '先完成品牌访谈，再点左侧「生成 Brand DNA 草稿」。'}
+              </p>
             </Card>
           )}
         </div>
