@@ -10,6 +10,8 @@ import { BrandDetailPage } from '../pages/brands/BrandDetailPage'
 import { ProjectsPage } from '../pages/projects/ProjectsPage'
 import { ContentListPage } from '../pages/content/ContentListPage'
 import { ContentDetailPage } from '../pages/content/ContentDetailPage'
+import { CalendarPage } from '../pages/calendar/CalendarPage'
+import { AssetsPage } from '../pages/assets/AssetsPage'
 import { ProjectDetailPage } from '../pages/projects/ProjectDetailPage'
 
 function ContentDetailWrap() {
@@ -33,6 +35,8 @@ const router = createBrowserRouter([
       { path: 'brands/:brandId', element: <BrandDetailPage /> },
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'contents', element: <ContentListPage /> },
+      { path: 'calendar', element: <CalendarPage /> },
+      { path: 'assets', element: <AssetsPage /> },
       { path: 'contents/:contentId', element: <ContentDetailWrap /> },
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
       { path: 'ai-team/*', element: <AiTeamPage /> },

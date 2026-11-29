@@ -16,10 +16,12 @@ import {
 } from '../../lib/content-types'
 import { ScriptEditor } from './ScriptEditor'
 import { ProductionPanel } from './ProductionPanel'
+import { PublishPanel } from './PublishPanel'
 
 const TABS = [
   { key: 'script', label: '脚本' },
   { key: 'production', label: '拍摄方案' },
+  { key: 'publish', label: '发布' },
   { key: 'versions', label: '版本' },
 ] as const
 
@@ -183,6 +185,8 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
         </div>
       ) : tab === 'production' ? (
         <ProductionPanel contentId={contentId} canGenerate={!locked} />
+      ) : tab === 'publish' ? (
+        <PublishPanel contentId={contentId} />
       ) : (
         <VersionsPanel
           ws={ws}

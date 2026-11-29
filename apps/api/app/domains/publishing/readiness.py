@@ -1,0 +1,105 @@
+"""Publishing readiness (blueprint §11.17 Publishing Readiness Agent).
+
+This is a **deterministic** check, not an LLM opinion. The blueprint's agent "returns
+readiness checklist and blockers" and "records no fabricated success" — a pure function
+does that better than a model: it cannot hallucinate a pass.
+
+V1 has no publishing API. Nothing here posts anything.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+REQUIRED_SCRIPT_FIELDS = ("title", "hook", "caption", "cta")
+
+
+def evaluate(
+    *,
+    content: Any,
+    script: dict[str, Any] | None,
+    plan_status: str | None,
+    assets: list[dict[str, Any]],
+    approved: bool,
+    platform: str,
+) -> dict[str, Any]:
+    checks: list[dict[str, Any]] = []
+
+    def add(key: str, label: str, ok: bool, detail: str, blocking: bool = True) -> None:
+        checks.append({"key": key, "label": label, "ok": ok, "detail": detail, "blocking": blocking})
+
+    missing_fields = [f for f in REQUIRED_SCRIPT_FIELDS if not str((script or {}).get(f) or "").strip()]
+    add(
+        "script_fields",
+        "脚本要素完整（标题/钩子/文案/行动号召）",
+        not missing_fields,
+        "齐全" if not missing_fields else f"缺少：{'、'.join(missing_fields)}",
+    )
+
+    sections = (script or {}).get("script_sections") or []
+    add(
+        "script_sections",
+        "有可执行的分段脚本",
+        len(sections) >= 2,
+        f"{len(sections)} 段" if sections else "没有分段",
+    )
+
+    placeholders = [p for p in _placeholders(script or {})]
+    add(
+        "placeholders",
+        "没有未填的事实占位符",
+        not placeholders,
+        "无占位符" if not placeholders else f"待补：{'、'.join(placeholders[:3])}",
+    )
+
+    add(
+        "approval",
+        "内容已通过审核",
+        approved,
+        "已批准" if approved else f"当前状态：{content.status}",
+    )
+
+    add(
+        "production",
+        "拍摄方案已完成",
+        plan_status == "completed",
+        f"拍摄方案：{plan_status or '不存在'}",
+    )
+
+    has_media = any(a.get("asset_type") in ("image", "video") for a in assets)
+    add("assets", "至少有一个视频或图片素材", has_media, f"{len(assets)} 个素材")
+
+    cover = any("cover" in (a.get("tags") or []) or "封面" in (a.get("tags") or []) for a in assets)
+    add("cover", "有封面素材", cover, "已上传" if cover else "未上传封面", blocking=False)
+
+    add(
+        "platform",
+        "发布平台已确认",
+        bool(platform),
+        platform or "未设置平台",
+    )
+
+    blockers = [c["label"] + "：" + c["detail"] for c in checks if c["blocking"] and not c["ok"]]
+    warnings = [c["label"] + "：" + c["detail"] for c in checks if not c["blocking"] and not c["ok"]]
+    return {
+        "ready": not blockers,
+        "checks": checks,
+        "blockers": blockers,
+        "warnings": warnings,
+        # explicit so no caller can mistake "ready" for "published"
+        "publishing_supported": False,
+        "note": "V1 不提供自动发布：请在所有项通过后手动发布，并回填发布链接。",
+    }
+
+
+def _placeholders(script: dict[str, Any]) -> list[str]:
+    import re
+
+    text = " ".join(
+        [
+            str(script.get("voiceover") or ""),
+            str(script.get("caption") or ""),
+            *[str(s.get("voiceover") or "") for s in script.get("script_sections") or []],
+        ]
+    )
+    return re.findall(r"⟦[^⟧]{1,80}⟧", text)

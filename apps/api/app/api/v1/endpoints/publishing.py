@@ -1,0 +1,176 @@
+"""Assets, publishing readiness, manual publish records and the calendar."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from fastapi import APIRouter, Request, Response, status
+
+from app.api.envelopes import Page
+from app.core.dependencies import DbSession, WsCtx
+from app.core.errors import ValidationFailed
+from app.domains.content.schemas import ContentOut
+from app.domains.publishing import service
+from app.domains.publishing.schemas import (
+    AssetOut,
+    AssetPatch,
+    CalendarEntry,
+    PublishRecordIn,
+    PublishRecordOut,
+    ReadinessOut,
+    ScheduleIn,
+    UploadUrlIn,
+    UploadUrlOut,
+)
+from app.storage import local as storage
+
+router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["publishing"])
+
+
+# ------------------------------------------------------------------ assets
+@router.get("/assets", response_model=Page[AssetOut])
+def list_assets(
+    db: DbSession,
+    ctx: WsCtx,
+    asset_type: str | None = None,
+    project_id: uuid.UUID | None = None,
+    content_id: uuid.UUID | None = None,
+    q: str | None = None,
+) -> Page[AssetOut]:
+    items = service.list_assets(
+        db, ctx.workspace.id, asset_type=asset_type, project_id=project_id, content_id=content_id, query=q
+    )
+    return Page(items=[AssetOut.model_validate(a) for a in items], total=len(items))
+
+
+@router.post("/assets/upload-url", response_model=UploadUrlOut, status_code=status.HTTP_201_CREATED)
+def create_upload(payload: UploadUrlIn, db: DbSession, ctx: WsCtx) -> UploadUrlOut:
+    ctx.require("editor")
+    asset, url = service.create_upload(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        filename=payload.filename,
+        mime_type=payload.mime_type,
+        size_bytes=payload.size_bytes,
+        project_id=payload.project_id,
+        content_id=payload.content_id,
+        brand_id=payload.brand_id,
+        tags=payload.tags,
+        source=payload.source,
+        usage_rights_notes=payload.usage_rights_notes,
+    )
+    return UploadUrlOut(asset=AssetOut.model_validate(asset), **url)
+
+
+@router.post("/assets/{asset_id}/complete", response_model=AssetOut)
+def complete_upload(asset_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> AssetOut:
+    ctx.require("editor")
+    return AssetOut.model_validate(
+        service.complete_upload(db, workspace_id=ctx.workspace.id, asset_id=asset_id, user_id=ctx.user.id)
+    )
+
+
+@router.patch("/assets/{asset_id}", response_model=AssetOut)
+def patch_asset(asset_id: uuid.UUID, payload: AssetPatch, db: DbSession, ctx: WsCtx) -> AssetOut:
+    ctx.require("editor")
+    asset = service.patch_asset(
+        db,
+        workspace_id=ctx.workspace.id,
+        asset_id=asset_id,
+        user_id=ctx.user.id,
+        patch=payload.model_dump(exclude_unset=True),
+    )
+    return AssetOut.model_validate(asset)
+
+
+@router.delete("/assets/{asset_id}", response_model=AssetOut)
+def delete_asset(asset_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> AssetOut:
+    ctx.require("editor")
+    return AssetOut.model_validate(
+        service.delete_asset(db, workspace_id=ctx.workspace.id, asset_id=asset_id, user_id=ctx.user.id)
+    )
+
+
+# ------------------------------------------------------------------ readiness
+@router.get("/contents/{content_id}/readiness", response_model=ReadinessOut)
+def readiness(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> ReadinessOut:
+    return ReadinessOut(**service.readiness(db, ctx.workspace.id, content_id))
+
+
+# ------------------------------------------------------------------ publish records
+@router.post("/contents/{content_id}/publish-records", response_model=PublishRecordOut, status_code=201)
+def record_publish(content_id: uuid.UUID, payload: PublishRecordIn, db: DbSession, ctx: WsCtx) -> PublishRecordOut:
+    ctx.require("editor")
+    record = service.record_publish(
+        db,
+        workspace_id=ctx.workspace.id,
+        content_id=content_id,
+        user_id=ctx.user.id,
+        platform=payload.platform,
+        published_at=payload.published_at,
+        post_url=payload.post_url,
+        account_name=payload.account_name,
+        notes=payload.notes,
+    )
+    return PublishRecordOut.model_validate(record)
+
+
+@router.get("/publish-records", response_model=Page[PublishRecordOut])
+def list_records(db: DbSession, ctx: WsCtx, content_id: uuid.UUID | None = None) -> Page[PublishRecordOut]:
+    items = service.list_records(db, ctx.workspace.id, content_id)
+    return Page(items=[PublishRecordOut.model_validate(r) for r in items], total=len(items))
+
+
+# ------------------------------------------------------------------ calendar
+@router.get("/calendar", response_model=Page[CalendarEntry])
+def calendar(
+    db: DbSession,
+    ctx: WsCtx,
+    start: datetime,
+    end: datetime,
+    project_id: uuid.UUID | None = None,
+    platform: str | None = None,
+    status_filter: str | None = None,
+) -> Page[CalendarEntry]:
+    items = service.calendar(
+        db, ctx.workspace.id, start=start, end=end, project_id=project_id, platform=platform, status=status_filter
+    )
+    return Page(items=[CalendarEntry(**i) for i in items], total=len(items))
+
+
+@router.patch("/contents/{content_id}/schedule", response_model=ContentOut)
+def schedule(content_id: uuid.UUID, payload: ScheduleIn, db: DbSession, ctx: WsCtx) -> ContentOut:
+    ctx.require("editor")
+    content = service.schedule(
+        db,
+        workspace_id=ctx.workspace.id,
+        content_id=content_id,
+        user_id=ctx.user.id,
+        patch=payload.model_dump(exclude_unset=True),
+    )
+    return ContentOut.model_validate(content)
+
+
+# The storage routes live outside the workspace scope on purpose: the signed URL is the
+# credential (it carries its own expiry), and pushing bytes must not require a session.
+storage_router = APIRouter(prefix="/storage", tags=["storage"])
+
+
+@storage_router.put("/upload")
+async def storage_upload(key: str, expires: int, sig: str, request: Request) -> dict[str, Any]:
+    """Local-backend upload target. Signature checked before a single byte is written."""
+    storage.verify(key, expires, sig)
+    data = await request.body()
+    if not data:
+        raise ValidationFailed("上传内容为空")
+    written = storage.write(key, data)
+    return {"ok": True, "bytes": written}
+
+
+@storage_router.get("/file")
+def storage_file(key: str, expires: int, sig: str) -> Response:
+    storage.verify(key, expires, sig)
+    return Response(content=storage.read(key), media_type="application/octet-stream")

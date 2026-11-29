@@ -1,0 +1,268 @@
+"""Phase 7 — Assets, publishing readiness, manual publish records, calendar."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app as shared_app
+from app.storage import local as storage
+
+SCRIPT = {
+    "title": "通勤裤卡胯的版型原因",
+    "hook": "量完这两个数",
+    "outline": ["痛点", "原因"],
+    "script_sections": [
+        {"beat": "钩子", "seconds": 5, "voiceover": "量完这两个数", "visual": "手部特写", "on_screen_text": "臀腰差"},
+        {"beat": "展开", "seconds": 25, "voiceover": "差 2cm 就差在这", "visual": "平铺对比", "on_screen_text": "2cm"},
+    ],
+    "voiceover": "量完这两个数，差 2cm 就差在这。",
+    "on_screen_text": ["臀腰差"],
+    "caption": "通勤裤卡胯？",
+    "hashtags": ["通勤穿搭"],
+    "cta": "私信量体",
+    "notes": "",
+    "target_duration_seconds": 30,
+}
+
+
+@pytest.fixture()
+def ctx() -> dict:
+    client = TestClient(shared_app)
+    email = f"a{uuid.uuid4().hex[:10]}@example.com"
+    r = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": "correct-horse-1", "display_name": "主理人", "workspace_name": "远山如"},
+    )
+    token = r.json()["access_token"]
+    ws = client.get("/api/v1/workspaces", headers={"Authorization": f"Bearer {token}"}).json()["items"][0]["workspace"]["id"]
+    h = {"Authorization": f"Bearer {token}", "X-Workspace-Id": ws}
+    bid = client.post(f"/api/v1/workspaces/{ws}/brands", json={"name": "远山如"}, headers=h).json()["id"]
+    dna = {"positioning": "版型顾问店", "audience": "职场女性", "value_proposition": "先量体", "brand_voice": ["短句"]}
+    p = client.post(
+        f"/api/v1/workspaces/{ws}/brands/{bid}/profiles", json={"profile_json": {"dna": dna, "meta": {}}}, headers=h
+    ).json()
+    client.post(f"/api/v1/workspaces/{ws}/brands/{bid}/profiles/{p['id']}/approve", json={}, headers=h)
+    pid = client.post(
+        f"/api/v1/workspaces/{ws}/projects",
+        json={"brand_id": bid, "name": "通勤版型号", "objective": "leads", "primary_platform": "shipinhao"},
+        headers=h,
+    ).json()["id"]
+    topic = client.post(
+        f"/api/v1/workspaces/{ws}/projects/{pid}/topics", json={"title": "通勤裤卡胯", "premise": "臀腰差"}, headers=h
+    ).json()
+    client.post(f"/api/v1/workspaces/{ws}/topics/{topic['id']}/status", json={"status": "selected"}, headers=h)
+    content = client.post(f"/api/v1/workspaces/{ws}/topics/{topic['id']}/content", json={}, headers=h).json()
+    return {"client": client, "ws": ws, "h": h, "content": content, "pid": pid, "bid": bid}
+
+
+def _approve_content(c: dict) -> None:
+    base = f"/api/v1/workspaces/{c['ws']}/contents/{c['content']['id']}"
+    c["client"].post(f"{base}/versions", json={"content_json": SCRIPT}, headers=c["h"])
+    for step in ("ready", "in_production", "production_ready", "review", "approved"):
+        r = c["client"].post(f"{base}/status", json={"status": step}, headers=c["h"])
+        assert r.status_code == 200, (step, r.text)
+
+
+# ------------------------------------------------------------------ storage safety
+def test_storage_rejects_path_escape(tmp_path) -> None:
+    from app.core.errors import ValidationFailed
+
+    with pytest.raises(ValidationFailed):
+        storage.resolve("../../etc/passwd")
+    with pytest.raises(ValidationFailed):
+        storage.resolve("/etc/passwd")
+
+
+def test_upload_rejects_unknown_mime(ctx) -> None:
+    r = ctx["client"].post(
+        f"/api/v1/workspaces/{ctx['ws']}/assets/upload-url",
+        json={"filename": "evil.exe", "mime_type": "application/x-msdownload", "size_bytes": 10},
+        headers=ctx["h"],
+    )
+    assert r.status_code == 422
+
+
+def test_storage_key_is_server_generated(ctx) -> None:
+    r = ctx["client"].post(
+        f"/api/v1/workspaces/{ctx['ws']}/assets/upload-url",
+        json={"filename": "../../../etc/passwd.png", "mime_type": "image/png", "size_bytes": 10},
+        headers=ctx["h"],
+    )
+    assert r.status_code == 201, r.text
+    asset = r.json()["asset"]
+    assert ".." not in asset["filename"] or asset["filename"] == "../../../etc/passwd.png"
+    # the storage key never carries the client's path
+    assert "etc" not in r.json()["upload_url"]
+
+
+# ------------------------------------------------------------------ assets
+def test_asset_upload_roundtrip(ctx) -> None:
+    c = ctx
+    base = f"/api/v1/workspaces/{c['ws']}"
+    created = (
+        c["client"]
+        .post(
+            f"{base}/assets/upload-url",
+            json={
+                "filename": "cover.png",
+                "mime_type": "image/png",
+                "size_bytes": 4,
+                "content_id": c["content"]["id"],
+                "tags": ["cover", "封面"],
+            },
+            headers=c["h"],
+        )
+        .json()
+    )
+    asset_id = created["asset"]["id"]
+
+    # complete before upload must fail: no fabricated success
+    early = c["client"].post(f"{base}/assets/{asset_id}/complete", headers=c["h"])
+    assert early.status_code == 409
+
+    # the signed URL is server-generated and already absolute under /api/v1
+    put = c["client"].put(created["upload_url"], content=b"\x89PNG")
+    assert put.status_code == 200
+    done = c["client"].post(f"{base}/assets/{asset_id}/complete", headers=c["h"])
+    assert done.status_code == 200 and done.json()["size_bytes"] == 4
+
+    listed = c["client"].get(f"{base}/assets?content_id={c['content']['id']}", headers=c["h"]).json()
+    assert listed["total"] == 1
+    deleted = c["client"].delete(f"{base}/assets/{asset_id}", headers=c["h"])
+    assert deleted.status_code == 200
+    assert c["client"].get(f"{base}/assets?content_id={c['content']['id']}", headers=c["h"]).json()["total"] == 0
+
+
+def test_upload_signature_is_checked(ctx) -> None:
+    r = ctx["client"].put("/api/v1/storage/upload?key=ws/x/a.png&expires=1&sig=bad", content=b"data")
+    assert r.status_code == 422
+
+
+# ------------------------------------------------------------------ readiness
+def test_readiness_blocks_until_everything_is_real(ctx) -> None:
+    c = ctx
+    base = f"/api/v1/workspaces/{c['ws']}/contents/{c['content']['id']}"
+    first = c["client"].get(f"{base}/readiness", headers=c["h"]).json()
+    assert first["ready"] is False
+    assert first["publishing_supported"] is False
+    assert "自动发布" in first["note"]
+    assert any("审核" in b for b in first["blockers"])
+
+    _approve_content(c)
+    after = c["client"].get(f"{base}/readiness", headers=c["h"]).json()
+    # still blocked: no production plan, no media, no cover
+    assert after["ready"] is False
+    keys = {ch["key"] for ch in after["checks"]}
+    assert {"script_fields", "approval", "production", "assets"} <= keys
+
+
+def test_placeholder_in_script_blocks_publishing(ctx) -> None:
+    c = ctx
+    base = f"/api/v1/workspaces/{c['ws']}/contents/{c['content']['id']}"
+    script = dict(SCRIPT)
+    script["caption"] = "在⟦待补：门店地址⟧等你"
+    c["client"].post(f"{base}/versions", json={"content_json": script}, headers=c["h"])
+    for step in ("ready", "in_production", "production_ready", "review", "approved"):
+        c["client"].post(f"{base}/status", json={"status": step}, headers=c["h"])
+    r = c["client"].get(f"{base}/readiness", headers=c["h"]).json()
+    assert any("占位符" in b for b in r["blockers"])
+
+
+# ------------------------------------------------------------------ publish record
+def test_publish_record_requires_approval_and_evidence(ctx) -> None:
+    c = ctx
+    base = f"/api/v1/workspaces/{c['ws']}/contents/{c['content']['id']}"
+    early = c["client"].post(
+        f"{base}/publish-records",
+        json={"platform": "shipinhao", "published_at": datetime.now(UTC).isoformat(), "post_url": "https://x"},
+        headers=c["h"],
+    )
+    assert early.status_code == 409
+
+    _approve_content(c)
+    nothing = c["client"].post(
+        f"{base}/publish-records",
+        json={"platform": "shipinhao", "published_at": datetime.now(UTC).isoformat()},
+        headers=c["h"],
+    )
+    assert nothing.status_code == 422
+
+    url = "https://channels.weixin.qq.com/x/123"
+    ok = c["client"].post(
+        f"{base}/publish-records",
+        json={"platform": "shipinhao", "published_at": datetime.now(UTC).isoformat(), "post_url": url, "account_name": "远山如"},
+        headers=c["h"],
+    )
+    assert ok.status_code == 201, ok.text
+
+    detail = c["client"].get(f"{base}", headers=c["h"]).json()
+    assert detail["content"]["status"] == "published"
+    assert detail["content"]["actual_published_at"] is not None
+
+
+# ------------------------------------------------------------------ calendar
+def test_calendar_shows_three_distinct_dates(ctx) -> None:
+    c = ctx
+    base = f"/api/v1/workspaces/{c['ws']}"
+    known = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    patched = c["client"].patch(
+        f"{base}/contents/{c['content']['id']}/schedule",
+        json={"planned_shoot_at": known.isoformat(), "planned_publish_at": (known + timedelta(days=2)).isoformat()},
+        headers=c["h"],
+    )
+    assert patched.status_code == 200
+
+    start, end = datetime(2026, 11, 30, tzinfo=UTC), datetime(2026, 12, 5, tzinfo=UTC)
+    # datetimes go through params: a raw "+00:00" in a query string decodes to a space
+    # and the endpoint rejects it with 422.
+    listed = (
+        c["client"]
+        .get(
+            f"{base}/calendar",
+            params={"start": start.isoformat(), "end": end.isoformat()},
+            headers=c["h"],
+        )
+        .json()
+    )
+    kinds = sorted(item["kind"] for item in listed["items"])
+    assert kinds == ["publish", "shoot"]
+
+    empty = (
+        c["client"]
+        .get(
+            f"{base}/calendar",
+            params={
+                "start": datetime(2027, 1, 1, tzinfo=UTC).isoformat(),
+                "end": datetime(2027, 1, 2, tzinfo=UTC).isoformat(),
+            },
+            headers=c["h"],
+        )
+        .json()
+    )
+    assert empty["total"] == 0
+
+
+def test_calendar_isolation(ctx) -> None:
+    other = TestClient(shared_app)
+    email = f"z{uuid.uuid4().hex[:10]}@example.com"
+    r = other.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": "correct-horse-1", "display_name": "别人", "workspace_name": "别家"},
+    )
+    tok = r.json()["access_token"]
+    ws2 = other.get("/api/v1/workspaces", headers={"Authorization": f"Bearer {tok}"}).json()["items"][0]["workspace"]["id"]
+    h2 = {"Authorization": f"Bearer {tok}", "X-Workspace-Id": ws2}
+    start, end = datetime(2026, 1, 1, tzinfo=UTC), datetime(2027, 1, 1, tzinfo=UTC)
+    assert (
+        other.get(
+            f"/api/v1/workspaces/{ws2}/calendar",
+            params={"start": start.isoformat(), "end": end.isoformat()},
+            headers=h2,
+        ).json()["total"]
+        == 0
+    )
+    assert other.get(f"/api/v1/workspaces/{ws2}/assets", headers=h2).json()["total"] == 0

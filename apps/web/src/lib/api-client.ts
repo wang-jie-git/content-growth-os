@@ -65,17 +65,27 @@ type RequestOptions = {
   headers?: Record<string, string>
   workspaceId?: string | null
   raw?: boolean
+  /** Query params. Always pass datetimes here: a raw "+00:00" in a URL string decodes
+   *  to a space server-side and the request is rejected. */
+  params?: Record<string, string | number | boolean | undefined>
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, headers = {}, workspaceId = getWorkspaceId(), raw } = options
+  const { method = 'GET', body, headers = {}, workspaceId = getWorkspaceId(), raw, params } = options
+  const target = params
+    ? `${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams(
+        Object.entries(params)
+          .filter(([, v]) => v !== undefined)
+          .map(([k, v]) => [k, String(v)]),
+      ).toString()}`
+    : path
   const tokens = getTokens()
   const h: Record<string, string> = { ...headers }
   if (body !== undefined) h['Content-Type'] = 'application/json'
   if (tokens?.access_token) h.Authorization = `Bearer ${tokens.access_token}`
   if (workspaceId) h['X-Workspace-Id'] = workspaceId
 
-  let res = await fetch(path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) })
+  let res = await fetch(target, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) })
 
   if (res.status === 401 && tokens?.refresh_token) {
     const ok = await tryRefresh()

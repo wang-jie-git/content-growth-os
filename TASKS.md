@@ -93,5 +93,16 @@
 | 6.7 | 批量拍摄场次编组 | TODO |
 | 6.8 | 清单打印 / 导出 | TODO |
 
-## Phase 7–9
+## Phase 7 — 日历 / 资产 / 发布准备
+| # | 任务 | 状态 |
+|---|---|---|
+| 7.1 | assets / publishing_records / content_metrics（蓝图 §7.14–7.16） | DONE (2026-11-29) |
+| 7.2 | 存储抽象：local 后端 + 签名上传/下载 URL + 路径越界防护 | DONE (2026-11-29) |
+| 7.3 | 发布准备确定性检查（8 项，不做 AI 判断） | DONE (2026-11-29) |
+| 7.4 | 手工发布记录（拒绝无凭据的「已发布」） | DONE (2026-11-29) |
+| 7.5 | 日历 API + 月视图（拍摄/计划发布/实际发布三态分开） | DONE (2026-11-29) |
+| 7.6 | 资产中心 UI（上传/筛选） | DONE (2026-11-29) |
+| 7.7 | Platform Advisor / Publishing Readiness Agent 作为独立 Agent | TODO |
+
+## Phase 8–9
 见 `docs/product/mvp-scope.md`，按顺序逐段展开。
