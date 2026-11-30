@@ -156,10 +156,19 @@ export function TopicsTab({ projectId, detail }: { projectId: string; detail: Pr
       ) : topics.isError ? (
         <ErrorState error={topics.error} />
       ) : items.length === 0 ? (
-        <EmptyState
-          title="还没有选题"
-          body={hasStrategy ? '点上方「生成选题计划」，AI 会在策略与支柱下提出一批带评分的选题。' : '先批准策略。'}
-        />
+        // The same copy was shown for every filter, so an empty "selected" tab claimed
+        // there were no topics at all while 30 were sitting in the "all" tab.
+        filter === 'all' ? (
+          <EmptyState
+            title="还没有选题"
+            body={hasStrategy ? '点上方「生成选题计划」，AI 会在策略与支柱下提出一批带评分的选题。' : '先批准策略。'}
+          />
+        ) : (
+          <EmptyState
+            title={`还没有${STATUS_LABELS[filter]}的选题`}
+            body={`「全部」里有 ${topics.data?.total ?? 0} 条，切换过去选中它们。`}
+          />
+        )
       ) : (
         <div className="grid gap-3">
           {items.map((t) => (

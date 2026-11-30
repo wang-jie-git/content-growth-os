@@ -1,0 +1,103 @@
+/**
+ * 界面中文词表。
+ *
+ * 数据库里存的是稳定的英文键（agent_key / task_type / status / artifact_type），
+ * 它们会被日志、API、脚本引用，不能翻译。但界面上不该出现它们：
+ * 运营者打开工作台是为了「AI 帮我做了什么」，不是读 agent_key。
+ *
+ * 这里只做显示层映射，后端契约不变；遇到未登记的键回退到原值，
+ * 这样新增 agent 时不会白屏，只会先显示英文待补。
+ */
+
+/** agent_key → 中文名（与 apps/api/app/ai/agent_registry.py 的 name 保持一致） */
+export const AGENT_LABELS: Record<string, string> = {
+  topic_planner: '选题策划',
+  script_writer: '脚本撰写',
+  content_researcher: '资料研究',
+  content_strategist: '内容策略',
+  content_auditor: '内容审计',
+  brand_strategist: '品牌策略',
+  diagnostician: '问题诊断',
+  growth_analyst: '增长复盘',
+  production_director: '拍摄方案',
+  knowledge_curator: '经验沉淀',
+  runtime_probe: '系统自检',
+}
+
+/** task_type → 中文动作名 */
+export const TASK_TYPE_LABELS: Record<string, string> = {
+  topic_generate: '生成选题',
+  script_generate: '撰写脚本',
+  research_brief: '检索资料',
+  strategy_generate: '生成策略',
+  strategy_review: '审计策略',
+  brand_dna_generate: '生成品牌档案',
+  brand_interview_turn: '品牌访谈',
+  diagnosis: '经营诊断',
+  growth_review: '增长复盘',
+  production_plan: '生成拍摄方案',
+  knowledge_extraction: '沉淀经验',
+  runtime_probe: '系统自检',
+}
+
+/** 任务状态 */
+export const TASK_STATUS_LABELS: Record<string, string> = {
+  queued: '排队中',
+  running: '执行中',
+  succeeded: '已完成',
+  failed: '失败',
+  cancelled: '已取消',
+}
+
+/** 产出物类型 */
+export const ARTIFACT_LABELS: Record<string, string> = {
+  topic_batch: '选题批次',
+  content_script_draft: '脚本草稿',
+  brand_profile_draft: '品牌档案草稿',
+  project_strategy_draft: '策略草稿',
+  strategy_review: '策略审计意见',
+  research_brief: '研究简报',
+  diagnosis: '诊断报告',
+  growth_review: '增长复盘',
+  production_plan: '拍摄方案',
+  knowledge_proposals: '经验提案',
+  probe_report: '自检报告',
+}
+
+/** 模型供应商 */
+export const PROVIDER_LABELS: Record<string, string> = {
+  anthropic: 'Anthropic',
+  openai_compatible: '兼容接口',
+  mock: '演示模式',
+  demo: '演示模式',
+}
+
+/** 任务生命周期事件 */
+export const EVENT_LABELS: Record<string, string> = {
+  'task.queued': '任务排队',
+  'task.started': '开始执行',
+  'task.succeeded': '执行成功',
+  'task.failed': '执行失败',
+  'task.cancelled': '已取消',
+  'task.retry_scheduled': '安排重试',
+  'task.artifact_persisted': '结果已保存',
+  'task.validation_failed': '格式校验失败',
+  'task.cancel_requested': '请求取消',
+}
+
+const pick = (map: Record<string, string>, key?: string | null) => (key ? (map[key] ?? key) : '—')
+
+export const agentLabel = (key?: string | null) => pick(AGENT_LABELS, key)
+export const taskTypeLabel = (key?: string | null) => pick(TASK_TYPE_LABELS, key)
+export const taskStatusLabel = (key?: string | null) => pick(TASK_STATUS_LABELS, key)
+export const artifactLabel = (key?: string | null) => pick(ARTIFACT_LABELS, key)
+export const providerLabel = (key?: string | null) => pick(PROVIDER_LABELS, key)
+export const eventLabel = (key?: string | null) => pick(EVENT_LABELS, key)
+
+/** 工作台常用：把 "agent / task_type" 合成一句中文 */
+export function taskTitle(agentKey?: string | null, taskType?: string | null): string {
+  const a = agentKey ? agentLabel(agentKey) : ''
+  const t = taskType ? taskTypeLabel(taskType) : ''
+  if (a && t && a !== t) return `${a} · ${t}`
+  return t || a || '未命名任务'
+}

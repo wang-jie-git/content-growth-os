@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { clsx } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { taskStatusLabel } from '../../lib/labels'
 
 export function cx(...parts: (string | undefined | false | null)[]) {
   return twMerge(clsx(parts))
@@ -29,7 +30,15 @@ export function Button({
     danger: 'bg-ink-700 text-ember-400 hover:bg-ink-600',
   }
   return (
-    <button className={cx(base, sizes[size], variants[variant], className)} disabled={loading || rest.disabled} {...rest}>
+    <button
+      // Default to "button". An HTML button inside a form defaults to type="submit",
+      // which silently reloads the page instead of running onClick. The login form is
+      // the only place that should submit, and it sets type="submit" explicitly.
+      type="button"
+      className={cx(base, sizes[size], variants[variant], className)}
+      disabled={loading || rest.disabled}
+      {...rest}
+    >
       {loading ? <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : null}
       {children}
     </button>
@@ -66,7 +75,8 @@ export function StatusPill({
       )}
     >
       <span className="size-1.5 rounded-full bg-current" />
-      {label ?? status}
+      {/* 默认显示中文状态；原始状态值在 title 里保留，便于排查 */}
+      <span title={status}>{label ?? taskStatusLabel(status)}</span>
     </span>
   )
 }

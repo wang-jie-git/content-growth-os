@@ -361,6 +361,11 @@ def persist_batch(
     existing_rows = list(db.scalars(select(Topic).where(Topic.project_id == project_id)))
     existing = [(str(t.id), f"{t.title} {t.premise}") for t in existing_rows]
     existing_fps = {t.fingerprint for t in existing_rows}
+    # Title-only keys. A fingerprint covers title+premise, so the same topic regenerated
+    # with a differently worded premise slips through and the project ends up with the
+    # same title twice (observed: one plan re-run produced 8 exact title duplicates).
+    # The operator reads titles, so a repeated title is a duplicate regardless of premise.
+    existing_titles = {scoring.normalize_text(t.title) for t in existing_rows}
 
     batch = TopicBatch(
         workspace_id=workspace_id,
@@ -395,7 +400,8 @@ def persist_batch(
         # lands here too. Only when the *text* is genuinely new do we also run the fuzzy
         # comparison, which flags near-duplicates for a human instead of dropping them.
         fp = scoring.fingerprint(title, premise)
-        if fp in existing_fps:
+        title_key = scoring.normalize_text(title)
+        if fp in existing_fps or title_key in existing_titles:
             dropped += 1
             continue
         duplicate_of, sim = scoring.find_duplicate(f"{title} {premise}", [*existing, *accepted_texts])
@@ -429,6 +435,7 @@ def persist_batch(
         )
         db.add(topic)
         existing_fps.add(fp)
+        existing_titles.add(title_key)
         accepted_texts.append((str(topic.id), f"{title} {premise}"))
         created += 1
 

@@ -335,3 +335,18 @@ def test_requested_count_is_enforced_not_just_recorded() -> None:
 
     source = inspect.getsource(topic_service.persist_batch)
     assert "if created >= limit" in source, "persist_batch must cap at the requested count"
+
+
+def test_same_title_is_dropped_even_with_a_different_premise() -> None:
+    """Observed: re-running a generation plan produced 8 exact title duplicates.
+
+    The fingerprint covers title+premise, so a differently worded premise made an
+    otherwise identical topic look new. Operators read titles, so the title is the key.
+    """
+    import inspect
+
+    from app.domains.topics import service as topic_service
+
+    source = inspect.getsource(topic_service.persist_batch)
+    assert "existing_titles" in source
+    assert "title_key in existing_titles" in source, "a repeated title must be dropped"

@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { Button, Card, ErrorState, Skeleton, StatusPill, formatTime } from '../../components/ui/primitives'
 import { request, type AiTask, type Page, type TaskEvent, type TaskRun } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
+import { OutputSummary, RawJson } from './OutputSummary'
+import { eventLabel, taskTitle } from '../../lib/labels'
 
 export function TaskDetailPage() {
   const { taskId } = useParams<{ taskId: string }>()
@@ -47,7 +49,7 @@ export function TaskDetailPage() {
         <div className="mt-2 flex items-start justify-between">
           <div>
             <h1 className="font-display text-2xl text-mist-100">
-              {t.agent_key} <span className="text-ink-500">/</span> {t.task_type}
+              <span title={`${t.agent_key} / ${t.task_type}`}>{taskTitle(t.agent_key, t.task_type)}</span>
             </h1>
             <p className="mt-1 font-mono text-[11.5px] text-ink-500">{t.id}</p>
           </div>
@@ -92,9 +94,10 @@ export function TaskDetailPage() {
       <section>
         <h2 className="mb-2 font-display text-lg text-mist-100">输出工件</h2>
         {t.output_json ? (
-          <pre className="max-h-96 overflow-auto rounded-xl border border-ink-700 bg-ink-900/60 p-4 font-mono text-[12px] leading-relaxed text-mist-200">
-            {JSON.stringify(t.output_json, null, 2)}
-          </pre>
+          <Card className="p-4">
+            <OutputSummary artifactType={t.artifact_type} output={t.output_json} />
+            <RawJson value={t.output_json} />
+          </Card>
         ) : (
           <p className="text-[13px] text-ink-500">暂无输出（任务未成功）。</p>
         )}
@@ -128,7 +131,9 @@ export function TaskDetailPage() {
           <ol className="mt-3 space-y-1.5 text-[12.5px]">
             {events.data?.items.map((e) => (
               <li key={e.id} className="flex items-center justify-between gap-3">
-                <span className="font-mono text-mist-200">{e.event_type}</span>
+                <span className="text-mist-200" title={e.event_type}>
+                  {eventLabel(e.event_type)}
+                </span>
                 <span className="text-ink-500">{formatTime(e.created_at)}</span>
               </li>
             )) ?? null}

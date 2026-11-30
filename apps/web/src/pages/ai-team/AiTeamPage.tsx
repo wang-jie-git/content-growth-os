@@ -6,6 +6,7 @@ import { cx } from '../../components/ui/primitives'
 import { request, type AgentCard, type AiTask, type Page, type ToolCard } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
 import { TaskDetailPage } from './TaskDetailPage'
+import { agentLabel, artifactLabel, taskStatusLabel, taskTypeLabel } from '../../lib/labels'
 
 const TABS = [
   { key: 'tasks', label: '任务中心' },
@@ -63,7 +64,7 @@ function TaskList({ ws }: { ws: string }) {
             onClick={() => setStatus(s)}
             className={cx('rounded-full border px-3 py-1', status === s ? 'border-ember-500/50 text-mist-100' : 'border-ink-700 text-ink-500')}
           >
-            {s || '全部'}
+            {s ? taskStatusLabel(s) : '全部'}
           </button>
         ))}
       </div>
@@ -92,9 +93,9 @@ function TaskList({ ws }: { ws: string }) {
                 <tr key={t.id} className="bg-ink-900/30 hover:bg-ink-800/50">
                   <td className="px-4 py-2.5">
                     <Link to={`/ai-team/tasks/${t.id}`} className="text-mist-100 hover:text-ember-400">
-                      {t.agent_key}
+                      <span title={t.agent_key}>{agentLabel(t.agent_key)}</span>
                     </Link>
-                    <span className="ml-2 text-ink-500">{t.task_type}</span>
+                    <span className="ml-2 text-ink-500" title={t.task_type}>{taskTypeLabel(t.task_type)}</span>
                   </td>
                   <td className="px-4 py-2.5">
                     <StatusPill status={t.status} />
@@ -127,7 +128,7 @@ function AgentList({ ws }: { ws: string }) {
             <div>
               <p className="font-display text-[17px] text-mist-100">{a.name}</p>
               <p className="mt-0.5 font-mono text-[11.5px] text-ink-500">
-                {a.agent_key} · v{a.version}
+                <span title={a.agent_key}>{agentLabel(a.agent_key)}</span> · v{a.version}
               </p>
             </div>
             <span className="rounded-full border border-moss-400/30 bg-moss-400/10 px-2 py-0.5 text-[11px] text-moss-400">
@@ -138,11 +139,11 @@ function AgentList({ ws }: { ws: string }) {
           <dl className="mt-4 space-y-1.5 text-[12px]">
             <div className="flex gap-2">
               <dt className="w-20 shrink-0 text-ink-500">任务类型</dt>
-              <dd className="font-mono text-mist-200">{a.task_types.join(', ')}</dd>
+              <dd className="text-mist-200">{a.task_types.map((x) => taskTypeLabel(x)).join('、')}</dd>
             </div>
             <div className="flex gap-2">
               <dt className="w-20 shrink-0 text-ink-500">产出工件</dt>
-              <dd className="font-mono text-mist-200">{a.artifact_type}</dd>
+              <dd className="text-mist-200">{artifactLabel(a.artifact_type)}</dd>
             </div>
             <div className="flex gap-2">
               <dt className="w-20 shrink-0 text-ink-500">允许工具</dt>

@@ -3,6 +3,7 @@ import { Button, Card, StatusPill, formatTime } from '../../components/ui/primit
 import { cx } from '../../components/ui/primitives'
 import type { PlanDetail, PlanNode } from '../../lib/project-types'
 import { ResearchPanel } from './ResearchPanel'
+import { agentLabel } from '../../lib/labels'
 
 const PLAN_STATUS: Record<string, { tone: string; label: string }> = {
   awaiting_approval: { tone: 'queued', label: '待你批准' },
@@ -123,7 +124,7 @@ function NodeRow({ node, index }: { node: PlanNode; index: number }) {
         <div className="flex items-center gap-2 text-[13px]">
           <span className="font-mono text-[11px] text-ink-500">{String(index + 1).padStart(2, '0')}</span>
           <span className="text-mist-100">{node.label}</span>
-          <span className="font-mono text-[11px] text-ink-500">{node.agent_key}</span>
+          <span className="text-[11px] text-ink-500" title={node.agent_key}>{agentLabel(node.agent_key)}</span>
         </div>
         <div className="flex items-center gap-2">
           <StatusPill status={st.tone} label={st.label} />

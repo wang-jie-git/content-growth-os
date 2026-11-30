@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Button, Card, EmptyState, ErrorState, Field, Skeleton, StatusPill, formatTime, inputClass } from '../../components/ui/primitives'
 import { request, type AiTask, type Page } from '../../lib/api-client'
 import { useAuth, useWorkspaceId } from '../../lib/auth'
+import { taskTitle, taskTypeLabel } from '../../lib/labels'
 
 type Stats = { statuses: Record<string, number> }
 
@@ -96,7 +97,7 @@ export function DashboardPage() {
                 >
                   <div className="min-w-0">
                     <p className="truncate text-[13.5px] text-mist-100">
-                      {t.agent_key} · {t.task_type}
+                      <span title={`${t.agent_key} · ${t.task_type}`}>{taskTitle(t.agent_key, t.task_type)}</span>
                     </p>
                     <p className="mt-0.5 text-[11.5px] text-ink-500">
                       {formatTime(t.created_at)} · {t.model_name ?? '—'} · {t.attempts}/{t.max_attempts} 次
@@ -117,7 +118,7 @@ export function DashboardPage() {
                 {attention.map((t) => (
                   <li key={t.id}>
                     <Link to={`/ai-team/tasks/${t.id}`} className="text-ember-400 hover:underline">
-                      失败任务待重试：{t.task_type}（{t.error_code ?? 'ERROR'}）
+                      失败任务待重试：{taskTypeLabel(t.task_type)}（{t.error_code ?? '错误'}）
                     </Link>
                   </li>
                 ))}
