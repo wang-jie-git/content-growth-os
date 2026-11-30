@@ -35,7 +35,6 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-8 py-10">
       <div>
-        <p className="text-[11px] uppercase tracking-[0.25em] text-ink-500">Settings</p>
         <h1 className="mt-1 font-display text-[28px] text-mist-100">设置</h1>
       </div>
 

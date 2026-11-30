@@ -37,7 +37,6 @@ export function CalendarPage() {
     <div className="mx-auto max-w-5xl px-8 py-10">
       <header className="mb-6 flex items-end justify-between">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.25em] text-ink-500">Calendar</p>
           <h1 className="mt-1 font-display text-[28px] text-mist-100">内容日历</h1>
           <p className="mt-1 text-[13px] text-mist-300">拍摄日、计划发布、实际发布是三个不同日期，分开显示。</p>
         </div>

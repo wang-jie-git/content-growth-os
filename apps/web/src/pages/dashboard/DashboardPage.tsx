@@ -45,7 +45,6 @@ export function DashboardPage() {
     <div className="mx-auto max-w-6xl px-8 py-10">
       <header className="mb-8 flex items-end justify-between">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.25em] text-ink-500">Dashboard</p>
           <h1 className="mt-1 font-display text-[28px] text-mist-100">工作台</h1>
           <p className="mt-1 text-[13px] text-mist-300">
             {workspace?.workspace.name} · 时区 {workspace?.workspace.timezone} · 以 {me?.user.display_name || me?.user.email} 身份操作

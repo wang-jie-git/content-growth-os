@@ -3,19 +3,20 @@ import { useAuth } from '../../lib/auth'
 import { Button } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
 
-export type NavItem = { to: string; label: string; en: string; ready: boolean; phase?: string }
+// 只有中文名：侧边栏是每天使用的工具，装饰性的英文对照每一眼都在消耗注意力。
+export type NavItem = { to: string; label: string; ready: boolean; phase?: string }
 
 export const NAV_ITEMS: NavItem[] = [
-  { to: '/dashboard', label: '工作台', en: 'Dashboard', ready: true },
-  { to: '/brands', label: '品牌中心', en: 'Brand Center', ready: true },
-  { to: '/projects', label: '内容项目', en: 'Projects', ready: true },
-  { to: '/contents', label: '内容创作', en: 'Content Studio', ready: true },
-  { to: '/calendar', label: '内容日历', en: 'Calendar', ready: true },
-  { to: '/assets', label: '资产中心', en: 'Assets', ready: true },
-  { to: '/analytics', label: '增长分析', en: 'Analytics', ready: true },
-  { to: '/knowledge', label: '经验库', en: 'Knowledge', ready: true },
-  { to: '/ai-team', label: 'AI 内容团队', en: 'AI Team', ready: true },
-  { to: '/settings', label: '设置', en: 'Settings', ready: true },
+  { to: '/dashboard', label: '工作台', ready: true },
+  { to: '/brands', label: '品牌中心', ready: true },
+  { to: '/projects', label: '内容项目', ready: true },
+  { to: '/contents', label: '内容创作', ready: true },
+  { to: '/calendar', label: '内容日历', ready: true },
+  { to: '/assets', label: '资产中心', ready: true },
+  { to: '/analytics', label: '增长分析', ready: true },
+  { to: '/knowledge', label: '经验库', ready: true },
+  { to: '/ai-team', label: 'AI 内容团队', ready: true },
+  { to: '/settings', label: '设置', ready: true },
 ]
 
 export function AppShell() {
@@ -46,7 +47,6 @@ export function AppShell() {
                 }
               >
                 <span>{item.label}</span>
-                <span className="text-[10px] uppercase tracking-widest text-ink-500">{item.en}</span>
               </NavLink>
             ) : (
               <div

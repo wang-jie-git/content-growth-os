@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.0-rc4] — 2026-11-30
+
+### Changed — 去掉界面上的装饰性英文
+- 侧边栏每项下方的英文对照（`DASHBOARD` / `BRAND CENTER` / `CONTENT STUDIO`…）与中文完全同义，
+  对使用者没有任何信息量，大写宽字距反而抢注意力。已全部移除，`NavItem.en` 字段一并删除。
+- 10 个页面标题上方的英文小字（`Dashboard` / `Projects` / `Calendar`…）同理移除。
+- 验证：10 个页面正文均无残留英文，无 JS 错误。
+- 品牌区的英文（登录页 `CONTENT GROWTH OS`、侧边栏标题）保留——那是门面，进入工作区才是效率优先。
+
 ## [1.0.0-rc3] — 2026-11-30
 
 ### Added — 界面中文词表（`src/lib/labels.ts`）

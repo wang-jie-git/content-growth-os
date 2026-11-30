@@ -55,7 +55,6 @@ export function KnowledgePage() {
     <div className="mx-auto max-w-5xl px-8 py-10">
       <header className="mb-6 flex items-end justify-between">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.25em] text-ink-500">Knowledge</p>
           <h1 className="mt-1 font-display text-[28px] text-mist-100">经验库</h1>
           <p className="mt-1 text-[13px] text-mist-300">
             只有<b>已批准</b>且未过期的经验会进入 AI 上下文。AI 提出的经验默认待批准。

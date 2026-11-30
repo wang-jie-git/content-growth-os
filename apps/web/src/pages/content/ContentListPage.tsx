@@ -22,7 +22,6 @@ export function ContentListPage() {
   return (
     <div className="mx-auto max-w-5xl px-8 py-10">
       <header className="mb-6">
-        <p className="text-[11px] uppercase tracking-[0.25em] text-ink-500">Content Studio</p>
         <h1 className="mt-1 font-display text-[28px] text-mist-100">内容创作</h1>
         <p className="mt-1 text-[13px] text-mist-300">从选题来的内容都在这里。每一版脚本都会保存，旧版本永远能翻回去。</p>
       </header>

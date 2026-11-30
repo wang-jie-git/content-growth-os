@@ -66,7 +66,6 @@ export function ProjectsPage() {
     <div className="mx-auto max-w-6xl px-8 py-10">
       <header className="mb-8 flex items-end justify-between">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.25em] text-ink-500">Projects</p>
           <h1 className="mt-1 font-display text-[28px] text-mist-100">内容项目</h1>
           <p className="mt-1 text-[13px] text-mist-300">一个项目 = 一个品牌目标 + 一段时间 + 一套策略。</p>
         </div>

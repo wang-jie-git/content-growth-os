@@ -39,7 +39,6 @@ export function BrandsPage() {
     <div className="mx-auto max-w-6xl px-8 py-10">
       <header className="mb-8 flex items-end justify-between">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.25em] text-ink-500">Brand Center</p>
           <h1 className="mt-1 font-display text-[28px] text-mist-100">品牌中心</h1>
           <p className="mt-1 text-[13px] text-mist-300">
             {workspace?.workspace.name} · Brand DNA 是所有 AI 创作的上游上下文，只有你批准的版本才会被引用。

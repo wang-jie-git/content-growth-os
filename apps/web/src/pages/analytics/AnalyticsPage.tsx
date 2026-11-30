@@ -99,7 +99,6 @@ export function AnalyticsPage() {
     <div className="mx-auto max-w-5xl px-8 py-10">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.25em] text-ink-500">Analytics</p>
           <h1 className="mt-1 font-display text-[28px] text-mist-100">增长分析</h1>
           <p className="mt-1 text-[13px] text-mist-300">只分析真实导入的指标。数据不足时会明确说明，不会编趋势。</p>
         </div>

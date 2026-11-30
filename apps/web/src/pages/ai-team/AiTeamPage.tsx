@@ -22,7 +22,6 @@ export function AiTeamPage() {
     <div className="mx-auto max-w-6xl px-8 py-10">
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.25em] text-ink-500">AI Team</p>
           <h1 className="mt-1 font-display text-[28px] text-mist-100">AI 内容团队</h1>
         </div>
         <div className="flex gap-1 rounded-md border border-ink-700 p-0.5 text-[13px]">
