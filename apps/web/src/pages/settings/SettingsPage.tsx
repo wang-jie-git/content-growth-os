@@ -59,7 +59,7 @@ export function SettingsPage() {
               </Button>
               {save.isSuccess ? <span className="text-[12.5px] text-moss-400">已保存</span> : null}
               {save.isError ? <span className="text-[12.5px] text-ember-400">{(save.error as Error).message}</span> : null}
-              <span className="ml-auto text-[11.5px] text-ink-500">
+              <span className="ml-auto text-[11.5px] text-fg-muted">
                 角色 {roleLabel(workspace?.role)}
               </span>
             </div>
@@ -71,25 +71,25 @@ export function SettingsPage() {
         <h2 className="font-display text-lg text-mist-100">系统状态</h2>
         <dl className="mt-4 grid grid-cols-2 gap-3 text-[13px]">
           <div className="flex justify-between border-b border-ink-800 pb-2">
-            <dt className="text-ink-500">服务</dt>
+            <dt className="text-fg-muted">服务</dt>
             <dd className={health.data?.status === 'ok' ? 'text-moss-400' : 'text-ember-400'}>{health.data?.status ?? '—'}</dd>
           </div>
           <div className="flex justify-between border-b border-ink-800 pb-2">
-            <dt className="text-ink-500">数据库</dt>
+            <dt className="text-fg-muted">数据库</dt>
             <dd className="text-mist-200">{health.data?.db ?? '—'}</dd>
           </div>
           <div className="flex justify-between border-b border-ink-800 pb-2">
-            <dt className="text-ink-500">模型供应商</dt>
+            <dt className="text-fg-muted">模型供应商</dt>
             <dd className="text-mist-200">
               <span title={health.data?.provider}>{providerLabel(health.data?.provider)}</span>
             </dd>
           </div>
           <div className="flex justify-between border-b border-ink-800 pb-2">
-            <dt className="text-ink-500">环境</dt>
+            <dt className="text-fg-muted">环境</dt>
             <dd className="text-mist-200">{health.data?.env ?? '—'}</dd>
           </div>
         </dl>
-        <p className="mt-4 text-[12px] leading-relaxed text-ink-500">
+        <p className="mt-4 text-[12px] leading-relaxed text-fg-muted">
           API 密钥只存在服务端环境变量中，永远不会下发到前端。模型、路由与预算配置通过 .env 管理（Phase 1 口径）。
         </p>
       </Card>

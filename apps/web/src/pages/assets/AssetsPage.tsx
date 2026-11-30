@@ -77,7 +77,7 @@ export function AssetsPage() {
             className={
               filter === f
                 ? 'rounded-full border border-ember-500/50 px-3 py-1 text-mist-100'
-                : 'rounded-full border border-ink-700 px-3 py-1 text-ink-500 hover:text-mist-300'
+                : 'rounded-full border border-ink-700 px-3 py-1 text-fg-muted hover:text-mist-300'
             }
           >
             {f === 'all' ? '全部' : ASSET_TYPE_LABELS[f]}
@@ -96,11 +96,11 @@ export function AssetsPage() {
           {assets.data!.items.map((a) => (
             <Card key={a.id} className="p-3">
               <p className="truncate text-[13px] text-mist-100">{a.filename}</p>
-              <p className="mt-1 text-[11.5px] text-ink-500">
+              <p className="mt-1 text-[11.5px] text-fg-muted">
                 {ASSET_TYPE_LABELS[a.asset_type] ?? a.asset_type} · {formatBytes(a.size_bytes)} ·{' '}
                 {new Date(a.created_at).toLocaleDateString('zh-CN')}
               </p>
-              {a.tags.length > 0 ? <p className="mt-1 text-[11.5px] text-ink-600">{a.tags.join(' / ')}</p> : null}
+              {a.tags.length > 0 ? <p className="mt-1 text-[11.5px] text-fg-faint">{a.tags.join(' / ')}</p> : null}
             </Card>
           ))}
         </div>

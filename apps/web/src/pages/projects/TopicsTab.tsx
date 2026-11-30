@@ -82,12 +82,12 @@ export function TopicsTab({ projectId, detail }: { projectId: string; detail: Pr
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-[13px] text-mist-200">生成选题池</p>
-            <p className="mt-1 text-[12px] text-ink-500">
+            <p className="mt-1 text-[12px] text-fg-muted">
               在已批准策略下批量生成。计划需要你批准后才执行，生成结果全部可编辑、可淘汰。
             </p>
           </div>
           <div className="flex items-end gap-2">
-            <label className="text-[12px] text-ink-500">
+            <label className="text-[12px] text-fg-muted">
               条数
               <select
                 className="ml-1 rounded border border-ink-600 bg-ink-950/60 px-2 py-1 text-[12.5px] text-mist-100"
@@ -107,7 +107,7 @@ export function TopicsTab({ projectId, detail }: { projectId: string; detail: Pr
           </div>
         </div>
         <input
-          className="mt-3 w-full rounded border border-ink-600 bg-ink-950/60 px-3 py-2 text-[13px] text-mist-100 outline-none placeholder:text-ink-500"
+          className="mt-3 w-full rounded border border-ink-600 bg-ink-950/60 px-3 py-2 text-[13px] text-mist-100 outline-none placeholder:text-fg-muted"
           placeholder="补充要求（可选）：例如「偏版型细节，不要泛泛的穿搭建议」"
           value={instruction}
           onChange={(e) => setInstruction(e.target.value)}
@@ -124,7 +124,7 @@ export function TopicsTab({ projectId, detail }: { projectId: string; detail: Pr
               <Button size="sm" loading={approvePlan.isPending} onClick={() => approvePlan.mutate(planId)}>
                 批准并执行
               </Button>
-              <Link to={`/projects/${projectId}`} className="text-[12px] text-ink-500 hover:text-mist-300">
+              <Link to={`/projects/${projectId}`} className="text-[12px] text-fg-muted hover:text-mist-300">
                 在计划页查看 →
               </Link>
             </div>
@@ -142,7 +142,7 @@ export function TopicsTab({ projectId, detail }: { projectId: string; detail: Pr
             onClick={() => setFilter(f)}
             className={cx(
               'rounded-full border px-3 py-1',
-              filter === f ? 'border-ember-500/50 text-mist-100' : 'border-ink-700 text-ink-500 hover:text-mist-300',
+              filter === f ? 'border-ember-500/50 text-mist-100' : 'border-ink-700 text-fg-muted hover:text-mist-300',
             )}
           >
             {f === 'all' ? '全部' : STATUS_LABELS[f]}
@@ -205,12 +205,12 @@ function DiversityBanner({ data, batch }: { data: Diversity; batch: TopicBatch |
     <Card className={cx('p-3 text-[12.5px]', tone)}>
       <div className="flex flex-wrap items-center gap-3">
         <span>{data.ok ? '这批选题覆盖均衡' : '这批选题有同质化问题'}</span>
-        <span className="text-ink-500">
+        <span className="text-fg-muted">
           支柱 {data.pillars} · 格式 {data.formats} · 重复 {data.duplicate_pairs}
           {data.dominant_ratio ? ` · 主钩子形态 ${Math.round(data.dominant_ratio * 100)}%` : ''}
         </span>
-        {batch ? <span className="text-ink-500">共 {batch.created_count} 条，丢弃重复 {batch.duplicates_dropped}</span> : null}
-        {batch ? <span className="text-ink-600">{formatTime(batch.created_at)}</span> : null}
+        {batch ? <span className="text-fg-muted">共 {batch.created_count} 条，丢弃重复 {batch.duplicates_dropped}</span> : null}
+        {batch ? <span className="text-fg-faint">{formatTime(batch.created_at)}</span> : null}
       </div>
       {data.warnings.length > 0 ? (
         <ul className="mt-1 space-y-0.5">

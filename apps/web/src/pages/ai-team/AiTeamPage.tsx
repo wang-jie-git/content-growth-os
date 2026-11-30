@@ -29,7 +29,7 @@ export function AiTeamPage() {
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={cx('rounded px-3 py-1.5', tab === t.key ? 'bg-ink-700 text-mist-100' : 'text-ink-500 hover:text-mist-300')}
+              className={cx('rounded px-3 py-1.5', tab === t.key ? 'bg-ink-700 text-mist-100' : 'text-fg-muted hover:text-mist-300')}
             >
               {t.label}
             </button>
@@ -61,7 +61,7 @@ function TaskList({ ws }: { ws: string }) {
           <button
             key={s || 'all'}
             onClick={() => setStatus(s)}
-            className={cx('rounded-full border px-3 py-1', status === s ? 'border-ember-500/50 text-mist-100' : 'border-ink-700 text-ink-500')}
+            className={cx('rounded-full border px-3 py-1', status === s ? 'border-ember-500/50 text-mist-100' : 'border-ink-700 text-fg-muted')}
           >
             {s ? taskStatusLabel(s) : '全部'}
           </button>
@@ -77,7 +77,7 @@ function TaskList({ ws }: { ws: string }) {
       ) : (
         <div className="overflow-hidden rounded-xl border border-ink-700">
           <table className="w-full text-left text-[13px]">
-            <thead className="bg-ink-900/80 text-[11.5px] uppercase tracking-wider text-ink-500">
+            <thead className="bg-ink-900/80 text-[11.5px] uppercase tracking-wider text-fg-muted">
               <tr>
                 <th className="px-4 py-2.5">Agent / 任务类型</th>
                 <th className="px-4 py-2.5">状态</th>
@@ -94,7 +94,7 @@ function TaskList({ ws }: { ws: string }) {
                     <Link to={`/ai-team/tasks/${t.id}`} className="text-mist-100 hover:text-ember-400">
                       <span title={t.agent_key}>{agentLabel(t.agent_key)}</span>
                     </Link>
-                    <span className="ml-2 text-ink-500" title={t.task_type}>{taskTypeLabel(t.task_type)}</span>
+                    <span className="ml-2 text-fg-muted" title={t.task_type}>{taskTypeLabel(t.task_type)}</span>
                   </td>
                   <td className="px-4 py-2.5">
                     <StatusPill status={t.status} />
@@ -104,7 +104,7 @@ function TaskList({ ws }: { ws: string }) {
                   <td className="px-4 py-2.5 text-mist-300">
                     {t.attempts}/{t.max_attempts}
                   </td>
-                  <td className="px-4 py-2.5 text-ink-500">{formatTime(t.created_at)}</td>
+                  <td className="px-4 py-2.5 text-fg-muted">{formatTime(t.created_at)}</td>
                 </tr>
               ))}
             </tbody>
@@ -126,7 +126,7 @@ function AgentList({ ws }: { ws: string }) {
           <div className="flex items-start justify-between">
             <div>
               <p className="font-display text-[17px] text-mist-100">{a.name}</p>
-              <p className="mt-0.5 font-mono text-[11.5px] text-ink-500">
+              <p className="mt-0.5 font-mono text-[11.5px] text-fg-muted">
                 <span title={a.agent_key}>{agentLabel(a.agent_key)}</span> · v{a.version}
               </p>
             </div>
@@ -137,15 +137,15 @@ function AgentList({ ws }: { ws: string }) {
           <p className="mt-3 text-[13px] leading-relaxed text-mist-300">{a.description}</p>
           <dl className="mt-4 space-y-1.5 text-[12px]">
             <div className="flex gap-2">
-              <dt className="w-20 shrink-0 text-ink-500">任务类型</dt>
+              <dt className="w-20 shrink-0 text-fg-muted">任务类型</dt>
               <dd className="text-mist-200">{a.task_types.map((x) => taskTypeLabel(x)).join('、')}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="w-20 shrink-0 text-ink-500">产出工件</dt>
+              <dt className="w-20 shrink-0 text-fg-muted">产出工件</dt>
               <dd className="text-mist-200">{artifactLabel(a.artifact_type)}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="w-20 shrink-0 text-ink-500">允许工具</dt>
+              <dt className="w-20 shrink-0 text-fg-muted">允许工具</dt>
               <dd className="font-mono text-mist-200">{a.allowed_tools.join(', ') || '（无）'}</dd>
             </div>
           </dl>
@@ -168,7 +168,7 @@ function ToolList({ ws }: { ws: string }) {
   return (
     <div className="overflow-hidden rounded-xl border border-ink-700">
       <table className="w-full text-left text-[13px]">
-        <thead className="bg-ink-900/80 text-[11.5px] uppercase tracking-wider text-ink-500">
+        <thead className="bg-ink-900/80 text-[11.5px] uppercase tracking-wider text-fg-muted">
           <tr>
             <th className="px-4 py-2.5">工具</th>
             <th className="px-4 py-2.5">分类</th>

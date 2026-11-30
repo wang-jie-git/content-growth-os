@@ -63,7 +63,7 @@ export function DashboardPage() {
           { label: '已取消', value: counts.cancelled ?? 0, tone: 'text-mist-300' },
         ].map((kpi) => (
           <Card key={kpi.label} className="p-5">
-            <p className="text-[12px] text-ink-500">{kpi.label}</p>
+            <p className="text-[12px] text-fg-muted">{kpi.label}</p>
             <p className={`mt-2 font-display text-3xl ${kpi.tone}`}>{stats.isLoading ? '—' : kpi.value}</p>
           </Card>
         ))}
@@ -98,7 +98,7 @@ export function DashboardPage() {
                     <p className="truncate text-[13.5px] text-mist-100">
                       <span title={`${t.agent_key} · ${t.task_type}`}>{taskTitle(t.agent_key, t.task_type)}</span>
                     </p>
-                    <p className="mt-0.5 text-[11.5px] text-ink-500">
+                    <p className="mt-0.5 text-[11.5px] text-fg-muted">
                       {formatTime(t.created_at)} · {t.model_name ?? '—'} · {t.attempts}/{t.max_attempts} 次
                     </p>
                   </div>
@@ -125,7 +125,7 @@ export function DashboardPage() {
             ) : running.length > 0 ? (
               <p className="mt-3 text-[13px] text-gold-400">{running.length} 个任务正在执行…</p>
             ) : (
-              <p className="mt-3 text-[13px] text-ink-500">暂无阻塞项。</p>
+              <p className="mt-3 text-[13px] text-fg-muted">暂无阻塞项。</p>
             )}
           </Card>
 

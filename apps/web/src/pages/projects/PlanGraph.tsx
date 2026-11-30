@@ -59,7 +59,7 @@ export function PlanGraph({
           <p className="mt-1 text-[12.5px] text-mist-300">
             {(plan.objective ?? '').replace(/内容ID[:：]\s*[0-9a-f-]{36}\s*/i, '').trim()}
           </p>
-          <p className="mt-0.5 text-[11.5px] text-ink-500">
+          <p className="mt-0.5 text-[11.5px] text-fg-muted">
             {workflowLabel(plan.workflow_key) || '计划'} · 创建 {formatTime(plan.created_at)}
             {plan.finished_at ? ` · 结束 ${formatTime(plan.finished_at)}` : ''}
           </p>
@@ -100,7 +100,7 @@ export function PlanGraph({
 
       {plan.conflicts.length > 0 ? (
         <div className="mt-3 rounded-lg border border-ink-700 p-3 text-[12px] text-mist-300">
-          <p className="text-ink-500">计划备注</p>
+          <p className="text-fg-muted">计划备注</p>
           {plan.conflicts.map((c, i) => (
             <p key={i} className="mt-1">
               · {c.step ? `[${c.step}] ` : ''}
@@ -127,9 +127,9 @@ function NodeRow({ node, index }: { node: PlanNode; index: number }) {
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-[13px]">
-          <span className="font-mono text-[11px] text-ink-500">{String(index + 1).padStart(2, '0')}</span>
+          <span className="font-mono text-[11px] text-fg-muted">{String(index + 1).padStart(2, '0')}</span>
           <span className="text-mist-100">{node.label}</span>
-          <span className="text-[11px] text-ink-500" title={node.agent_key}>{agentLabel(node.agent_key)}</span>
+          <span className="text-[11px] text-fg-muted" title={node.agent_key}>{agentLabel(node.agent_key)}</span>
         </div>
         <div className="flex items-center gap-2">
           <StatusPill status={st.tone} label={st.label} />
@@ -141,7 +141,7 @@ function NodeRow({ node, index }: { node: PlanNode; index: number }) {
         </div>
       </div>
       {node.depends_on.length ? (
-        <p className="mt-1 text-[11px] text-ink-500">依赖：{node.depends_on.join(', ')}</p>
+        <p className="mt-1 text-[11px] text-fg-muted">依赖：{node.depends_on.join(', ')}</p>
       ) : null}
       {node.skipped_reason ? <p className="mt-1 text-[12px] text-gold-400">跳过原因：{node.skipped_reason}</p> : null}
       {node.error_message ? <p className="mt-1 text-[12px] text-ember-400">失败：{node.error_message}</p> : null}

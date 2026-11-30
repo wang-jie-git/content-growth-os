@@ -41,7 +41,7 @@ export function DnaEditor({ dna, readOnly, onChange }: { dna: Dna; readOnly: boo
                 对使用者没有信息量；排查时看接口返回即可。 */}
             <label className="text-[13px] text-mist-100">{SECTION_LABELS[f.key as keyof typeof SECTION_LABELS]}</label>
           </div>
-          {HINTS[f.key] ? <p className="mb-2 text-[11.5px] text-ink-500">{HINTS[f.key]}</p> : null}
+          {HINTS[f.key] ? <p className="mb-2 text-[11.5px] text-fg-muted">{HINTS[f.key]}</p> : null}
           {f.kind === 'str' ? (
             <textarea
               readOnly={readOnly}
@@ -68,7 +68,7 @@ export function DnaEditor({ dna, readOnly, onChange }: { dna: Dna; readOnly: boo
           )}
         </Card>
       ))}
-      {readOnly ? <p className="text-[12px] text-ink-500">已批准的版本是只读快照。要修改，请「恢复为新版本」或生成新草稿。</p> : null}
+      {readOnly ? <p className="text-[12px] text-fg-muted">已批准的版本是只读快照。要修改，请「恢复为新版本」或生成新草稿。</p> : null}
     </div>
   )
 }
@@ -80,10 +80,10 @@ function ListEditor({ values, readOnly, onChange }: { values: string[]; readOnly
   const list = Array.isArray(values) ? values : []
   return (
     <div className="space-y-1.5">
-      {list.length === 0 ? <p className="text-[12px] text-ink-500">（空）——留空是诚实的空，不是失败</p> : null}
+      {list.length === 0 ? <p className="text-[12px] text-fg-muted">（空）——留空是诚实的空，不是失败</p> : null}
       {list.map((v, i) => (
         <div key={i} className="flex items-center gap-2">
-          <span className="text-ink-600">·</span>
+          <span className="text-fg-faint">·</span>
           <input
             readOnly={readOnly}
             className="flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-[13px] text-mist-100 outline-none hover:border-ink-700 focus:border-ink-600 focus:bg-ink-950/60"
@@ -91,7 +91,7 @@ function ListEditor({ values, readOnly, onChange }: { values: string[]; readOnly
             onChange={(e) => onChange(values.map((x, j) => (j === i ? e.target.value : x)))}
           />
           {!readOnly ? (
-            <button className="text-[11px] text-ink-500 hover:text-ember-400" onClick={() => onChange(values.filter((_, j) => j !== i))}>
+            <button className="text-[11px] text-fg-muted hover:text-ember-400" onClick={() => onChange(values.filter((_, j) => j !== i))}>
               删除
             </button>
           ) : null}
@@ -100,7 +100,7 @@ function ListEditor({ values, readOnly, onChange }: { values: string[]; readOnly
       {!readOnly ? (
         <div className="flex gap-2 pt-1">
           <input
-            className="flex-1 rounded border border-dashed border-ink-600 bg-transparent px-2 py-1 text-[12.5px] text-mist-100 outline-none placeholder:text-ink-500"
+            className="flex-1 rounded border border-dashed border-ink-600 bg-transparent px-2 py-1 text-[12.5px] text-mist-100 outline-none placeholder:text-fg-muted"
             placeholder="新增一条，回车添加"
             value={adding}
             onChange={(e) => setAdding(e.target.value)}
@@ -121,10 +121,10 @@ function DictEditor({ values, readOnly, onChange }: { values: Record<string, str
   const entries = Object.entries(values && typeof values === 'object' ? values : {})
   return (
     <div className="space-y-1.5">
-      {entries.length === 0 ? <p className="text-[12px] text-ink-500">（空）</p> : null}
+      {entries.length === 0 ? <p className="text-[12px] text-fg-muted">（空）</p> : null}
       {entries.map(([k, v]) => (
         <div key={k} className="flex items-center gap-2 text-[12.5px]">
-          <span className="w-24 shrink-0 text-ink-500" title={k}>
+          <span className="w-24 shrink-0 text-fg-muted" title={k}>
             {identityLabel(k)}
           </span>
           <input

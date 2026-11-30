@@ -86,13 +86,13 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
     <label className="block space-y-1.5">
       <span className="text-[13px] text-mist-300">{label}</span>
       {children}
-      {hint ? <span className="block text-[12px] text-ink-500">{hint}</span> : null}
+      {hint ? <span className="block text-[12px] text-fg-muted">{hint}</span> : null}
     </label>
   )
 }
 
 export const inputClass =
-  'w-full rounded-md border border-ink-600 bg-ink-950/60 px-3 py-2 text-sm text-mist-100 outline-none placeholder:text-ink-500 focus:border-ember-500/60 focus:ring-1 focus:ring-ember-500/30'
+  'w-full rounded-md border border-ink-600 bg-ink-950/60 px-3 py-2 text-sm text-mist-100 outline-none placeholder:text-fg-muted focus:border-ember-500/60 focus:ring-1 focus:ring-ember-500/30'
 
 export function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
   return (

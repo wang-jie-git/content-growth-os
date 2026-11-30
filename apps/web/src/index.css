@@ -12,6 +12,12 @@
   --color-mist-100: #eceef1;
   --color-ember-500: #c8553d;
   --color-ember-400: #dd6b52;
+  /* 次要文字专用色。
+     ink-* 是边框/背景层，被当文字用后对比度只有 2.2（标准 4.5），看着发灰吃力。
+     这里单独给文字一个色阶，边框维持原值——两类用途不再共用同一组 token。 */
+  --color-fg-muted: #8b93a1; /* 次要文字：对底色 ≈5.5 */
+  --color-fg-faint: #6b7280; /* 极弱提示：对底色 ≈3.6，仅用于非关键信息 */
+
   --color-moss-400: #7f9c7a;
   --color-gold-400: #c9a227;
   --font-display: "Songti SC", "Source Han Serif SC", "Noto Serif CJK SC", serif;
@@ -102,7 +108,11 @@ body {
   --color-ink-800: #f0eeea; /* 次级面 / hover */
   --color-ink-700: #e2dfd9; /* 分隔线 */
   --color-ink-600: #cfcbc3; /* 强边框 / 滚动条 */
-  --color-ink-500: #9c978d; /* 次要文字（浅色下需够暗才可读） */
+  --color-ink-500: #9c978d; /* 边框 / 弱分隔 */
+
+  /* 浅底上一次要文字足够深，否则发虚 */
+  --color-fg-muted: #6b655c;
+  --color-fg-faint: #8d877d;
 
   --color-mist-300: #5f5a52; /* 说明文字 */
   --color-mist-200: #3a3630; /* 正文 */

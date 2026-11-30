@@ -149,7 +149,7 @@ export function StrategyTab({
           ))}
         </Card>
         {selected.task_id ? (
-          <Link to={`/ai-team/tasks/${selected.task_id}`} className="block px-1 text-[11.5px] text-ink-500 hover:text-mist-300">
+          <Link to={`/ai-team/tasks/${selected.task_id}`} className="block px-1 text-[11.5px] text-fg-muted hover:text-mist-300">
             本次生成任务追踪 →
           </Link>
         ) : null}
@@ -246,7 +246,7 @@ export function StrategyTab({
                       setDirty(true)
                     }}
                   />
-                  <span className="ml-2 shrink-0 font-mono text-[10.5px] text-ink-500">{p.key}</span>
+                  <span className="ml-2 shrink-0 font-mono text-[10.5px] text-fg-muted">{p.key}</span>
                 </div>
                 <textarea
                   readOnly={!isDraft}
@@ -259,7 +259,7 @@ export function StrategyTab({
                     setDirty(true)
                   }}
                 />
-                <p className="mt-1 text-[11.5px] text-ink-500">目标：{p.objective}</p>
+                <p className="mt-1 text-[11.5px] text-fg-muted">目标：{p.objective}</p>
                 {p.example_angles.length > 0 ? (
                   <ul className="mt-1 space-y-0.5 text-[11.5px] text-mist-300">
                     {p.example_angles.map((a, j) => (
@@ -280,7 +280,7 @@ export function StrategyTab({
             {SLOTS.map((slot) =>
               slot.key === 'success_metrics' || slot.key === 'risks' || slot.key === 'assumptions' || slot.key === 'research_refs' ? (
                 <div key={slot.key}>
-                  <p className="text-[12px] text-ink-500">{slot.label}</p>
+                  <p className="text-[12px] text-fg-muted">{slot.label}</p>
                   {((draft[slot.key] as string[]) ?? []).length ? (
                     <ul className="mt-1 space-y-0.5 text-[12.5px] text-mist-200">
                       {(draft[slot.key] as string[]).map((v, i) => (
@@ -288,17 +288,17 @@ export function StrategyTab({
                       ))}
                     </ul>
                   ) : (
-                    <p className="mt-1 text-[12.5px] text-ink-500">（空）</p>
+                    <p className="mt-1 text-[12.5px] text-fg-muted">（空）</p>
                   )}
                 </div>
               ) : slot.key === 'formats' ? (
                 <p key={slot.key} className="text-[12.5px] text-mist-200">
-                  <span className="text-ink-500">{slot.label}：</span>
+                  <span className="text-fg-muted">{slot.label}：</span>
                   {(draft.formats ?? []).join(' / ')}
                 </p>
               ) : (
                 <p key={slot.key} className="text-[12.5px] leading-relaxed text-mist-200">
-                  <span className="text-ink-500">{slot.label}：</span>
+                  <span className="text-fg-muted">{slot.label}：</span>
                   {String(draft[slot.key] ?? '')}
                 </p>
               ),
@@ -309,13 +309,13 @@ export function StrategyTab({
         {selected.sources.length > 0 ? (
           <Card className="p-4">
             <h3 className="font-display text-[16px] text-mist-100">来源台账</h3>
-            <p className="mt-1 text-[11.5px] text-ink-500">
+            <p className="mt-1 text-[11.5px] text-fg-muted">
               这些是研究步骤真实检索到的页面（{selected.sources.length} 条）。标注「检索获取」的可以直接核对。
             </p>
             <ul className="mt-2 space-y-1 text-[12px]">
               {selected.sources.slice(0, 6).map((src) => (
                 <li key={src.url} className="truncate">
-                  <span className="mr-1 text-ink-600">{src.origin === 'research_step' ? '●' : '○'}</span>
+                  <span className="mr-1 text-fg-faint">{src.origin === 'research_step' ? '●' : '○'}</span>
                   <a href={src.url} target="_blank" rel="noreferrer" className="text-mist-300 underline decoration-ink-600 hover:text-ember-400">
                     {src.url.length > 70 ? `${src.url.slice(0, 70)}…` : src.url}
                   </a>
@@ -328,7 +328,7 @@ export function StrategyTab({
         )}
 
         {strategyTask.data ? (
-          <p className="text-[11.5px] text-ink-500">
+          <p className="text-[11.5px] text-fg-muted">
             生成：{strategyTask.data.model_name} · {strategyTask.data.duration_ms ? `${(strategyTask.data.duration_ms / 1000).toFixed(1)}s` : '—'} ·{' '}
             {strategyTask.data.prompt_tokens ?? 0}+{strategyTask.data.completion_tokens ?? 0} tokens
           </p>
@@ -377,7 +377,7 @@ function AuditPanel({ report }: { report: AuditReport }) {
           ))}
         </div>
       ) : null}
-      <p className="mt-2 text-[11px] text-ink-500">质检只给建议，不能替你批准；最终决定权在你。</p>
+      <p className="mt-2 text-[11px] text-fg-muted">质检只给建议，不能替你批准；最终决定权在你。</p>
     </Card>
   )
 }

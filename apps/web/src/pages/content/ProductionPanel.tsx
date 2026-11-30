@@ -86,7 +86,7 @@ export function ProductionPanel({ contentId, canGenerate }: { contentId: string;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-[12.5px] text-ink-500">
+        <div className="flex items-center gap-2 text-[12.5px] text-fg-muted">
           {d ? (
             <>
               <StatusPill status={d.plan.status === 'completed' ? 'succeeded' : 'queued'} label={PLAN_STATUS_LABELS[d.plan.status] ?? d.plan.status} />
@@ -125,7 +125,7 @@ export function ProductionPanel({ contentId, canGenerate }: { contentId: string;
       {detail.isLoading ? <Skeleton className="h-40" /> : null}
 
       {detail.isError ? (
-        <Card className="p-4 text-[12.5px] text-ink-500">
+        <Card className="p-4 text-[12.5px] text-fg-muted">
           还没有拍摄方案。先有脚本并标记为「待生产」，再生成拍摄方案。
         </Card>
       ) : null}
@@ -137,7 +137,7 @@ export function ProductionPanel({ contentId, canGenerate }: { contentId: string;
               <span className={d.readiness.ready ? 'text-moss-400' : 'text-gold-400'}>
                 {d.readiness.ready ? '方案可以开拍' : '还不能开拍'}
               </span>
-              <span className="text-ink-500">
+              <span className="text-fg-muted">
                 {d.readiness.shot_count} 个镜头 · 合计 {d.readiness.total_duration}s
                 {d.script_duration ? ` / 脚本 ${d.script_duration}s` : ''}
               </span>
@@ -146,7 +146,7 @@ export function ProductionPanel({ contentId, canGenerate }: { contentId: string;
                   <button
                     key={s}
                     onClick={() => setStatus.mutate(s)}
-                    className="rounded border border-ink-600 px-2 py-0.5 text-[11.5px] text-ink-500 hover:text-mist-200"
+                    className="rounded border border-ink-600 px-2 py-0.5 text-[11.5px] text-fg-muted hover:text-mist-200"
                   >
                     {PLAN_STATUS_LABELS[s]}
                   </button>
@@ -171,7 +171,7 @@ export function ProductionPanel({ contentId, canGenerate }: { contentId: string;
               {draft.shot_list.map((s, i) => (
                 <div key={i} className="rounded-lg border border-ink-700 p-3">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-[11px] text-ink-500">{String(i + 1).padStart(2, '0')}</span>
+                    <span className="font-mono text-[11px] text-fg-muted">{String(i + 1).padStart(2, '0')}</span>
                     <input
                       className="flex-1 bg-transparent text-[13px] text-mist-100 outline-none"
                       value={s.shot}
@@ -183,22 +183,22 @@ export function ProductionPanel({ contentId, canGenerate }: { contentId: string;
                       value={s.duration}
                       onChange={(e) => patchShot(i, { duration: Number(e.target.value) })}
                     />
-                    <span className="text-[11.5px] text-ink-500">秒</span>
+                    <span className="text-[11.5px] text-fg-muted">秒</span>
                   </div>
                   <p className="mt-1 text-[12px] text-mist-300">
-                    <span className="text-ink-500">景别：</span>
+                    <span className="text-fg-muted">景别：</span>
                     {s.framing || '（未填）'}
                   </p>
                   <p className="text-[12px] text-mist-300">
-                    <span className="text-ink-500">画面：</span>
+                    <span className="text-fg-muted">画面：</span>
                     {s.visual || '（未填）'}
                   </p>
                   <p className="text-[12px] text-mist-300">
-                    <span className="text-ink-500">口播：</span>
+                    <span className="text-fg-muted">口播：</span>
                     {s.dialogue || '（无）'}
                   </p>
                   {s.b_roll ? (
-                    <p className="text-[12px] text-ink-500">
+                    <p className="text-[12px] text-fg-muted">
                       <span>空镜：</span>
                       {s.b_roll}
                     </p>
@@ -211,25 +211,25 @@ export function ProductionPanel({ contentId, canGenerate }: { contentId: string;
           <div className="grid gap-3 md:grid-cols-2">
             <Card className="p-4 text-[12.5px]">
               <p className="text-[13px] text-mist-100">场地与道具</p>
-              <p className="mt-2 text-ink-500">场地</p>
+              <p className="mt-2 text-fg-muted">场地</p>
               <ul className="text-mist-300">
                 {draft.locations.map((x, i) => (
                   <li key={i}>· {x}</li>
                 ))}
               </ul>
-              <p className="mt-2 text-ink-500">道具</p>
+              <p className="mt-2 text-fg-muted">道具</p>
               <ul className="text-mist-300">
                 {draft.props.map((x, i) => (
                   <li key={i}>· {x}</li>
                 ))}
               </ul>
-              <p className="mt-2 text-ink-500">拍摄方式</p>
+              <p className="mt-2 text-fg-muted">拍摄方式</p>
               <p className="text-mist-300">{draft.shoot_mode || '（未填）'}</p>
             </Card>
 
             <Card className="p-4">
               <p className="text-[13px] text-mist-100">
-                拍摄清单 <span className="text-ink-500">（{d.checklist.filter((i) => i.is_done).length}/{d.checklist.length}）</span>
+                拍摄清单 <span className="text-fg-muted">（{d.checklist.filter((i) => i.is_done).length}/{d.checklist.length}）</span>
               </p>
               <div className="mt-2 space-y-1">
                 {d.checklist.map((item) => (
@@ -240,9 +240,9 @@ export function ProductionPanel({ contentId, canGenerate }: { contentId: string;
                       onChange={(e) => toggle.mutate({ id: item.id, is_done: e.target.checked })}
                       className="mt-0.5 accent-ember-500"
                     />
-                    <span className={item.is_done ? 'text-ink-500 line-through' : 'text-mist-300'}>
+                    <span className={item.is_done ? 'text-fg-muted line-through' : 'text-mist-300'}>
                       {item.label}
-                      {item.details ? <span className="text-ink-600"> · {item.details}</span> : null}
+                      {item.details ? <span className="text-fg-faint"> · {item.details}</span> : null}
                     </span>
                   </label>
                 ))}
@@ -253,19 +253,19 @@ export function ProductionPanel({ contentId, canGenerate }: { contentId: string;
           <Card className="p-4 text-[12.5px]">
             <div className="grid gap-3 md:grid-cols-2">
               <div>
-                <p className="text-ink-500">剪辑说明</p>
+                <p className="text-fg-muted">剪辑说明</p>
                 <p className="text-mist-300">{draft.edit_notes || '（未填）'}</p>
               </div>
               <div>
-                <p className="text-ink-500">字幕说明</p>
+                <p className="text-fg-muted">字幕说明</p>
                 <p className="text-mist-300">{draft.subtitle_notes || '（未填）'}</p>
               </div>
               <div>
-                <p className="text-ink-500">封面想法</p>
+                <p className="text-fg-muted">封面想法</p>
                 <p className="text-mist-300">{draft.cover_idea || '（未填）'}</p>
               </div>
               <div>
-                <p className="text-ink-500">补拍空镜</p>
+                <p className="text-fg-muted">补拍空镜</p>
                 <p className="text-mist-300">{draft.b_roll.join(' / ') || '（无）'}</p>
               </div>
             </div>

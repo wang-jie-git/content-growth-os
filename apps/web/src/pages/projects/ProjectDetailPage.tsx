@@ -120,7 +120,7 @@ export function ProjectDetailPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-10">
-      <Link to="/projects" className="text-[12.5px] text-ink-500 hover:text-mist-300">
+      <Link to="/projects" className="text-[12.5px] text-fg-muted hover:text-mist-300">
         ← 内容项目
       </Link>
       <header className="mt-3 mb-6 flex flex-wrap items-end justify-between gap-4">
@@ -144,7 +144,7 @@ export function ProjectDetailPage() {
           ) : (
             <p className="text-ember-400">品牌还没有正式 DNA，先完成品牌 DNA</p>
           )}
-          <p className="mt-1 text-ink-500">
+          <p className="mt-1 text-fg-muted">
             {d.strategies_count} 个策略版本 · {d.pillars_count} 个支柱
           </p>
         </div>
@@ -155,7 +155,7 @@ export function ProjectDetailPage() {
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
-            className={cx('rounded px-3 py-1.5', tab === t.key ? 'bg-ink-700 text-mist-100' : 'text-ink-500 hover:text-mist-300')}
+            className={cx('rounded px-3 py-1.5', tab === t.key ? 'bg-ink-700 text-mist-100' : 'text-fg-muted hover:text-mist-300')}
           >
             {t.label}
           </button>
@@ -188,12 +188,12 @@ export function ProjectDetailPage() {
         <div className="space-y-4">
           <Card className="p-4">
             <p className="text-[13px] text-mist-200">通过计划执行多 Agent 协作</p>
-            <p className="mt-1 text-[12px] leading-relaxed text-ink-500">
+            <p className="mt-1 text-[12px] leading-relaxed text-fg-muted">
               计划包含「检索研究（无检索则跳过）→ 生成策略 → 策略质检」三步。你必须先批准计划，任何一步都不会自动执行。
             </p>
             <div className="mt-3 flex gap-2">
               <input
-                className="flex-1 rounded border border-ink-600 bg-ink-950/60 px-3 py-2 text-[13px] text-mist-100 outline-none placeholder:text-ink-500"
+                className="flex-1 rounded border border-ink-600 bg-ink-950/60 px-3 py-2 text-[13px] text-mist-100 outline-none placeholder:text-fg-muted"
                 placeholder="补充要求（可选）：例如「重点打试衣痛点」"
                 value={instruction}
                 onChange={(e) => setInstruction(e.target.value)}
@@ -250,10 +250,10 @@ function PillarList({ pillars, loading }: { pillars: Pillar[]; loading: boolean 
             <p className="font-display text-[17px] text-mist-100">{p.name}</p>
             <StatusPill status="succeeded" label={OBJECTIVE_LABELS[p.objective_code] ?? p.objective_code} />
           </div>
-          <p className="mt-1 font-mono text-[11px] text-ink-500">{p.key}</p>
+          <p className="mt-1 font-mono text-[11px] text-fg-muted">{p.key}</p>
           <p className="mt-2 text-[13px] leading-relaxed text-mist-300">{p.description}</p>
-          <p className="mt-2 text-[12px] text-ink-500">对谁：{p.target_audience}</p>
-          <p className="mt-1 text-[12px] text-ink-500">格式：{p.formats.join(' / ') || '未指定'}</p>
+          <p className="mt-2 text-[12px] text-fg-muted">对谁：{p.target_audience}</p>
+          <p className="mt-1 text-[12px] text-fg-muted">格式：{p.formats.join(' / ') || '未指定'}</p>
         </Card>
       ))}
     </div>

@@ -153,7 +153,7 @@ export function BrandDetailPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-10">
-      <Link to="/brands" className="text-[12.5px] text-ink-500 hover:text-mist-300">
+      <Link to="/brands" className="text-[12.5px] text-fg-muted hover:text-mist-300">
         ← 品牌中心
       </Link>
       <header className="mt-3 mb-6 flex items-end justify-between gap-6">
@@ -170,7 +170,7 @@ export function BrandDetailPage() {
           ) : (
             <p className="text-[12.5px] text-gold-400">尚无已批准的 Brand DNA</p>
           )}
-          <p className="mt-1 text-[11.5px] text-ink-500">共 {d.profiles_count} 个版本</p>
+          <p className="mt-1 text-[11.5px] text-fg-muted">共 {d.profiles_count} 个版本</p>
         </div>
       </header>
 
@@ -181,7 +181,7 @@ export function BrandDetailPage() {
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
-            className={cx('rounded px-3 py-1.5', tab === t.key ? 'bg-ink-700 text-mist-100' : 'text-ink-500 hover:text-mist-300')}
+            className={cx('rounded px-3 py-1.5', tab === t.key ? 'bg-ink-700 text-mist-100' : 'text-fg-muted hover:text-mist-300')}
           >
             {t.label}
           </button>
@@ -198,12 +198,12 @@ export function BrandDetailPage() {
         <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
           <aside className="space-y-3">
             <Card className="p-4">
-              <p className="text-[12px] text-ink-500">AI 起草</p>
+              <p className="text-[12px] text-fg-muted">AI 起草</p>
               <p className="mt-1 text-[12.5px] leading-relaxed text-mist-300">
                 读取品牌资料、访谈回答与当前正式版本，生成新的草稿版本。不会覆盖任何已有内容。
               </p>
               <textarea
-                className="mt-3 w-full rounded border border-ink-600 bg-ink-950/60 px-2 py-1.5 text-[12.5px] text-mist-100 outline-none placeholder:text-ink-500"
+                className="mt-3 w-full rounded border border-ink-600 bg-ink-950/60 px-2 py-1.5 text-[12.5px] text-mist-100 outline-none placeholder:text-fg-muted"
                 rows={2}
                 placeholder="补充要求（可选）：例如「定位别写得太文青」"
                 value={generateNote}
@@ -235,7 +235,7 @@ export function BrandDetailPage() {
 
             <Card className="divide-y divide-ink-800">
               {list.length === 0 ? (
-                <p className="p-4 text-[12.5px] text-ink-500">还没有任何版本。</p>
+                <p className="p-4 text-[12.5px] text-fg-muted">还没有任何版本。</p>
               ) : (
                 list.map((p) => (
                   <button
@@ -284,13 +284,13 @@ export function BrandDetailPage() {
                 }}
               />
               {selected.task_id ? (
-                <Link to={`/ai-team/tasks/${selected.task_id}`} className="text-[12px] text-ink-500 hover:text-mist-300">
+                <Link to={`/ai-team/tasks/${selected.task_id}`} className="text-[12px] text-fg-muted hover:text-mist-300">
                   本版本由 AI 任务生成 → 查看追踪
                 </Link>
               ) : null}
               {selected.summary ? (
                 <Card className="p-4">
-                  <p className="text-[11.5px] text-ink-500">AI 摘要</p>
+                  <p className="text-[11.5px] text-fg-muted">AI 摘要</p>
                   <p className="mt-1 text-[13px] leading-relaxed text-mist-200">{selected.summary}</p>
                 </Card>
               ) : null}
@@ -320,7 +320,7 @@ function CompletenessBar({ comp }: { comp: Completeness }) {
           完整度 {comp.filled}/{comp.total}
           {comp.ready ? <span className="ml-2 text-moss-400">核心段落齐备</span> : <span className="ml-2 text-gold-400">缺：{comp.essential_missing.join('、')}</span>}
         </span>
-        <button className="text-[11.5px] text-ink-500 hover:text-mist-300" onClick={() => setOpen((v) => !v)}>
+        <button className="text-[11.5px] text-fg-muted hover:text-mist-300" onClick={() => setOpen((v) => !v)}>
           {open ? '收起' : '查看逐项'}
         </button>
       </div>
@@ -330,7 +330,7 @@ function CompletenessBar({ comp }: { comp: Completeness }) {
       {open ? (
         <div className="mt-3 grid grid-cols-2 gap-1.5 text-[12px] md:grid-cols-4">
           {comp.sections.map((s) => (
-            <span key={s.key} className={s.filled ? 'text-moss-400' : s.essential ? 'text-gold-400' : 'text-ink-500'} title={s.hint}>
+            <span key={s.key} className={s.filled ? 'text-moss-400' : s.essential ? 'text-gold-400' : 'text-fg-muted'} title={s.hint}>
               {s.filled ? '●' : '○'} {s.label}
             </span>
           ))}
@@ -384,7 +384,7 @@ function VersionHeader({
         <div className="flex items-center gap-2 text-[13px]">
           <span className="font-display text-[16px] text-mist-100">v{profile.version}</span>
           <ProfileBadge status={profile.status} />
-          <span className="text-[11.5px] text-ink-500">
+          <span className="text-[11.5px] text-fg-muted">
             {profile.status === 'approved' ? '已批准（正式）' : profile.status === 'superseded' ? '已被更新版本取代' : '草稿'} · {formatTime(profile.created_at)}
           </span>
           {dirty ? <span className="text-[11.5px] text-gold-400">未保存</span> : null}
@@ -468,7 +468,7 @@ function ContextPreview({ ws, brandId }: { ws: string; brandId: string }) {
     <div className="grid gap-4 lg:grid-cols-2">
       <Card className="p-4">
         <h3 className="font-display text-[16px] text-mist-100">AI 生成时会看到的品牌信息</h3>
-        <p className="mt-1 text-[11.5px] text-ink-500">
+        <p className="mt-1 text-[11.5px] text-fg-muted">
           生成任务时真实塞进 prompt 的内容，没有隐藏字段。空的部分就是 AI 也不知道的部分。
         </p>
         <ContextList context={q.data?.context} />
@@ -476,15 +476,15 @@ function ContextPreview({ ws, brandId }: { ws: string; brandId: string }) {
       </Card>
       <Card className="p-4">
         <h3 className="font-display text-[16px] text-mist-100">最新草稿 vs 正式版本</h3>
-        <p className="mt-1 text-[11.5px] text-ink-500">批准前先看差异，避免把不该改的地方批准上去。</p>
+        <p className="mt-1 text-[11.5px] text-fg-muted">批准前先看差异，避免把不该改的地方批准上去。</p>
         <div className="mt-3 space-y-2">
           {(diff.data?.items.length ?? 0) === 0 ? (
-            <p className="text-[12.5px] text-ink-500">无差异或尚无草稿。</p>
+            <p className="text-[12.5px] text-fg-muted">无差异或尚无草稿。</p>
           ) : (
             diff.data?.items.map((item) => (
               <div key={item.key} className="rounded border border-ink-700 p-2.5 text-[12px]">
                 <p className="text-mist-200">{item.label}</p>
-                <p className="mt-1 text-ink-500 line-through">{renderValue(item.before)}</p>
+                <p className="mt-1 text-fg-muted line-through">{renderValue(item.before)}</p>
                 <p className="text-moss-400">{renderValue(item.after)}</p>
               </div>
             ))

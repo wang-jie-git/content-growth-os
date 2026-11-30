@@ -106,7 +106,7 @@ export function KnowledgePage() {
             onClick={() => setStatus(f)}
             className={cx(
               'rounded-full border px-3 py-1',
-              status === f ? 'border-ember-500/50 text-mist-100' : 'border-ink-700 text-ink-500 hover:text-mist-300',
+              status === f ? 'border-ember-500/50 text-mist-100' : 'border-ink-700 text-fg-muted hover:text-mist-300',
             )}
           >
             {f === 'all' ? '全部' : STATUS_LABELS[f]}
@@ -129,12 +129,12 @@ export function KnowledgePage() {
                   <p className="text-[14px] text-mist-100">{item.title}</p>
                   <p className="mt-1 text-[12px] text-mist-300">{item.body}</p>
                 </div>
-                <div className="shrink-0 text-right text-[11.5px] text-ink-500">
+                <div className="shrink-0 text-right text-[11.5px] text-fg-muted">
                   <p>{STATUS_LABELS[item.status]}</p>
                   <p>{SCOPE_LABELS[item.scope_type]}</p>
                 </div>
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11.5px] text-ink-500">
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11.5px] text-fg-muted">
                 <span className="rounded bg-ink-800 px-1.5 py-0.5">{CATEGORY_LABELS[item.category]}</span>
                 <span>{SOURCE_LABELS[item.source_type]}</span>
                 <span>· 置信度 {item.confidence}</span>
@@ -167,4 +167,4 @@ export function KnowledgePage() {
 }
 
 const input =
-  'w-full rounded border border-ink-600 bg-ink-950/60 px-2.5 py-1.5 text-[13px] text-mist-100 outline-none placeholder:text-ink-500'
+  'w-full rounded border border-ink-600 bg-ink-950/60 px-2.5 py-1.5 text-[13px] text-mist-100 outline-none placeholder:text-fg-muted'

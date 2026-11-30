@@ -17,7 +17,7 @@ const STATUS_TONE: Record<string, string> = {
   active: 'text-moss-400 border-moss-400/30',
   paused: 'text-mist-300 border-ink-500',
   completed: 'text-mist-300 border-ink-500',
-  archived: 'text-ink-500 border-ink-600',
+  archived: 'text-fg-muted border-ink-600',
 }
 
 export function ProjectsPage() {
@@ -148,7 +148,7 @@ export function ProjectsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="font-display text-[19px] text-mist-100">{p.name}</p>
-                    <p className="mt-0.5 text-[12px] text-ink-500">
+                    <p className="mt-0.5 text-[12px] text-fg-muted">
                       {brandById.get(p.brand_id)?.name ?? '未知品牌'} · {PLATFORM_LABELS[p.primary_platform] ?? p.primary_platform} ·{' '}
                       {OBJECTIVE_LABELS[p.objective] ?? p.objective}
                     </p>

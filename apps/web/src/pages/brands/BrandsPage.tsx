@@ -97,20 +97,20 @@ export function BrandsPage() {
               ? { label: `已批准 v${b.current_version}`, tone: 'text-moss-400 border-moss-400/30' }
               : b.latest_version
                 ? { label: `草稿 v${b.latest_version} 待批准`, tone: 'text-gold-400 border-gold-400/30' }
-                : { label: '尚未生成 DNA', tone: 'text-ink-500 border-ink-600' }
+                : { label: '尚未生成 DNA', tone: 'text-fg-muted border-ink-600' }
             return (
               <Link key={b.id} to={`/brands/${b.id}`} className="group">
                 <Card className="h-full p-5 transition-colors group-hover:border-ink-500">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="font-display text-[19px] text-mist-100">{b.name}</p>
-                      <p className="mt-0.5 text-[12px] text-ink-500">{b.industry ?? '未填行业'}</p>
+                      <p className="mt-0.5 text-[12px] text-fg-muted">{b.industry ?? '未填行业'}</p>
                     </div>
                     <span className={`rounded-full border px-2 py-0.5 text-[11px] ${state.tone}`}>{state.label}</span>
                   </div>
                   <p className="mt-3 line-clamp-2 text-[13px] leading-relaxed text-mist-300">{b.description ?? '暂无描述'}</p>
                   <div className="mt-4">
-                    <div className="mb-1 flex items-center justify-between text-[11.5px] text-ink-500">
+                    <div className="mb-1 flex items-center justify-between text-[11.5px] text-fg-muted">
                       <span>DNA 完整度</span>
                       <span>{pct}%</span>
                     </div>

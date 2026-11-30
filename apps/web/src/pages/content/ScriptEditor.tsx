@@ -64,12 +64,12 @@ export function ScriptEditor({
         </div>
         <div className="space-y-2">
           {value.script_sections.length === 0 ? (
-            <p className="text-[12.5px] text-ink-500">还没有分段。可以手工加，或点右上「AI 生成脚本」。</p>
+            <p className="text-[12.5px] text-fg-muted">还没有分段。可以手工加，或点右上「AI 生成脚本」。</p>
           ) : null}
           {value.script_sections.map((s, i) => (
             <div key={i} className="rounded-lg border border-ink-700 p-3">
               <div className="flex items-center gap-2">
-                <span className="font-mono text-[11px] text-ink-500">{String(i + 1).padStart(2, '0')}</span>
+                <span className="font-mono text-[11px] text-fg-muted">{String(i + 1).padStart(2, '0')}</span>
                 <input
                   className="w-28 bg-transparent text-[12.5px] text-mist-200 outline-none"
                   readOnly={readOnly}
@@ -84,10 +84,10 @@ export function ScriptEditor({
                   value={s.seconds}
                   onChange={(e) => patchSection(i, { seconds: Number(e.target.value) })}
                 />
-                <span className="text-[11.5px] text-ink-500">秒</span>
+                <span className="text-[11.5px] text-fg-muted">秒</span>
                 {!readOnly ? (
                   <button
-                    className="ml-auto text-[11.5px] text-ink-500 hover:text-ember-400"
+                    className="ml-auto text-[11.5px] text-fg-muted hover:text-ember-400"
                     onClick={() => patch({ script_sections: value.script_sections.filter((_, j) => j !== i) })}
                   >
                     删除
@@ -170,5 +170,5 @@ const input =
 const textarea = `${input} resize-y leading-relaxed`
 
 function Label({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return <p className={`text-[12px] text-ink-500 ${className}`}>{children}</p>
+  return <p className={`text-[12px] text-fg-muted ${className}`}>{children}</p>
 }

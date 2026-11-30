@@ -41,21 +41,21 @@ export function TopicCard({
       </div>
 
       <p className="mt-2 rounded border border-ink-700 bg-ink-950/40 px-2 py-1.5 text-[12.5px] text-mist-200">
-        <span className="text-ink-500">钩子：</span>
+        <span className="text-fg-muted">钩子：</span>
         {topic.hook_idea || '（无）'}
       </p>
 
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px]">
         {SCORE_DIMS.map((d) => (
-          <span key={d} className="text-ink-500">
-            {SCORE_LABELS[d]} <span className={dims[d] ? 'text-mist-200' : 'text-ink-600'}>{dims[d] ?? '–'}</span>
+          <span key={d} className="text-fg-muted">
+            {SCORE_LABELS[d]} <span className={dims[d] ? 'text-mist-200' : 'text-fg-faint'}>{dims[d] ?? '–'}</span>
           </span>
         ))}
         {overridden ? <span className="text-ember-400">已人工调整</span> : null}
-        <span className="text-ink-500">{FORMAT_LABELS[topic.format] ?? topic.format}</span>
+        <span className="text-fg-muted">{FORMAT_LABELS[topic.format] ?? topic.format}</span>
       </div>
 
-      {topic.score_rationale ? <p className="mt-1.5 text-[11.5px] text-ink-500">评分理由：{topic.score_rationale}</p> : null}
+      {topic.score_rationale ? <p className="mt-1.5 text-[11.5px] text-fg-muted">评分理由：{topic.score_rationale}</p> : null}
 
       {topic.duplicate_of_id ? (
         <p className="mt-1.5 text-[11.5px] text-gold-400">

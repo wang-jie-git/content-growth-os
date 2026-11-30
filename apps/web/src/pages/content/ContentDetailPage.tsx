@@ -97,7 +97,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
 
   return (
     <div className="mx-auto max-w-5xl px-8 py-10">
-      <Link to={`/projects/${c.project_id}`} className="text-[12.5px] text-ink-500 hover:text-mist-300">
+      <Link to={`/projects/${c.project_id}`} className="text-[12.5px] text-fg-muted hover:text-mist-300">
         ← 返回项目
       </Link>
       <header className="mt-3 mb-5 flex flex-wrap items-start justify-between gap-4">
@@ -132,7 +132,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={cx('rounded px-3 py-1.5', tab === t.key ? 'bg-ink-700 text-mist-100' : 'text-ink-500 hover:text-mist-300')}
+              className={cx('rounded px-3 py-1.5', tab === t.key ? 'bg-ink-700 text-mist-100' : 'text-fg-muted hover:text-mist-300')}
             >
               {t.label}
             </button>
@@ -168,7 +168,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
         <div className="space-y-3">
           {dirty ? (
             <input
-              className="w-full rounded border border-ink-600 bg-ink-950/60 px-3 py-2 text-[12.5px] text-mist-100 outline-none placeholder:text-ink-500"
+              className="w-full rounded border border-ink-600 bg-ink-950/60 px-3 py-2 text-[12.5px] text-mist-100 outline-none placeholder:text-fg-muted"
               placeholder="这次改了什么（会记在版本里）"
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
@@ -207,7 +207,7 @@ function ReadinessBar({ readiness }: { readiness: ContentDetail['readiness'] }) 
         <span className={readiness.ready ? 'text-moss-400' : 'text-gold-400'}>
           {readiness.ready ? '脚本可以进入生产' : '还不能开拍'}
         </span>
-        <span className="text-ink-500">
+        <span className="text-fg-muted">
           {readiness.section_count} 段 · 合计 {readiness.duration}s
         </span>
       </div>
@@ -272,7 +272,7 @@ function VersionsPanel({
         ))}
       </Card>
       <Card className="p-4">
-        <p className="text-[12.5px] text-ink-500">这一版相对上一版改了什么</p>
+        <p className="text-[12.5px] text-fg-muted">这一版相对上一版改了什么</p>
         {diff.isLoading ? <Skeleton className="mt-2 h-24" /> : null}
         {(diff.data?.items.length ?? 0) === 0 ? (
           <p className="mt-2 text-[12.5px] text-mist-300">无差异（或这是第一版）。</p>
@@ -281,14 +281,14 @@ function VersionsPanel({
             {diff.data?.items.map((item) => (
               <div key={item.key} className="rounded border border-ink-700 p-2.5 text-[12px]">
                 <p className="text-mist-200">{item.label}</p>
-                <p className="mt-1 whitespace-pre-wrap text-ink-500 line-through">{renderValue(item.before)}</p>
+                <p className="mt-1 whitespace-pre-wrap text-fg-muted line-through">{renderValue(item.before)}</p>
                 <p className="whitespace-pre-wrap text-moss-400">{renderValue(item.after)}</p>
               </div>
             ))}
           </div>
         )}
         {versions.length > 0 ? (
-          <p className="mt-3 text-[11.5px] text-ink-500">
+          <p className="mt-3 text-[11.5px] text-fg-muted">
             当前选中：v{versions.find((v) => v.id === selected)?.version ?? '-'} ·{' '}
             {formatTime(versions.find((v) => v.id === selected)?.created_at ?? null)}
           </p>

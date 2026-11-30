@@ -75,7 +75,7 @@ export function PlanPicker({
                   ? 'border-ember-500/50 text-mist-100'
                   : waiting
                     ? 'border-gold-400/40 text-gold-400 hover:border-gold-400/70'
-                    : 'border-ink-700 text-ink-500 hover:text-mist-300',
+                    : 'border-ink-700 text-fg-muted hover:text-mist-300',
               )}
             >
               {formatTime(pl.created_at)} · {planStatusLabel(pl.status)}
@@ -85,7 +85,7 @@ export function PlanPicker({
         {rest.length > 0 ? (
           <button
             onClick={() => setExpanded((v) => !v)}
-            className="rounded px-2 py-1 text-ink-500 hover:text-mist-300 underline decoration-dotted"
+            className="rounded px-2 py-1 text-fg-muted hover:text-mist-300 underline decoration-dotted"
           >
             {expanded ? '收起历史' : `显示全部 ${plans.length} 个`}
           </button>

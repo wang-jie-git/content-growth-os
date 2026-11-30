@@ -54,7 +54,7 @@ export function PublishPanel({ contentId }: { contentId: string }) {
             <p className={cx('text-[13px]', r.ready ? 'text-moss-400' : 'text-gold-400')}>
               {r.ready ? '具备发布条件' : '还不能发布'}
             </p>
-            <p className="text-[11.5px] text-ink-500">检查于入口时</p>
+            <p className="text-[11.5px] text-fg-muted">检查于入口时</p>
           </div>
           <div className="mt-2 space-y-1">
             {r.checks.map((c) => (
@@ -62,8 +62,8 @@ export function PublishPanel({ contentId }: { contentId: string }) {
                 <span className={c.ok ? 'text-moss-400' : c.blocking ? 'text-ember-400' : 'text-gold-400'}>
                   {c.ok ? '✓' : c.blocking ? '✕' : '⚠'}
                 </span>{' '}
-                <span className={c.ok ? 'text-ink-500' : 'text-mist-200'}>{c.label}</span>
-                <span className="ml-2 text-ink-600">{c.detail}</span>
+                <span className={c.ok ? 'text-fg-muted' : 'text-mist-200'}>{c.label}</span>
+                <span className="ml-2 text-fg-faint">{c.detail}</span>
               </p>
             ))}
           </div>
@@ -73,7 +73,7 @@ export function PublishPanel({ contentId }: { contentId: string }) {
 
       <Card className="p-4">
         <p className="text-[13px] text-mist-100">登记发布结果（手动）</p>
-        <p className="mt-1 text-[12px] text-ink-500">
+        <p className="mt-1 text-[12px] text-fg-muted">
           本系统不会替你发布。你在平台发完后，把链接填在这里，后面复盘才有依据。
         </p>
         <div className="mt-3 space-y-2">
@@ -92,7 +92,7 @@ export function PublishPanel({ contentId }: { contentId: string }) {
           <p className="text-[13px] text-mist-100">发布记录</p>
           <div className="mt-2 space-y-1 text-[12.5px]">
             {records.data.items.map((rec) => (
-              <p key={rec.id} className="text-ink-500">
+              <p key={rec.id} className="text-fg-muted">
                 · {rec.platform} · {new Date(rec.published_at).toLocaleString('zh-CN')}{' '}
                 {rec.post_url ? (
                   <a href={rec.post_url} target="_blank" rel="noreferrer" className="text-ember-400 hover:underline">
@@ -109,4 +109,4 @@ export function PublishPanel({ contentId }: { contentId: string }) {
 }
 
 const input =
-  'w-full rounded border border-ink-600 bg-ink-950/60 px-2.5 py-1.5 text-[13px] text-mist-100 outline-none placeholder:text-ink-500'
+  'w-full rounded border border-ink-600 bg-ink-950/60 px-2.5 py-1.5 text-[13px] text-mist-100 outline-none placeholder:text-fg-muted'

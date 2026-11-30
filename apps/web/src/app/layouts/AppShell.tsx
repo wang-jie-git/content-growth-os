@@ -30,7 +30,9 @@ export function AppShell() {
       <aside className="relative z-10 flex w-64 shrink-0 flex-col border-r border-ink-800 bg-ink-900/40">
         <div className="px-5 pb-6 pt-7">
           <p className="font-display text-[15px] tracking-[0.35em] text-mist-100">远山如</p>
-          <p className="mt-1 text-[11px] uppercase tracking-[0.22em] text-ink-500">Content Growth OS</p>
+          {/* 原先这里是英文 "Content Growth OS"。中文用「字距」而非「字母距」
+              维持同样的横向节奏，否则中文小字会挤成一团。 */}
+          <p className="mt-1 text-[11px] tracking-[0.4em] -mr-[0.4em] text-fg-muted">内容增长系统</p>
         </div>
 
         <nav className="flex-1 space-y-0.5 px-3">
@@ -54,7 +56,7 @@ export function AppShell() {
               <div
                 key={item.to}
                 title={`${item.phase} 交付`}
-                className="flex cursor-not-allowed items-baseline justify-between rounded-md px-3 py-2 text-[13.5px] text-ink-500"
+                className="flex cursor-not-allowed items-baseline justify-between rounded-md px-3 py-2 text-[13.5px] text-fg-muted"
               >
                 <span>{item.label}</span>
                 <span className="rounded border border-ink-700 px-1 text-[9.5px] uppercase tracking-wider">
@@ -81,7 +83,7 @@ export function AppShell() {
           ) : (
             <p className="truncate text-mist-200">{workspace?.workspace.name}</p>
           )}
-          <div className="flex items-center justify-between text-ink-500">
+          <div className="flex items-center justify-between text-fg-muted">
             <span className="truncate">
               {me?.user.display_name || me?.user.email} · {roleLabel(workspace?.role)}
             </span>

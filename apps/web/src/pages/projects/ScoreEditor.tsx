@@ -33,18 +33,18 @@ export function ScoreEditor({
       <div onClick={(e) => e.stopPropagation()} className="w-full max-w-xl">
         <Card className="p-5">
           <h3 className="font-display text-[17px] text-mist-100">调整选题</h3>
-          <p className="mt-1 text-[12px] text-ink-500">
+          <p className="mt-1 text-[12px] text-fg-muted">
             AI 的评分会保留；你在这里改的维度会覆盖它，并重新计算总分。改完的分数会显示「已人工调整」。
           </p>
 
-          <label className="mt-4 block text-[12px] text-ink-500">标题</label>
+          <label className="mt-4 block text-[12px] text-fg-muted">标题</label>
           <input
             className="mt-1 w-full rounded border border-ink-600 bg-ink-950/60 px-3 py-2 text-[13px] text-mist-100 outline-none"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
 
-          <label className="mt-3 block text-[12px] text-ink-500">钩子</label>
+          <label className="mt-3 block text-[12px] text-fg-muted">钩子</label>
           <input
             className="mt-1 w-full rounded border border-ink-600 bg-ink-950/60 px-3 py-2 text-[13px] text-mist-100 outline-none"
             value={hook}
@@ -85,7 +85,7 @@ export function ScoreEditor({
               取消
             </Button>
             {Object.keys(override).length > 0 ? (
-              <button className="ml-auto text-[11.5px] text-ink-500 hover:text-mist-300" onClick={() => setOverride({})}>
+              <button className="ml-auto text-[11.5px] text-fg-muted hover:text-mist-300" onClick={() => setOverride({})}>
                 恢复 AI 评分
               </button>
             ) : null}

@@ -39,13 +39,13 @@ export function InterviewPanel({ ws, brandId, onDone }: { ws: string; brandId: s
             <Card key={q.key} className="p-4">
               <div className="flex items-baseline justify-between gap-3">
                 <p className="text-[13.5px] text-mist-100">
-                  <span className="mr-2 font-mono text-[11px] text-ink-500">{String(idx + 1).padStart(2, '0')}</span>
+                  <span className="mr-2 font-mono text-[11px] text-fg-muted">{String(idx + 1).padStart(2, '0')}</span>
                   {q.label}
                   {answered ? <span className="ml-2 text-[11.5px] text-moss-400">已答</span> : null}
                 </p>
                 {answered ? (
                   <button
-                    className="text-[11.5px] text-ink-500 hover:text-ember-400"
+                    className="text-[11.5px] text-fg-muted hover:text-ember-400"
                     onClick={() => {
                       setDrafts((d) => ({ ...d, [q.key]: '' }))
                       save.mutate({ question_key: q.key, answer: null })
@@ -55,7 +55,7 @@ export function InterviewPanel({ ws, brandId, onDone }: { ws: string; brandId: s
                   </button>
                 ) : null}
               </div>
-              <p className="mt-1 text-[11.5px] text-ink-500">{q.hint}</p>
+              <p className="mt-1 text-[11.5px] text-fg-muted">{q.hint}</p>
               <div className="mt-2 flex gap-2">
                 <input
                   className={inputClass}
@@ -86,7 +86,7 @@ export function InterviewPanel({ ws, brandId, onDone }: { ws: string; brandId: s
         <p className="mt-2">
           已回答 {data.answered}/{data.total}。任何一条都可以跳过 —— 跳过会变成 DNA 里的「待确认项」，而不是被编造出来。
         </p>
-        <p className="mt-2 text-ink-500">回答越具体（原话、数字、体型），后面生成的内容越不像模板。</p>
+        <p className="mt-2 text-fg-muted">回答越具体（原话、数字、体型），后面生成的内容越不像模板。</p>
       </Card>
     </div>
   )

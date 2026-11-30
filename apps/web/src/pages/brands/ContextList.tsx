@@ -24,8 +24,8 @@ type Ctx = {
 function Section({ title, empty, children }: { title: string; empty?: string; children?: React.ReactNode }) {
   return (
     <div className="border-t border-ink-800 py-2.5 first:border-t-0 first:pt-0">
-      <p className="text-[12px] text-ink-500">{title}</p>
-      {children ?? <p className="mt-1 text-[12.5px] text-ink-600">{empty ?? '（空）'}</p>}
+      <p className="text-[12px] text-fg-muted">{title}</p>
+      {children ?? <p className="mt-1 text-[12.5px] text-fg-faint">{empty ?? '（空）'}</p>}
     </div>
   )
 }
@@ -45,7 +45,7 @@ const asStrings = (v: unknown): string[] =>
   Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean) : typeof v === 'string' && v ? [v] : []
 
 export function ContextList({ context }: { context?: Ctx | null }) {
-  if (!context) return <p className="mt-3 text-[12.5px] text-ink-500">还没有正式版本，AI 暂时看不到品牌信息。</p>
+  if (!context) return <p className="mt-3 text-[12.5px] text-fg-muted">还没有正式版本，AI 暂时看不到品牌信息。</p>
 
   const brand = context.brand ?? {}
   const dna = context.current_dna ?? {}
@@ -65,10 +65,10 @@ export function ContextList({ context }: { context?: Ctx | null }) {
       <Section title="品牌">
         <p className="mt-1 text-[13px] text-mist-100">
           {brand.name ?? '未命名'}
-          {brand.industry ? <span className="text-ink-500"> · {brand.industry}</span> : null}
+          {brand.industry ? <span className="text-fg-muted"> · {brand.industry}</span> : null}
         </p>
         {brand.description ? <p className="mt-1 text-[12.5px] text-mist-300">{brand.description}</p> : null}
-        {!brand.description ? <p className="mt-1 text-[12.5px] text-ink-600">AI 不知道这家店怎么描述自己。</p> : null}
+        {!brand.description ? <p className="mt-1 text-[12.5px] text-fg-faint">AI 不知道这家店怎么描述自己。</p> : null}
       </Section>
 
       <Section title="身份信息">
@@ -76,7 +76,7 @@ export function ContextList({ context }: { context?: Ctx | null }) {
           <div className="mt-1 space-y-0.5 text-[12.5px] text-mist-200">
             {Object.entries(identity).map(([k, v]) => (
               <p key={k}>
-                <span className="text-ink-500">{identityLabel(k)}：</span>
+                <span className="text-fg-muted">{identityLabel(k)}：</span>
                 {v || '（空）'}
               </p>
             ))}
@@ -105,7 +105,7 @@ export function ContextList({ context }: { context?: Ctx | null }) {
           <div className="mt-1 space-y-1.5">
             {interview.slice(0, 6).map((a, i) => (
               <div key={i} className="text-[12.5px]">
-                <p className="text-ink-500">{a.question}</p>
+                <p className="text-fg-muted">{a.question}</p>
                 <p className="text-mist-200">{a.answer}</p>
               </div>
             ))}
@@ -118,7 +118,7 @@ export function ContextList({ context }: { context?: Ctx | null }) {
           <div className="mt-1 space-y-0.5 text-[12.5px] text-mist-200">
             {facts.map(([k, v]) => (
               <p key={k}>
-                <span className="text-ink-500">{k}：</span>
+                <span className="text-fg-muted">{k}：</span>
                 {String(v)}
               </p>
             ))}

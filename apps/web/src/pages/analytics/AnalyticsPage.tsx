@@ -120,7 +120,7 @@ export function AnalyticsPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-[13px] text-mist-100">导入平台数据</p>
-            <p className="mt-1 text-[12px] text-ink-500">
+            <p className="mt-1 text-[12px] text-fg-muted">
               支持抖音创作者中心导出的 xlsx / csv。<b>解析后先给你核对，确认才入库。</b>
             </p>
           </div>
@@ -150,7 +150,7 @@ export function AnalyticsPage() {
         {preview ? (
           <div className="mt-3 rounded border border-gold-400/25 bg-gold-400/5 p-3 text-[12.5px]">
             <p className="text-gold-400">核对提示（尚未入库）</p>
-            <p className="mt-1 text-ink-500">
+            <p className="mt-1 text-fg-muted">
               类型 {preview.kind} · {preview.row_count} 行 · 充分性：{SUFFICIENCY_LABEL[preview.sufficiency.level].label}
             </p>
             {preview.anomalies.map((x, i) => (
@@ -180,9 +180,9 @@ export function AnalyticsPage() {
           <Card className={cx('mb-3 p-4', a.sufficiency.level === 'ok' ? 'border-moss-400/25' : 'border-gold-400/25')}>
             <div className="flex flex-wrap items-center gap-4">
               <span className={cx('text-[13px]', suff.tone)}>{suff.label}</span>
-              <span className="text-[12.5px] text-ink-500">{suff.hint}</span>
+              <span className="text-[12.5px] text-fg-muted">{suff.hint}</span>
             </div>
-            <p className="mt-1 text-[12px] text-ink-500">{a.sufficiency.note}</p>
+            <p className="mt-1 text-[12px] text-fg-muted">{a.sufficiency.note}</p>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
               {[
                 ['总播放', a.totals.views],
@@ -192,7 +192,7 @@ export function AnalyticsPage() {
                 ['净增粉', a.totals.followers_gained],
               ].map(([label, value]) => (
                 <div key={String(label)} className="rounded border border-ink-700 p-2">
-                  <p className="text-[11.5px] text-ink-500">{label}</p>
+                  <p className="text-[11.5px] text-fg-muted">{label}</p>
                   <p className="font-mono text-[16px] text-mist-100">{value as number}</p>
                 </div>
               ))}
@@ -207,7 +207,7 @@ export function AnalyticsPage() {
                 const width = Math.round(((p.views ?? 0) / max) * 100)
                 return (
                   <div key={i} className="flex items-center gap-2 text-[11.5px]">
-                    <span className="w-20 text-ink-500">{p.date}</span>
+                    <span className="w-20 text-fg-muted">{p.date}</span>
                     <div className="h-3 flex-1 rounded bg-ink-800">
                       <div className="h-3 rounded bg-ember-500/70" style={{ width: `${width}%` }} />
                     </div>
@@ -249,13 +249,13 @@ export function AnalyticsPage() {
             <Card key={ins.id} className="p-4">
               <div className="flex items-start justify-between gap-3">
                 <p className="text-[14px] text-mist-100">{ins.title}</p>
-                <span className="shrink-0 text-[11.5px] text-ink-500">
+                <span className="shrink-0 text-[11.5px] text-fg-muted">
                   置信度 {ins.confidence} · {INSIGHT_STATUS_LABELS[ins.status]}
                 </span>
               </div>
               <div className="mt-2 grid gap-3 md:grid-cols-3 text-[12px]">
                 <div>
-                  <p className="text-ink-500">事实</p>
+                  <p className="text-fg-muted">事实</p>
                   <ul className="text-mist-300">
                     {ins.facts.map((f, i) => (
                       <li key={i}>· {f.statement}</li>
@@ -263,7 +263,7 @@ export function AnalyticsPage() {
                   </ul>
                 </div>
                 <div>
-                  <p className="text-ink-500">假设</p>
+                  <p className="text-fg-muted">假设</p>
                   <ul className="text-mist-300">
                     {ins.hypotheses.map((h, i) => (
                       <li key={i}>· {h.statement}</li>
@@ -271,7 +271,7 @@ export function AnalyticsPage() {
                   </ul>
                 </div>
                 <div>
-                  <p className="text-ink-500">建议</p>
+                  <p className="text-fg-muted">建议</p>
                   <ul className="text-mist-300">
                     {ins.recommendations.length === 0 ? <li>· （数据不足，暂不建议行动）</li> : null}
                     {ins.recommendations.map((r, i) => (
@@ -285,7 +285,7 @@ export function AnalyticsPage() {
                   <button
                     key={s}
                     onClick={() => setStatus.mutate({ id: ins.id, status: s })}
-                    className="rounded border border-ink-600 px-2 py-0.5 text-[11.5px] text-ink-500 hover:text-mist-200"
+                    className="rounded border border-ink-600 px-2 py-0.5 text-[11.5px] text-fg-muted hover:text-mist-200"
                   >
                     {INSIGHT_STATUS_LABELS[s]}
                   </button>

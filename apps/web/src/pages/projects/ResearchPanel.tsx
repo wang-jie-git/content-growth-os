@@ -25,7 +25,7 @@ export function ResearchPanel({ node }: { node: PlanNode }) {
     <div className="mt-2 rounded-lg border border-ink-700 bg-ink-950/40 p-3">
       <div className="flex items-center gap-2 text-[12px]">
         <span className={`rounded-full border px-2 py-0.5 text-[11px] ${copy.tone}`}>{copy.label}</span>
-        <span className="text-ink-500">{copy.note}</span>
+        <span className="text-fg-muted">{copy.note}</span>
       </div>
       {out.sources_used && out.sources_used.length > 0 ? (
         <ul className="mt-2 space-y-0.5 text-[12px] text-mist-300">
@@ -41,8 +41,8 @@ export function ResearchPanel({ node }: { node: PlanNode }) {
           {out.findings.slice(0, 5).map((f, i) => (
             <li key={i}>
               · {f.claim}
-              {f.source ? <span className="ml-1 text-ink-500">（来源：{String(f.source).slice(0, 40)}）</span> : null}
-              {f.confidence ? <span className="ml-1 text-ink-600">[{f.confidence}]</span> : null}
+              {f.source ? <span className="ml-1 text-fg-muted">（来源：{String(f.source).slice(0, 40)}）</span> : null}
+              {f.confidence ? <span className="ml-1 text-fg-faint">[{f.confidence}]</span> : null}
             </li>
           ))}
         </ul>

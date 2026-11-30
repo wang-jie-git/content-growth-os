@@ -37,7 +37,7 @@ export function LoginPage() {
       <div className="relative z-10 w-full max-w-sm">
         <div className="mb-10 text-center">
           <p className="font-display text-2xl tracking-[0.4em] text-mist-100">远山如</p>
-          <p className="mt-2 text-[11px] uppercase tracking-[0.3em] text-ink-500">Content Growth OS</p>
+          <p className="mt-2 text-[11px] tracking-[0.5em] -mr-[0.5em] text-fg-muted">内容增长系统</p>
           <p className="mt-6 font-display text-[15px] leading-relaxed text-mist-300">
             让内容生产成为系统
             <br />
@@ -53,7 +53,7 @@ export function LoginPage() {
                 type="button"
                 onClick={() => setMode(m)}
                 className={`flex-1 rounded px-3 py-1.5 transition-colors ${
-                  mode === m ? 'bg-ink-700 text-mist-100' : 'text-ink-500 hover:text-mist-300'
+                  mode === m ? 'bg-ink-700 text-mist-100' : 'text-fg-muted hover:text-mist-300'
                 }`}
               >
                 {m === 'login' ? '登录' : '注册'}

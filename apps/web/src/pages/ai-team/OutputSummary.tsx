@@ -19,7 +19,7 @@ function Bullets({ items, mono }: { items: string[]; mono?: boolean }) {
     <ul className="mt-2 space-y-1 text-[12.5px] text-mist-200">
       {items.map((x, i) => (
         <li key={i} className="flex gap-2">
-          <span className="text-ink-500">·</span>
+          <span className="text-fg-muted">·</span>
           <span className={mono ? 'font-mono text-[11.5px]' : undefined}>{x}</span>
         </li>
       ))}
@@ -30,7 +30,7 @@ function Bullets({ items, mono }: { items: string[]; mono?: boolean }) {
 function Row({ k, v }: { k: string; v: ReactNode }) {
   return (
     <div className="flex gap-3 py-1">
-      <span className="w-24 shrink-0 text-[12px] text-ink-500">{k}</span>
+      <span className="w-24 shrink-0 text-[12px] text-fg-muted">{k}</span>
       <span className="text-[12.5px] text-mist-200">{v}</span>
     </div>
   )
@@ -69,17 +69,17 @@ export function OutputSummary({ artifactType, output }: { artifactType: string |
         <div>
           <p className="text-[13px] text-mist-100">
             {s(o.title) || '未命名脚本'} · 共 <b className="text-ember-400">{sections.length}</b> 段
-            {total ? <span className="text-ink-500"> · {total} 秒</span> : null}
+            {total ? <span className="text-fg-muted"> · {total} 秒</span> : null}
           </p>
           <Row k="开场钩子" v={s(o.hook) || '（空）'} />
           <div className="mt-2 space-y-2">
             {sections.map((x, i) => (
               <div key={i} className="rounded border border-ink-800 p-2">
-                <p className="text-[12px] text-ink-500">
+                <p className="text-[12px] text-fg-muted">
                   {String(i + 1).padStart(2, '0')} {beatLabel(s(x.beat))} · {s(x.seconds)} 秒
                 </p>
                 <p className="mt-0.5 text-[12.5px] text-mist-200">{s(x.voiceover) || '（无口播）'}</p>
-                {s(x.visual) ? <p className="mt-0.5 text-[11.5px] text-ink-500">画面：{s(x.visual).slice(0, 60)}</p> : null}
+                {s(x.visual) ? <p className="mt-0.5 text-[11.5px] text-fg-muted">画面：{s(x.visual).slice(0, 60)}</p> : null}
               </div>
             ))}
           </div>
@@ -167,7 +167,7 @@ export function OutputSummary({ artifactType, output }: { artifactType: string |
       return (
         <div>
           <p className="text-[13px] text-mist-100">输出已生成（{Object.keys(o).length} 个字段）</p>
-          <p className="mt-1 text-[12px] text-ink-500">这类任务暂无摘要视图，可在下方查看原始数据。</p>
+          <p className="mt-1 text-[12px] text-fg-muted">这类任务暂无摘要视图，可在下方查看原始数据。</p>
         </div>
       )
   }
@@ -176,10 +176,10 @@ export function OutputSummary({ artifactType, output }: { artifactType: string |
 export function RawJson({ value }: { value: unknown }) {
   return (
     <details className="mt-3">
-      <summary className="cursor-pointer text-[11.5px] text-ink-500 hover:text-mist-300">
+      <summary className="cursor-pointer text-[11.5px] text-fg-muted hover:text-mist-300">
         查看原始数据（技术排查用）
       </summary>
-      <pre className="mt-2 max-h-72 overflow-auto rounded-lg border border-ink-800 bg-ink-950/60 p-3 font-mono text-[11px] leading-relaxed text-ink-500">
+      <pre className="mt-2 max-h-72 overflow-auto rounded-lg border border-ink-800 bg-ink-950/60 p-3 font-mono text-[11px] leading-relaxed text-fg-muted">
         {JSON.stringify(value, null, 2)}
       </pre>
     </details>

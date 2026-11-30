@@ -43,7 +43,7 @@ export function TaskDetailPage() {
   return (
     <div className="space-y-6">
       <div>
-        <Link to="/ai-team" className="text-[12.5px] text-ink-500 hover:text-mist-300">
+        <Link to="/ai-team" className="text-[12.5px] text-fg-muted hover:text-mist-300">
           ← 返回任务中心
         </Link>
         <div className="mt-2 flex items-start justify-between">
@@ -51,7 +51,7 @@ export function TaskDetailPage() {
             <h1 className="font-display text-2xl text-mist-100">
               <span title={`${t.agent_key} / ${t.task_type}`}>{taskTitle(t.agent_key, t.task_type)}</span>
             </h1>
-            <p className="mt-1 font-mono text-[11.5px] text-ink-500">{t.id}</p>
+            <p className="mt-1 font-mono text-[11.5px] text-fg-muted">{t.id}</p>
           </div>
           <div className="flex items-center gap-2">
             <StatusPill status={t.status} />
@@ -77,7 +77,7 @@ export function TaskDetailPage() {
           ['Prompt 版本', `${t.agent_version} / ${t.prompt_version}`],
         ].map(([k, v]) => (
           <Card key={k} className="p-4">
-            <p className="text-[11.5px] text-ink-500">{k}</p>
+            <p className="text-[11.5px] text-fg-muted">{k}</p>
             <p className="mt-1 text-[13.5px] text-mist-100">{v}</p>
           </Card>
         ))}
@@ -99,7 +99,7 @@ export function TaskDetailPage() {
             <RawJson value={t.output_json} />
           </Card>
         ) : (
-          <p className="text-[13px] text-ink-500">暂无输出（任务未成功）。</p>
+          <p className="text-[13px] text-fg-muted">暂无输出（任务未成功）。</p>
         )}
         {t.warnings.length > 0 ? (
           <ul className="mt-3 space-y-1 text-[12.5px] text-gold-400">
@@ -113,18 +113,18 @@ export function TaskDetailPage() {
       <section className="grid gap-4 md:grid-cols-2">
         <Card className="p-4">
           <h2 className="font-display text-[16px] text-mist-100">上下文装配</h2>
-          <p className="mt-1 text-[11.5px] text-ink-500">Context Builder 实际加载了哪些章节</p>
+          <p className="mt-1 text-[11.5px] text-fg-muted">Context Builder 实际加载了哪些章节</p>
           <ul className="mt-3 space-y-1.5 text-[12.5px]">
             {latestRun?.context_snapshot?.sections.map((s) => (
               <li key={s.key} className="flex items-center justify-between gap-3">
                 <span className="text-mist-200" title={s.key}>
                   {contextSectionLabel(s.key)}
                 </span>
-                <span className={s.status === 'loaded' ? 'text-moss-400' : 'text-ink-500'}>
+                <span className={s.status === 'loaded' ? 'text-moss-400' : 'text-fg-muted'}>
                   {s.status === 'loaded' ? '已加载' : s.status === 'absent' ? '未请求' : '未实现'}
                 </span>
               </li>
-            )) ?? <li className="text-ink-500">暂无运行记录</li>}
+            )) ?? <li className="text-fg-muted">暂无运行记录</li>}
           </ul>
         </Card>
 
@@ -136,7 +136,7 @@ export function TaskDetailPage() {
                 <span className="text-mist-200" title={e.event_type}>
                   {eventLabel(e.event_type)}
                 </span>
-                <span className="text-ink-500">{formatTime(e.created_at)}</span>
+                <span className="text-fg-muted">{formatTime(e.created_at)}</span>
               </li>
             )) ?? null}
           </ol>
@@ -147,7 +147,7 @@ export function TaskDetailPage() {
         <h2 className="mb-2 font-display text-lg text-mist-100">尝试记录</h2>
         <div className="overflow-hidden rounded-xl border border-ink-700">
           <table className="w-full text-left text-[13px]">
-            <thead className="bg-ink-900/80 text-[11.5px] uppercase tracking-wider text-ink-500">
+            <thead className="bg-ink-900/80 text-[11.5px] uppercase tracking-wider text-fg-muted">
               <tr>
                 <th className="px-4 py-2.5">#</th>
                 <th className="px-4 py-2.5">状态</th>

@@ -34,7 +34,7 @@ export function ContentListPage() {
             onClick={() => setFilter(f)}
             className={cx(
               'rounded-full border px-3 py-1',
-              filter === f ? 'border-ember-500/50 text-mist-100' : 'border-ink-700 text-ink-500 hover:text-mist-300',
+              filter === f ? 'border-ember-500/50 text-mist-100' : 'border-ink-700 text-fg-muted hover:text-mist-300',
             )}
           >
             {f === 'all' ? '全部' : CONTENT_STATUS_LABELS[f] ?? f}
@@ -59,7 +59,7 @@ export function ContentListPage() {
               <Card className="flex items-center justify-between p-4 transition-colors hover:border-ink-500">
                 <div>
                   <p className="text-[14px] text-mist-100">{c.title}</p>
-                  <p className="mt-0.5 text-[11.5px] text-ink-500">
+                  <p className="mt-0.5 text-[11.5px] text-fg-muted">
                     {contentTypeLabel(c.content_type)} · {platformLabel(c.platform)} · {new Date(c.created_at).toLocaleDateString('zh-CN')}
                   </p>
                 </div>

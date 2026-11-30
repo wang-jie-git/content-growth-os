@@ -41,13 +41,13 @@ export function CalendarPage() {
           <p className="mt-1 text-[13px] text-mist-300">拍摄日、计划发布、实际发布是三个不同日期，分开显示。</p>
         </div>
         <div className="flex items-center gap-2 text-[13px]">
-          <button onClick={() => shift(-1)} className="rounded border border-ink-700 px-2 py-1 text-ink-500 hover:text-mist-200">
+          <button onClick={() => shift(-1)} className="rounded border border-ink-700 px-2 py-1 text-fg-muted hover:text-mist-200">
             ←
           </button>
           <span className="text-mist-200">
             {cursor.getUTCFullYear()} 年 {cursor.getUTCMonth() + 1} 月
           </span>
-          <button onClick={() => shift(1)} className="rounded border border-ink-700 px-2 py-1 text-ink-500 hover:text-mist-200">
+          <button onClick={() => shift(1)} className="rounded border border-ink-700 px-2 py-1 text-fg-muted hover:text-mist-200">
             →
           </button>
         </div>
@@ -63,7 +63,7 @@ export function CalendarPage() {
         <div className="space-y-3">
           {days.map((day) => (
             <Card key={day} className="p-4">
-              <p className="text-[12.5px] text-ink-500">{day}</p>
+              <p className="text-[12.5px] text-fg-muted">{day}</p>
               <div className="mt-2 space-y-1.5">
                 {byDay.get(day)!.map((e, i) => (
                   <div key={`${e.content_id}-${e.kind}-${i}`} className="flex items-center gap-2 text-[13px]">
@@ -71,7 +71,7 @@ export function CalendarPage() {
                     <Link to={`/contents/${e.content_id}`} className="text-mist-100 hover:text-ember-400">
                       {e.title}
                     </Link>
-                    <span className="text-ink-600">{e.platform}</span>
+                    <span className="text-fg-faint">{e.platform}</span>
                   </div>
                 ))}
               </div>

@@ -31,7 +31,7 @@ export function OverviewTab({
             <Row label="品牌 DNA" value={detail.brand_dna_version ? `正式版 v${detail.brand_dna_version}` : '尚未批准'} />
           </dl>
           <div className="mt-4">
-            <p className="text-[12px] text-ink-500">成功指标</p>
+            <p className="text-[12px] text-fg-muted">成功指标</p>
             {p.success_metrics.length ? (
               <ul className="mt-1 space-y-1 text-[13px] text-mist-200">
                 {p.success_metrics.map((m) => (
@@ -53,10 +53,10 @@ export function OverviewTab({
                 v{current.version} · 批准于 {formatTime(current.approved_at)}
               </p>
               <p className="text-mist-200">{current.strategy_json.goal}</p>
-              <p className="text-ink-500">支柱：{current.strategy_json.pillars.map((x) => x.name).join(' / ')}</p>
+              <p className="text-fg-muted">支柱：{current.strategy_json.pillars.map((x) => x.name).join(' / ')}</p>
             </div>
           ) : (
-            <p className="mt-2 text-[13px] text-ink-500">还没有已批准的策略。</p>
+            <p className="mt-2 text-[13px] text-fg-muted">还没有已批准的策略。</p>
           )}
         </Card>
       </div>
@@ -73,7 +73,7 @@ export function OverviewTab({
           {ready && !current ? (
             <div className="mt-4 space-y-2">
               <textarea
-                className="w-full rounded border border-ink-600 bg-ink-950/60 px-3 py-2 text-[13px] text-mist-100 outline-none placeholder:text-ink-500"
+                className="w-full rounded border border-ink-600 bg-ink-950/60 px-3 py-2 text-[13px] text-mist-100 outline-none placeholder:text-fg-muted"
                 rows={2}
                 placeholder="这次想重点解决什么？（可选）"
                 value={instruction}
@@ -82,7 +82,7 @@ export function OverviewTab({
               <Button className="w-full" onClick={() => onStartPlan(instruction)} loading={starting}>
                 建立策略执行计划
               </Button>
-              <p className="text-[11.5px] text-ink-500">计划需要你批准后才会执行，每一步都可追踪。</p>
+              <p className="text-[11.5px] text-fg-muted">计划需要你批准后才会执行，每一步都可追踪。</p>
               {startError ? <p className="text-[12px] text-ember-400">{(startError as Error).message}</p> : null}
             </div>
           ) : null}
@@ -100,7 +100,7 @@ export function OverviewTab({
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-[12px] text-ink-500">{label}</dt>
+      <dt className="text-[12px] text-fg-muted">{label}</dt>
       <dd className="mt-0.5 text-mist-200">{value}</dd>
     </div>
   )
@@ -108,7 +108,7 @@ function Row({ label, value }: { label: string; value: string }) {
 
 function Step({ done, label }: { done: boolean; label: string }) {
   return (
-    <li className={done ? 'text-moss-400' : 'text-ink-500'}>
+    <li className={done ? 'text-moss-400' : 'text-fg-muted'}>
       {done ? '●' : '○'} {label}
     </li>
   )

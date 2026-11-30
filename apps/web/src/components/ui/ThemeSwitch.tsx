@@ -19,12 +19,12 @@ export function ThemeSwitch() {
       type="button"
       onClick={() => setMode(next)}
       title={`当前：${LABEL[mode]}${mode === 'auto' ? `（系统为${resolved === 'light' ? '浅色' : '深色'}）` : ''}，点击切换到${LABEL[next]}`}
-      className="mt-2 flex w-full items-center justify-between rounded px-1 py-1.5 text-[11.5px] text-ink-500 transition-colors hover:bg-ink-800/60 hover:text-mist-300"
+      className="mt-2 flex w-full items-center justify-between rounded px-1 py-1.5 text-[11.5px] text-fg-muted transition-colors hover:bg-ink-800/60 hover:text-mist-300"
     >
       <span>主题</span>
       <span className="flex items-center gap-1.5">
         {mode === 'auto' ? (
-          <span className="text-[10.5px] text-ink-600">系统{resolved === 'light' ? '浅' : '深'}</span>
+          <span className="text-[10.5px] text-fg-faint">系统{resolved === 'light' ? '浅' : '深'}</span>
         ) : null}
         {LABEL[mode]}
       </span>
