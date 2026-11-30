@@ -87,6 +87,19 @@ export type Interview = {
 
 export type DiffItem = { key: string; label: string; before: unknown; after: unknown }
 
+/** identity 内部的子字段（模型按固定键返回，显示时翻成中文）。 */
+export const IDENTITY_LABELS: Record<string, string> = {
+  brand_name: '品牌名',
+  industry: '行业',
+  location: '城市',
+  main_category: '主营品类',
+  audience_scale: '经营规模',
+}
+
+export function identityLabel(key: string): string {
+  return IDENTITY_LABELS[key] ?? key
+}
+
 export const SECTION_LABELS: Record<keyof Dna, string> = {
   brand_name: '品牌名',
   positioning: '定位',

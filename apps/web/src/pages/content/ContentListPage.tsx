@@ -6,6 +6,7 @@ import { cx } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
 import { CONTENT_STATUS_LABELS, CONTENT_STATUS_TONE, type Content } from '../../lib/content-types'
+import { contentTypeLabel, platformLabel } from '../../lib/labels'
 
 const FILTERS = ['all', 'draft', 'ready', 'in_production', 'review', 'approved', 'published'] as const
 
@@ -59,7 +60,7 @@ export function ContentListPage() {
                 <div>
                   <p className="text-[14px] text-mist-100">{c.title}</p>
                   <p className="mt-0.5 text-[11.5px] text-ink-500">
-                    {c.content_type} · {c.platform} · {new Date(c.created_at).toLocaleDateString('zh-CN')}
+                    {contentTypeLabel(c.content_type)} · {platformLabel(c.platform)} · {new Date(c.created_at).toLocaleDateString('zh-CN')}
                   </p>
                 </div>
                 <StatusPill status={CONTENT_STATUS_TONE[c.status] ?? 'queued'} label={CONTENT_STATUS_LABELS[c.status] ?? c.status} />

@@ -2,6 +2,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../lib/auth'
 import { Button } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
+import { roleLabel } from '../../lib/labels'
 
 // 只有中文名：侧边栏是每天使用的工具，装饰性的英文对照每一眼都在消耗注意力。
 export type NavItem = { to: string; label: string; ready: boolean; phase?: string }
@@ -81,7 +82,7 @@ export function AppShell() {
           )}
           <div className="flex items-center justify-between text-ink-500">
             <span className="truncate">
-              {me?.user.display_name || me?.user.email} · {workspace?.role}
+              {me?.user.display_name || me?.user.email} · {roleLabel(workspace?.role)}
             </span>
             <Button
               size="sm"

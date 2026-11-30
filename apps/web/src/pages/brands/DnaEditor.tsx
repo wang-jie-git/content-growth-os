@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Card } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
-import { SECTION_LABELS, type Dna } from '../../lib/brand-types'
+import { SECTION_LABELS, identityLabel, type Dna } from '../../lib/brand-types'
 
 type Kind = 'str' | 'list' | 'dict'
 type Spec = { key: keyof Dna; kind: Kind }
@@ -36,9 +36,10 @@ export function DnaEditor({ dna, readOnly, onChange }: { dna: Dna; readOnly: boo
     <div className="space-y-4">
       {FIELDS.map((f) => (
         <Card key={f.key} className="p-4">
-          <div className="mb-2 flex items-baseline justify-between">
+          <div className="mb-2">
+            {/* 右侧原本还显示 identity / platform_preferences 这类数据库键名。
+                对使用者没有信息量；排查时看接口返回即可。 */}
             <label className="text-[13px] text-mist-100">{SECTION_LABELS[f.key as keyof typeof SECTION_LABELS]}</label>
-            <span className="font-mono text-[10.5px] text-ink-500">{String(f.key)}</span>
           </div>
           {HINTS[f.key] ? <p className="mb-2 text-[11.5px] text-ink-500">{HINTS[f.key]}</p> : null}
           {f.kind === 'str' ? (
@@ -123,7 +124,9 @@ function DictEditor({ values, readOnly, onChange }: { values: Record<string, str
       {entries.length === 0 ? <p className="text-[12px] text-ink-500">（空）</p> : null}
       {entries.map(([k, v]) => (
         <div key={k} className="flex items-center gap-2 text-[12.5px]">
-          <span className="w-24 shrink-0 text-ink-500">{k}</span>
+          <span className="w-24 shrink-0 text-ink-500" title={k}>
+            {identityLabel(k)}
+          </span>
           <input
             readOnly={readOnly}
             className="flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-mist-100 outline-none hover:border-ink-700 focus:border-ink-600"

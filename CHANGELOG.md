@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.0.0-rc5] — 2026-11-30
+
+### Changed — 剩余英文全部中文化
+在 10 个页面上做了全站扫描，逐处清除直接渲染的数据库键：
+
+| 位置 | 原来 | 现在 |
+|---|---|---|
+| 品牌 DNA 段落标题右侧 | `platform_preferences` `value_proposition` | 移除（与中文标题重复） |
+| 身份信息子项 | `industry` `location` `main_category` `audience_scale` | 行业 / 城市 / 主营品类 / 经营规模 |
+| 侧边栏用户行 | `owner` | 所有者 |
+| 设置页角色 / 模型接入 | `owner` / `openai_compatible` | 所有者 / 兼容接口 |
+| 内容列表摘要 | `short_video · douyin` | 短视频 · 抖音 |
+
+扫描结果：10 个页面 **0 处残留**（仅保留模型型号 `agnes-3.0-flash`，经确认属于必要技术标识）。
+原始键仍保留在 `title` 悬浮提示中。
+
 ## [1.0.0-rc4] — 2026-11-30
 
 ### Changed — 去掉界面上的装饰性英文

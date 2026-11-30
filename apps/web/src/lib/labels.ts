@@ -64,6 +64,31 @@ export const ARTIFACT_LABELS: Record<string, string> = {
   probe_report: '自检报告',
 }
 
+/** 内容形态 */
+export const CONTENT_TYPE_LABELS: Record<string, string> = {
+  short_video: '短视频',
+  image_text: '图文',
+  long_post: '长文',
+}
+
+/** 平台 */
+export const PLATFORM_LABELS: Record<string, string> = {
+  douyin: '抖音',
+  xiaohongshu: '小红书',
+  wechat_channels: '视频号',
+  wechat: '微信公众号',
+  bilibili: 'B 站',
+  offline: '线下',
+}
+
+/** 工作区角色（用户可读名） */
+export const ROLE_LABELS: Record<string, string> = {
+  viewer: '只读',
+  editor: '编辑',
+  admin: '管理员',
+  owner: '所有者',
+}
+
 /** 模型供应商 */
 export const PROVIDER_LABELS: Record<string, string> = {
   anthropic: 'Anthropic',
@@ -93,6 +118,9 @@ export const taskStatusLabel = (key?: string | null) => pick(TASK_STATUS_LABELS,
 export const artifactLabel = (key?: string | null) => pick(ARTIFACT_LABELS, key)
 export const providerLabel = (key?: string | null) => pick(PROVIDER_LABELS, key)
 export const eventLabel = (key?: string | null) => pick(EVENT_LABELS, key)
+export const roleLabel = (key?: string | null) => pick(ROLE_LABELS, key)
+export const contentTypeLabel = (key?: string | null) => pick(CONTENT_TYPE_LABELS, key)
+export const platformLabel = (key?: string | null) => pick(PLATFORM_LABELS, key)
 
 /** 工作台常用：把 "agent / task_type" 合成一句中文 */
 export function taskTitle(agentKey?: string | null, taskType?: string | null): string {

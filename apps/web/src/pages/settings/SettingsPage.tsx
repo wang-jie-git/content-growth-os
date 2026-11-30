@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Button, Card, ErrorState, Field, Skeleton, inputClass } from '../../components/ui/primitives'
 import { request } from '../../lib/api-client'
 import { useAuth, useWorkspaceId } from '../../lib/auth'
+import { providerLabel, roleLabel } from '../../lib/labels'
 
 type Health = { status: string; db: string; provider: string; env: string; version: string }
 type Workspace = { id: string; name: string; slug: string; timezone: string }
@@ -58,7 +59,9 @@ export function SettingsPage() {
               </Button>
               {save.isSuccess ? <span className="text-[12.5px] text-moss-400">已保存</span> : null}
               {save.isError ? <span className="text-[12.5px] text-ember-400">{(save.error as Error).message}</span> : null}
-              <span className="ml-auto font-mono text-[11.5px] text-ink-500">{workspace?.workspace.slug} · 角色 {workspace?.role}</span>
+              <span className="ml-auto text-[11.5px] text-ink-500">
+                角色 {roleLabel(workspace?.role)}
+              </span>
             </div>
           </div>
         )}
@@ -77,7 +80,9 @@ export function SettingsPage() {
           </div>
           <div className="flex justify-between border-b border-ink-800 pb-2">
             <dt className="text-ink-500">模型供应商</dt>
-            <dd className="text-mist-200">{health.data?.provider ?? '—'}</dd>
+            <dd className="text-mist-200">
+              <span title={health.data?.provider}>{providerLabel(health.data?.provider)}</span>
+            </dd>
           </div>
           <div className="flex justify-between border-b border-ink-800 pb-2">
             <dt className="text-ink-500">环境</dt>
