@@ -4,6 +4,7 @@ import { cx } from '../../components/ui/primitives'
 import type { PlanDetail, PlanNode } from '../../lib/project-types'
 import { ResearchPanel } from './ResearchPanel'
 import { agentLabel } from '../../lib/labels'
+import { workflowLabel } from './PlanPicker'
 
 const PLAN_STATUS: Record<string, { tone: string; label: string }> = {
   awaiting_approval: { tone: 'queued', label: '待你批准' },
@@ -53,9 +54,13 @@ export function PlanGraph({
             <h3 className="font-display text-[17px] text-mist-100">{plan.title}</h3>
             <StatusPill status={st.tone} label={st.label} />
           </div>
-          <p className="mt-1 text-[12.5px] text-mist-300">{plan.objective}</p>
+          {/* objective 里带着 "内容ID：<uuid>"，那是后端定位内容用的标记，
+              对使用者是噪音。显示时剥掉，只留人读的那句。 */}
+          <p className="mt-1 text-[12.5px] text-mist-300">
+            {(plan.objective ?? '').replace(/内容ID[:：]\s*[0-9a-f-]{36}\s*/i, '').trim()}
+          </p>
           <p className="mt-0.5 text-[11.5px] text-ink-500">
-            {plan.workflow_key} · 创建 {formatTime(plan.created_at)}
+            {workflowLabel(plan.workflow_key) || '计划'} · 创建 {formatTime(plan.created_at)}
             {plan.finished_at ? ` · 结束 ${formatTime(plan.finished_at)}` : ''}
           </p>
         </div>

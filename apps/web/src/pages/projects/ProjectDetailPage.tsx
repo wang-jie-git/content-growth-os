@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Button, Card, ErrorState, Skeleton, StatusPill, formatTime } from '../../components/ui/primitives'
+import { Button, Card, ErrorState, Skeleton, StatusPill } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
@@ -18,6 +18,7 @@ import { OverviewTab } from './OverviewTab'
 import { PlanGraph } from './PlanGraph'
 import { StrategyTab } from './StrategyTab'
 import { TopicsTab } from './TopicsTab'
+import { PlanPicker } from './PlanPicker'
 
 const TABS = [
   { key: 'overview', label: '概览' },
@@ -203,17 +204,13 @@ export function ProjectDetailPage() {
             </div>
             {startPlan.isError ? <p className="mt-2 text-[12px] text-ember-400">{(startPlan.error as Error).message}</p> : null}
             {(plans.data?.items.length ?? 0) > 1 ? (
-              <div className="mt-3 flex flex-wrap gap-2 text-[12px]">
-                {plans.data?.items.map((pl) => (
-                  <button
-                    key={pl.id}
-                    onClick={() => setPlanId(pl.id)}
-                    className={cx('rounded border px-2 py-1', planId === pl.id ? 'border-ember-500/50 text-mist-100' : 'border-ink-700 text-ink-500')}
-                  >
-                    {formatTime(pl.created_at)} · {pl.status}
-                  </button>
-                ))}
-              </div>
+              // 16 个历史计划铺成一片时，看不出哪个是刚跑完的。
+              // 默认只给最近 4 个 + 所有待批准的，其余折叠。
+              <PlanPicker
+                plans={plans.data?.items ?? []}
+                value={planId}
+                onChange={setPlanId}
+              />
             ) : null}
           </Card>
 
