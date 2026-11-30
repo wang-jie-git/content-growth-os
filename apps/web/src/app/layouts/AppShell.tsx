@@ -3,6 +3,7 @@ import { useAuth } from '../../lib/auth'
 import { Button } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
 import { roleLabel } from '../../lib/labels'
+import { ThemeSwitch } from '../../components/ui/ThemeSwitch'
 
 // 只有中文名：侧边栏是每天使用的工具，装饰性的英文对照每一眼都在消耗注意力。
 export type NavItem = { to: string; label: string; ready: boolean; phase?: string }
@@ -96,6 +97,7 @@ export function AppShell() {
               退出
             </Button>
           </div>
+          <ThemeSwitch />
         </div>
       </aside>
 

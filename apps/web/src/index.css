@@ -82,3 +82,48 @@ body {
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* ─────────────────────────────────────────────────────────────
+   浅色主题
+   ─────────────────────────────────────────────────────────────
+   这些 token 的命名按「深色语境」起的：ink = 背景层（越深数字越大），
+   mist = 前景层（越浅数字越大）。浅色模式下不能简单反转——那样 ink-500
+   （边框）会变成深色、ink-950（页面底）会变成白色，语义全乱。
+
+   所以按「角色」重新赋值，保持对比关系的方向：
+     背景深浅顺序不变（950 最接近底色）
+     文字明暗顺序不变（100 最接近正文色）
+   Tailwind 把这些 token 编译成 CSS 变量，改值即可全站生效，
+   不需要在任何组件里写 dark: 变体。
+*/
+[data-theme='light'] {
+  --color-ink-950: #f7f6f3; /* 页面底色 */
+  --color-ink-900: #ffffff; /* 卡片 */
+  --color-ink-800: #f0eeea; /* 次级面 / hover */
+  --color-ink-700: #e2dfd9; /* 分隔线 */
+  --color-ink-600: #cfcbc3; /* 强边框 / 滚动条 */
+  --color-ink-500: #9c978d; /* 次要文字（浅色下需够暗才可读） */
+
+  --color-mist-300: #5f5a52; /* 说明文字 */
+  --color-mist-200: #3a3630; /* 正文 */
+  --color-mist-100: #1c1a17; /* 标题 */
+
+  /* 品牌色在浅底上要压深，否则对比度不足 */
+  --color-ember-500: #b0442e;
+  --color-ember-400: #9a3a26;
+  --color-moss-400: #4f7049;
+  --color-gold-400: #8a6d10;
+
+  color-scheme: light;
+}
+
+/* 深色是默认语境；显式声明让浏览器原生控件（滚动条、输入框）跟随 */
+[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* 浅色下纸纹用深色点，否则看不见 */
+[data-theme='light'] .grain::before {
+  opacity: 0.05;
+  background-image: radial-gradient(#000 0.5px, transparent 0.5px);
+}

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,6 +7,21 @@
     <title>远山如 · 内容运营中心</title>
   </head>
   <body>
+    <!-- 在解析阶段就定好主题。放在 React 挂载之后会先闪一下深色再切浅色，
+         因为首屏绘制发生时 data-theme 还没被写入。 -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('cgos.theme') || 'auto';
+          var prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+          var resolved = saved === 'auto' ? (prefersLight ? 'light' : 'dark') : saved;
+          document.documentElement.setAttribute('data-theme', resolved);
+          document.documentElement.style.colorScheme = resolved;
+        } catch (e) {
+          /* localStorage 不可用时保持默认深色 */
+        }
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
