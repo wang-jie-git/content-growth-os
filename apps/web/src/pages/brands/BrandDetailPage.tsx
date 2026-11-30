@@ -16,6 +16,8 @@ import {
 import { DnaEditor } from './DnaEditor'
 import { InterviewPanel } from './InterviewPanel'
 import { ProfileBadge } from './ProfileBadge'
+import { ContextList } from './ContextList'
+import { RawJson } from '../ai-team/OutputSummary'
 
 const TABS = [
   { key: 'profiles', label: 'DNA 版本' },
@@ -465,11 +467,12 @@ function ContextPreview({ ws, brandId }: { ws: string; brandId: string }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card className="p-4">
-        <h3 className="font-display text-[16px] text-mist-100">未来 Agent 会看到的品牌上下文</h3>
-        <p className="mt-1 text-[11.5px] text-ink-500">这就是生成任务时真实塞进 prompt 的内容，没有隐藏字段。</p>
-        <pre className="mt-3 max-h-[420px] overflow-auto rounded-lg bg-ink-950/60 p-3 font-mono text-[11.5px] leading-relaxed text-mist-200">
-          {JSON.stringify(q.data?.context, null, 2)}
-        </pre>
+        <h3 className="font-display text-[16px] text-mist-100">AI 生成时会看到的品牌信息</h3>
+        <p className="mt-1 text-[11.5px] text-ink-500">
+          生成任务时真实塞进 prompt 的内容，没有隐藏字段。空的部分就是 AI 也不知道的部分。
+        </p>
+        <ContextList context={q.data?.context} />
+        <RawJson value={q.data?.context} />
       </Card>
       <Card className="p-4">
         <h3 className="font-display text-[16px] text-mist-100">最新草稿 vs 正式版本</h3>

@@ -48,3 +48,37 @@ body {
   background-size: 3px 3px;
   z-index: 0;
 }
+
+/* Scrollbars follow the theme.
+   深色界面上，浏览器默认的白色滚动条是一块刺眼的高对比色块——它在一片深灰里
+   比正文还显眼。这里统一压暗：轨道融入背景，滑块在 hover 时才提亮。 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-ink-600) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-ink-600);
+  border-radius: 6px;
+  /* 内缩一圈，滑块不会贴着内容边缘 */
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-ink-500);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
