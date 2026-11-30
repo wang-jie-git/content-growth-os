@@ -4,7 +4,7 @@ import { Button, Card, ErrorState, Skeleton, StatusPill, formatTime } from '../.
 import { request, type AiTask, type Page, type TaskEvent, type TaskRun } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
 import { OutputSummary, RawJson } from './OutputSummary'
-import { eventLabel, taskTitle } from '../../lib/labels'
+import { contextSectionLabel, eventLabel, taskTitle } from '../../lib/labels'
 
 export function TaskDetailPage() {
   const { taskId } = useParams<{ taskId: string }>()
@@ -117,7 +117,9 @@ export function TaskDetailPage() {
           <ul className="mt-3 space-y-1.5 text-[12.5px]">
             {latestRun?.context_snapshot?.sections.map((s) => (
               <li key={s.key} className="flex items-center justify-between gap-3">
-                <span className="font-mono text-mist-200">{s.key}</span>
+                <span className="text-mist-200" title={s.key}>
+                  {contextSectionLabel(s.key)}
+                </span>
                 <span className={s.status === 'loaded' ? 'text-moss-400' : 'text-ink-500'}>
                   {s.status === 'loaded' ? '已加载' : s.status === 'absent' ? '未请求' : '未实现'}
                 </span>

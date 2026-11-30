@@ -64,6 +64,41 @@ export const ARTIFACT_LABELS: Record<string, string> = {
   probe_report: '自检报告',
 }
 
+/** 上下文装配加载的章节 */
+export const CONTEXT_SECTION_LABELS: Record<string, string> = {
+  product_rules: '通用规则',
+  workspace: '工作区',
+  user: '当前用户',
+  agent_contract: 'Agent 职责约定',
+  content_id: '内容标识',
+  project_id: '项目标识',
+  project: '项目信息',
+  project_brief: '项目简报',
+  brand_id: '品牌标识',
+  brand: '品牌信息',
+  brand_brief: '品牌简报',
+  research: '研究结果',
+  requested: '任务要求',
+  research_mode: '检索模式',
+  research_sources: '检索来源',
+  user_instruction: '用户指示',
+}
+
+export const contextSectionLabel = (key?: string | null) => pick(CONTEXT_SECTION_LABELS, key)
+
+/** 脚本分段（beat）——模型按固定键返回 */
+export const BEAT_LABELS: Record<string, string> = {
+  hook: '开场钩子',
+  context: '情境铺陈',
+  problem: '问题呈现',
+  solution: '解决方案',
+  proof: '效果证明',
+  closing: '收尾引导',
+  cta: '行动号召',
+}
+
+export const beatLabel = (key?: string | null) => pick(BEAT_LABELS, key)
+
 /** 内容形态 */
 export const CONTENT_TYPE_LABELS: Record<string, string> = {
   short_video: '短视频',

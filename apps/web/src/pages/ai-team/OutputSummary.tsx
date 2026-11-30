@@ -6,6 +6,7 @@
  * 原始 JSON 保留在下方一个可折叠区域，需要排查时仍在。
  */
 import type { ReactNode } from 'react'
+import { beatLabel } from '../../lib/labels'
 
 type Any = Record<string, unknown>
 
@@ -60,14 +61,28 @@ export function OutputSummary({ artifactType, output }: { artifactType: string |
     }
 
     case 'content_script_draft': {
+      // 字段名以 ScriptDraft schema 为准：beat / seconds / voiceover / visual。
+      // 之前读的是 beat / duration / text，全部不存在，于是每段都渲染成 "hook ()："。
       const sections = arr(o.script_sections).map(obj)
+      const total = sections.reduce((a, x) => a + (Number(s(x.seconds)) || 0), 0)
       return (
         <div>
           <p className="text-[13px] text-mist-100">
             {s(o.title) || '未命名脚本'} · 共 <b className="text-ember-400">{sections.length}</b> 段
+            {total ? <span className="text-ink-500"> · {total} 秒</span> : null}
           </p>
           <Row k="开场钩子" v={s(o.hook) || '（空）'} />
-          <Bullets items={sections.map((x) => `${s(x.beat)}（${s(x.duration)}s）：${s(x.text).slice(0, 40)}`)} />
+          <div className="mt-2 space-y-2">
+            {sections.map((x, i) => (
+              <div key={i} className="rounded border border-ink-800 p-2">
+                <p className="text-[12px] text-ink-500">
+                  {String(i + 1).padStart(2, '0')} {beatLabel(s(x.beat))} · {s(x.seconds)} 秒
+                </p>
+                <p className="mt-0.5 text-[12.5px] text-mist-200">{s(x.voiceover) || '（无口播）'}</p>
+                {s(x.visual) ? <p className="mt-0.5 text-[11.5px] text-ink-500">画面：{s(x.visual).slice(0, 60)}</p> : null}
+              </div>
+            ))}
+          </div>
         </div>
       )
     }

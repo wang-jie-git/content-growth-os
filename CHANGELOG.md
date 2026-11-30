@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.0.0-rc9] — 2026-11-30
+
+### Fixed — 脚本摘要把内容读丢了（High）
+摘要组件读的是 `text` / `duration`，而 `ScriptDraft` schema 里的字段是
+`voiceover` / `seconds`。**每一段都被渲染成 "hook ()："，实际内容全部丢失**——
+数据一直在库里，只是没显示出来。
+
+现按真实字段渲染：分段名 + 秒数 + 口播 + 画面，并给出总时长。
+
+### Changed — 该页剩余英文
+- 脚本分段：`hook / context / solution / proof / closing` → 开场钩子 / 情境铺陈 /
+  解决方案 / 效果证明 / 收尾引导。
+- 上下文装配：`product_rules / workspace / content_id / project_brief` →
+  通用规则 / 工作区 / 内容标识 / 项目简报。
+- 原始键保留在悬浮提示中。
+
+### Lesson
+「显示为空」和「数据为空」是两件事。这次是前者——如果只看界面就下结论，
+会误判成模型输出质量问题。
+
 ## [1.0.0-rc8] — 2026-11-30
 
 ### Added — 浅色 / 深色 / 跟随系统
