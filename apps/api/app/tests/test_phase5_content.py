@@ -282,6 +282,41 @@ def test_workflow_d_writes_a_new_version(content_ctx) -> None:
     assert newest["content_json"]["script_sections"], "AI 必须产出分段脚本"
 
 
+def test_generate_script_targets_requested_content_not_newest(content_ctx) -> None:
+    """Generating for an older content must not write a version to the newest content."""
+    c = content_ctx
+    base = f"/api/v1/workspaces/{c['ws']}"
+
+    def _new_content(title: str) -> dict:
+        topic = c["client"].post(
+            f"{base}/projects/{c['pid']}/topics",
+            json={"title": title, "premise": title, "hook_idea": title},
+            headers=c["h"],
+        ).json()
+        c["client"].post(f"{base}/topics/{topic['id']}/status", json={"status": "selected"}, headers=c["h"])
+        return c["client"].post(
+            f"{base}/topics/{topic['id']}/content", json={"title": title}, headers=c["h"]
+        ).json()
+
+    older = _new_content("先创建的旧内容")
+    newest = _new_content("后创建的新内容")
+
+    older_base = f"{base}/contents/{older['id']}"
+    newest_base = f"{base}/contents/{newest['id']}"
+
+    plan = c["client"].post(f"{older_base}/generate-script", headers=c["h"])
+    assert plan.status_code == 201, plan.text
+    detail = plan.json()
+    run = c["client"].post(f"{base}/plans/{detail['plan']['id']}/approve", headers=c["h"])
+    assert run.status_code == 200, run.text
+    assert run.json()["nodes"][0]["status"] == "succeeded"
+
+    older_versions = c["client"].get(f"{older_base}/versions", headers=c["h"]).json()
+    newest_versions = c["client"].get(f"{newest_base}/versions", headers=c["h"]).json()
+    assert older_versions["total"] == 2, "requested content must receive the generated script"
+    assert newest_versions["total"] == 1, "newest content must not be overwritten"
+
+
 def test_content_isolation(content_ctx) -> None:
     c = content_ctx
     content = c["client"].post(f"/api/v1/workspaces/{c['ws']}/topics/{c['topic']['id']}/content", json={}, headers=c["h"]).json()

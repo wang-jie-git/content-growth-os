@@ -487,7 +487,7 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
     elif research is not None:
         task_input["research_mode"] = "none"
 
-    if node.task_type == "script_generate" and plan.project_id:
+    if node.task_type == "script_generate" and plan.project_id and not task_input.get("content_id"):
         from app.domains.content.models import Content
 
         content = db.scalar(
