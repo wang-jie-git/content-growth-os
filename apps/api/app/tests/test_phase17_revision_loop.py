@@ -174,7 +174,7 @@ def test_re_review_fails_instead_of_auditing_the_old_draft(
     content_ctx, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     c = content_ctx
-    content_id, plan_id = _loop_ctx(c, monkeypatch)
+    _, plan_id = _loop_ctx(c, monkeypatch)
     monkeypatch.setattr(engine, "_loop_re_review_version", lambda db, plan, template: None)
     response = c["client"].post(
         f"/api/v1/workspaces/{c['ws']}/plans/{plan_id}/revisions", json={}, headers=c["h"]
