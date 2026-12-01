@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, NotFound
@@ -54,6 +54,7 @@ def _item_filters(
     status: str | None,
     category: str | None,
     include_children: bool,
+    query: str | None = None,
 ) -> list[Any]:
     if include_children and (brand_id or project_id):
         brand_id = brand_id or resolve_brand(db, project_id)
@@ -68,7 +69,46 @@ def _item_filters(
         clauses.append(KnowledgeItem.status == status)
     if category:
         clauses.append(KnowledgeItem.category == category)
+    # Each token is a separate AND clause; OR is only between title and body.
+    for pattern in knowledge_query_tokens(query):
+        clauses.append(_token_matches(pattern))
     return clauses
+
+
+def _token_matches(pattern: str) -> Any:
+    return or_(
+        KnowledgeItem.title.ilike(pattern, escape="\\"),
+        KnowledgeItem.body.ilike(pattern, escape="\\"),
+    )
+
+
+def _title_hit_count(tokens: list[str]) -> Any:
+    return sum(
+        (case((KnowledgeItem.title.ilike(pattern, escape="\\"), 1), else_=0) for pattern in tokens),
+        0,
+    )
+
+
+def knowledge_query_tokens(query: str | None) -> list[str]:
+    """Closed lexical query: literal tokens joined by AND, never SQL wildcards.
+
+    Empty, over-8-token, over-80-char-token and over-200-char queries return no
+    tokens. Callers that require a search should treat that as no matches, not as
+    a request for every item; listing endpoints retain their existing all-items path.
+    """
+    normalized = str(query or "").strip().lower()
+    if not normalized:
+        return []
+    words = normalized.split()
+    if len(words) > 8 or any(len(word) > 80 for word in words) or len(normalized) > 200:
+        return []
+    tokens: list[str] = []
+    for word in words:
+        escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        token = f"%{escaped}%"
+        if token not in tokens:
+            tokens.append(token)
+    return tokens
 
 
 def list_items(
@@ -81,6 +121,7 @@ def list_items(
     category: str | None = None,
     active_only: bool = False,
     include_children: bool = True,
+    query: str | None = None,
     limit: int = 20,
     offset: int = 0,
 ) -> list[KnowledgeItem]:
@@ -92,13 +133,18 @@ def list_items(
         status=status,
         category=category,
         include_children=include_children,
+        query=query,
     )
     if active_only:
         filters.extend(_active_filters())
+    tokens = knowledge_query_tokens(query)
+    ordering: list[Any] = [KnowledgeItem.created_at.desc()]
+    if tokens:
+        ordering = [_title_hit_count(tokens).desc(), KnowledgeItem.created_at.desc()]
     stmt = (
         select(KnowledgeItem)
         .where(*filters)
-        .order_by(KnowledgeItem.created_at.desc())
+        .order_by(*ordering)
         .limit(limit)
         .offset(offset)
     )
@@ -115,6 +161,7 @@ def count_items(
     category: str | None = None,
     active_only: bool = False,
     include_children: bool = True,
+    query: str | None = None,
 ) -> int:
     filters = _item_filters(
         db,
@@ -124,6 +171,7 @@ def count_items(
         status=status,
         category=category,
         include_children=include_children,
+        query=query,
     )
     if active_only:
         filters.extend(_active_filters())
@@ -325,16 +373,40 @@ def archive_item(db: Session, *, workspace_id: uuid.UUID, item_id: uuid.UUID, us
 
 
 def active_knowledge(
-    db: Session, workspace_id: uuid.UUID, *, brand_id: uuid.UUID | None, project_id: uuid.UUID | None
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    brand_id: uuid.UUID | None,
+    project_id: uuid.UUID | None,
+    query: str | None = None,
+    ranking_query: str | None = None,
+    limit: int = 40,
 ) -> list[dict[str, Any]]:
-    """What the Context Builder may inject: approved, unexpired, in scope."""
+    """Approved, unexpired, in-scope knowledge for an agent prompt.
+
+    ``query`` is a deliberate search: every token must match title/body, otherwise no
+    knowledge is injected. ``ranking_query`` only orders the normal approved set by title
+    hit count; it never turns a plan description into a hard filter. This is deterministic
+    lexical ranking, not semantic retrieval.
+    """
     brand_id = brand_id or resolve_brand(db, project_id)
+    filters = [scope_filter(workspace_id, brand_id=brand_id, project_id=project_id), *_active_filters()]
+    requested_search = bool(str(query or "").strip())
+    tokens = knowledge_query_tokens(query if requested_search else ranking_query)
+    if requested_search and not tokens:
+        return []
+    for pattern in tokens:
+        if requested_search:
+            filters.append(_token_matches(pattern))
+    ordering: list[Any] = [KnowledgeItem.created_at.desc()]
+    if tokens:
+        ordering = [_title_hit_count(tokens).desc(), KnowledgeItem.created_at.desc()]
     rows = list(
         db.scalars(
-            select(KnowledgeItem).where(
-                scope_filter(workspace_id, brand_id=brand_id, project_id=project_id),
-                *_active_filters(),
-            )
+            select(KnowledgeItem)
+            .where(*filters)
+            .order_by(*ordering)
+            .limit(max(1, min(int(limit), 100)))
         )
     )
     return [

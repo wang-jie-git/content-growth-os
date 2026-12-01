@@ -269,7 +269,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | `/workspaces/{id}/contents` | `project_id` `status_filter` |
 | `/workspaces/{id}/assets` | `asset_type` `project_id` `content_id` `q` |
 | `/workspaces/{id}/publish-records` | `content_id` |
-| `/workspaces/{id}/knowledge` | `brand_id` `project_id` `status_filter` `category` `active_only` |
+| `/workspaces/{id}/knowledge` | `brand_id` `project_id` `status_filter` `category` `active_only` `query` |
 | `/workspaces/{id}/insights` | `project_id` `status_filter` |
 | `/workspaces/{id}/metrics` | `project_id` `platform` `date_from` `date_to` |
 
@@ -295,6 +295,10 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 - 已批准条目修改任一会影响内容的字段（含 `expires_at`）后自动回到 `proposed`，清空批准信息，不再进入 AI 上下文，直到再次人工批准。字段未实际变化时不改状态、不写审计。
 - `expires_at: null` 显式表示取消有效期；字段缺省表示保持不变。
 - `GET /knowledge?active_only=true` 仅返回 `approved` 且未过期的条目，用于展示「当前真正进入 AI 上下文」的经验，不绕过审批。
+- `query` 是确定性的字面检索：对 `title` / `body` 做大小写不敏感的关键词匹配，多个空格分隔词按 AND（每个词都须命中标题或正文），`%`、`_`、`\` 按普通字符匹配；结果按标题命中数降序。空 `query` 保持原有全量列表路径。
+- 检索最多接受 8 个词、单词 80 字符、总长 200 字符；超出时返回空列表与 `total=0`，不退化为全量。检索仍叠加状态、作用域与 `active_only` 过滤，且不新增索引或迁移。
+- Prompt 上下文：显式 `user_instruction` 作为严格检索条件；普通任务描述只用于排序标题命中，不会因缺少文字重合而丢弃合法已批准知识。
+- 这不是向量/语义检索，也不提供知识图谱或 LLM 相关性裁决；这些仍留在未交付清单。
 - 不提供物理删除；"delete" 由归档承担，以保证历史出处可追溯。编辑写 `knowledge.updated`（记录字段名与前后值），归档写 `knowledge.archived`。
 - `inspection` 返回 `provenance`（每项 `resolved/stale/archived/missing/wrong_type/cross_workspace/manual`）、`provenance_summary`、`replacement`、`conflicts` 与 `context_eligible`。跨工作区来源只报 `cross_workspace`，不返回对方标题。检查只读、不写审计、不改变状态，也不自动移出上下文（ADR-0017）。
 

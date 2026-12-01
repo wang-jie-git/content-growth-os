@@ -27,8 +27,14 @@ def list_knowledge(
     status_filter: str | None = None,
     category: str | None = None,
     active_only: bool = False,
+    query: str | None = None,
 ) -> Page[KnowledgeOut]:
-    """``active_only`` answers "what may enter AI context right now": approved and unexpired."""
+    """Lexical title/body search; ``active_only`` also means approved and unexpired.
+
+    Multiple words are joined with AND. ``%``, ``_`` and ``\\`` are literals, and an
+    over-limit query returns no matches rather than silently listing every item.
+    """
+    query = query.strip() if query is not None else None
     items = service.list_items(
         db,
         ctx.workspace.id,
@@ -37,6 +43,7 @@ def list_knowledge(
         status=status_filter,
         category=category,
         active_only=active_only,
+        query=query or None,
         limit=page.limit,
         offset=page.offset,
     )
@@ -48,7 +55,10 @@ def list_knowledge(
         status=status_filter,
         category=category,
         active_only=active_only,
+        query=query or None,
     )
+    if query and not service.knowledge_query_tokens(query):
+        items, total = [], 0
     return Page(items=[KnowledgeOut.model_validate(i) for i in items], total=total, next_cursor=page.next_cursor(total))
 
 

@@ -40,6 +40,26 @@ from app.domains.identity.models import User, Workspace, WorkspaceMember
 log = logging.getLogger("cgos.task_runner")
 
 
+def _knowledge_ranking_query(input_json: dict[str, object]) -> str | None:
+    """Text used only to prioritize knowledge; never a hard filter.
+
+    A plan description is not a search query: treating every sentence as an AND filter
+    would silently remove valid approved knowledge. The explicit ``user_instruction``
+    is the only field allowed to become a strict filter.
+    """
+    for field in ("user_instruction", "instruction"):
+        value = input_json.get(field)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _knowledge_search(input_json: dict[str, object]) -> str | None:
+    """Only an explicit operator instruction is a hard knowledge filter."""
+    value = input_json.get("user_instruction")
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
 def _repair_parsed(result: ProviderResult) -> dict[str, Any]:
     """Re-parse the raw text when the adapter already JSON-decoded one nesting level.
 
@@ -500,6 +520,8 @@ class TaskRunner:
                     task.workspace_id,
                     brand_id=uuid.UUID(str(brand_raw)) if brand_raw else None,
                     project_id=uuid.UUID(str(project_raw)) if project_raw else None,
+                    query=_knowledge_search(task.input_json),
+                    ranking_query=_knowledge_ranking_query(task.input_json),
                 ),
             )
 

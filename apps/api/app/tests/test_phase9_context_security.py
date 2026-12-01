@@ -174,6 +174,30 @@ def test_unapproved_knowledge_never_reaches_the_prompt(env) -> None:
     assert "SECRET-REJECTED" not in seen, "rejected knowledge leaked into the prompt"
 
 
+def test_unrelated_approved_knowledge_is_ranked_not_dropped(env) -> None:
+    """Ordinary plan text may affect ordering, but only explicit instructions filter."""
+    from app.db.session import SessionLocal
+
+    c = env
+    _item(c, "APPROVED-FIT", "approved")
+    _item(c, "APPROVED-UNRELATED", "approved")
+
+    db = SessionLocal()
+    try:
+        ranked = knowledge_service.active_knowledge(
+            db,
+            uuid.UUID(c["ws"]),
+            brand_id=None,
+            project_id=uuid.UUID(c["p1"]),
+            ranking_query="FIT",
+        )
+    finally:
+        db.close()
+
+    titles = [item["title"] for item in ranked]
+    assert titles == ["APPROVED-FIT", "APPROVED-UNRELATED"]
+
+
 def test_ai_cannot_promote_its_own_knowledge(env) -> None:
     """Knowledge proposed by the curator must start unapproved and stay that way without a human."""
     from app.db.session import SessionLocal

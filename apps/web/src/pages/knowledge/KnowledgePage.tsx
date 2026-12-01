@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, Card, EmptyState, ErrorState, Skeleton, cx } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
@@ -46,19 +46,30 @@ export function KnowledgePage() {
   const qc = useQueryClient()
   const [status, setStatus] = useState<'all' | 'proposed' | 'approved' | 'archived'>('all')
   const [activeOnly, setActiveOnly] = useState(false)
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')
   const [offset, setOffset] = useState(0)
   const [form, setForm] = useState({ title: '', body: '', category: 'creative', scope_type: 'workspace' })
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [edit, setEdit] = useState<{ id: string; wasApproved: boolean; values: EditState } | null>(null)
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setQuery(search.trim())
+      setOffset(0)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
   const items = useQuery({
-    queryKey: ['knowledge', ws, status, activeOnly, offset],
+    queryKey: ['knowledge', ws, status, activeOnly, query, offset],
     queryFn: () =>
       request<Page<KnowledgeItem>>(`/api/v1/workspaces/${ws}/knowledge`, {
         params: {
           status_filter: status === 'all' ? undefined : status,
           active_only: activeOnly || undefined,
+          query: query || undefined,
           limit: PAGE_SIZE,
           offset,
         },
@@ -191,15 +202,31 @@ export function KnowledgePage() {
           />
           仅看当前生效
         </label>
-        <span className="ml-auto text-fg-muted">共 {total} 条</span>
+        <input
+          className="ml-auto w-56 rounded-md border border-ink-600 bg-ink-900 px-2 py-1 text-[12px] text-mist-100 outline-none focus:border-gold-400"
+          type="search"
+          aria-label="检索经验"
+          placeholder="检索标题或正文…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <span className="text-fg-muted">共 {total} 条</span>
       </div>
+      {query ? (
+        <p className="mb-3 text-[11.5px] text-fg-muted">
+          按关键词「{query}」匹配标题或正文，多个词需同时出现；这是字面检索，不是语义搜索。
+        </p>
+      ) : null}
 
       {items.isLoading ? (
         <Skeleton className="h-32" />
       ) : items.isError ? (
         <ErrorState error={items.error} />
       ) : items.data!.items.length === 0 ? (
-        <EmptyState title="还没有经验" body="可以在复盘中沉淀，或手工新增一条。AI 提出的会标为「待批准」。" />
+        <EmptyState
+          title={query ? '没有匹配的经验' : '还没有经验'}
+          body={query ? '尝试更短的关键词，或清除检索查看全部。' : '可以在复盘中沉淀，或手工新增一条。AI 提出的会标为「待批准」。'}
+        />
       ) : (
         <div className="space-y-2">
           {items.data!.items.map((item) => {
