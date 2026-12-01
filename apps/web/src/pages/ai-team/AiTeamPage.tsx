@@ -9,9 +9,11 @@ import { TaskDetailPage } from './TaskDetailPage'
 import { EvaluationCenter } from './EvaluationCenter'
 import { SkillsLibrary } from './SkillsLibrary'
 import { FeedbackSummaryPanel } from './FeedbackSummaryPanel'
+import { CommandCenter } from './CommandCenter'
 import { agentLabel, artifactLabel, taskStatusLabel, taskTypeLabel } from '../../lib/labels'
 
 const TABS = [
+  { key: 'command', label: 'Command Center' },
   { key: 'tasks', label: '任务中心' },
   { key: 'agents', label: 'Agent 团队' },
   { key: 'tools', label: '工具注册表' },
@@ -21,6 +23,7 @@ const TABS = [
 ] as const
 
 const TAB_CONTENT: Record<(typeof TABS)[number]['key'], (ws: string) => ReactElement> = {
+  command: (ws) => <CommandCenter ws={ws} />,
   tasks: (ws) => <TaskList ws={ws} />,
   agents: (ws) => <AgentList ws={ws} />,
   tools: (ws) => <ToolList ws={ws} />,
@@ -31,7 +34,7 @@ const TAB_CONTENT: Record<(typeof TABS)[number]['key'], (ws: string) => ReactEle
 
 export function AiTeamPage() {
   const ws = useWorkspaceId()
-  const [tab, setTab] = useState<(typeof TABS)[number]['key']>('tasks')
+  const [tab, setTab] = useState<(typeof TABS)[number]['key']>('command')
 
   return (
     <div className="mx-auto max-w-6xl px-8 py-10">

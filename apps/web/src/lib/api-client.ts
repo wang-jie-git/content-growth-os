@@ -255,3 +255,21 @@ export type FeedbackSummaryGroup = {
   tags: { tag: string; count: number }[]
 }
 export type FeedbackSummary = { items: FeedbackSummaryGroup[]; total: number; next_cursor: string | null }
+
+// V1.1 Phase 5 — controlled Director proposals (ADR-0013)
+export type DirectorAction = {
+  key: string
+  label: string
+  workflow_key: string
+  needs_project: boolean
+  needs_content: boolean
+}
+
+export type DirectorProposal = {
+  plan_id: string
+  status: string
+  workflow_key: string
+  workflow_template_version: number
+  workflow_template_sha256: string
+  detail_url: string
+}

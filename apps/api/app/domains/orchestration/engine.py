@@ -610,17 +610,18 @@ def create_plan(
     objective: str,
     project_id: uuid.UUID | None,
     title: str | None = None,
+    content_id: uuid.UUID | None = None,
 ) -> AgentTaskPlan:
     template = WORKFLOWS.get(workflow_key)
     if template is None:
         raise NotFound(f"未知工作流：{workflow_key}")
     snapshot = _snapshot_for_template(db, workspace_id=workspace_id, template=template, user_id=user_id)
     if workflow_key == "script_revision":
-        content_id = _content_id_from(objective)
-        if content_id:
+        resolved_id = content_id or _content_id_from(objective)
+        if resolved_id:
             from app.domains.content import service as content_service
 
-            content = content_service.get_content(db, workspace_id, uuid.UUID(content_id))
+            content = content_service.get_content(db, workspace_id, uuid.UUID(str(resolved_id)))
             before = content_service.create_version(
                 db,
                 workspace_id=workspace_id,

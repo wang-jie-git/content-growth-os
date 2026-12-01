@@ -1,0 +1,233 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Field,
+  Skeleton,
+  StatusPill,
+  formatTime,
+  inputClass,
+} from '../../components/ui/primitives'
+import { request, type DirectorAction, type DirectorProposal, type Page } from '../../lib/api-client'
+import { useAuth } from '../../lib/auth'
+import { proposalBody, proposalError } from '../../lib/director'
+import type { Approval, Plan, Project } from '../../lib/project-types'
+import { Pager } from './EvaluationCenter'
+
+const PAGE = 10
+const PLAN_STATUS_LABELS: Record<string, string> = {
+  awaiting_approval: '等待批准',
+  running: '执行中',
+  succeeded: '已完成',
+  failed: '失败',
+  cancelled: '已取消',
+  paused: '已暂停',
+  planning: '规划中',
+}
+
+export function CommandCenter({ ws }: { ws: string }) {
+  const { workspace } = useAuth()
+  const qc = useQueryClient()
+  const canWrite = Boolean(workspace && workspace.role !== 'viewer')
+  const [action, setAction] = useState('')
+  const [projectId, setProjectId] = useState('')
+  const [contentId, setContentId] = useState('')
+  const [objective, setObjective] = useState('')
+  const [offset, setOffset] = useState(0)
+
+  const actions = useQuery({
+    queryKey: ['director-actions', ws],
+    queryFn: () => request<Page<DirectorAction>>(`/api/v1/workspaces/${ws}/director/actions`),
+  })
+  const projects = useQuery({
+    queryKey: ['projects', ws],
+    queryFn: () => request<Page<Project>>(`/api/v1/workspaces/${ws}/projects?limit=100`),
+  })
+  const plans = useQuery({
+    queryKey: ['director-plans', ws, offset],
+    queryFn: () => request<Page<Plan>>(`/api/v1/workspaces/${ws}/director/plans`, { params: { limit: PAGE, offset } }),
+  })
+  const pendingApprovals = useQuery({
+    queryKey: ['director-pendingApprovals', ws],
+    queryFn: () => request<Page<Approval>>(`/api/v1/workspaces/${ws}/director/approvals`),
+  })
+
+  const selectedAction = actions.data?.items.find((a) => a.key === action)
+  const visibleProjectId =
+    projectId && (projects.data?.items ?? []).some((p) => p.id === projectId && p.status !== 'archived')
+      ? projectId
+      : (projects.data?.items.find((p) => p.status !== 'archived')?.id ?? '')
+  const canSubmit = Boolean(selectedAction && visibleProjectId && objective.trim().length >= 3)
+
+  const create = useMutation({
+    mutationFn: () =>
+      request<DirectorProposal>(`/api/v1/workspaces/${ws}/director/proposals`, {
+        method: 'POST',
+        body: proposalBody(action, objective, visibleProjectId, selectedAction?.needs_content ? contentId : undefined),
+      }),
+    onSuccess: () => {
+      setOffset(0)
+      void qc.invalidateQueries({ queryKey: ['director-plans', ws] })
+      void qc.invalidateQueries({ queryKey: ['director-pendingApprovals', ws] })
+    },
+  })
+  const approve = useMutation({
+    mutationFn: (planId: string) =>
+      request<unknown>(`/api/v1/workspaces/${ws}/plans/${planId}/approve`, { method: 'POST' }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['director-plans', ws] })
+      void qc.invalidateQueries({ queryKey: ['director-pendingApprovals', ws] })
+    },
+  })
+  const cancel = useMutation({
+    mutationFn: (planId: string) =>
+      request<unknown>(`/api/v1/workspaces/${ws}/plans/${planId}/cancel`, { method: 'POST' }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['director-plans', ws] })
+      void qc.invalidateQueries({ queryKey: ['director-pendingApprovals', ws] })
+    },
+  })
+
+  return (
+    <div className="space-y-5">
+      <Card className="border-gold-400/25 bg-gold-400/5 p-4 text-[12.5px] leading-relaxed text-mist-300">
+        <span className="font-medium text-gold-400">受控计划提案，不是自主执行。</span>{' '}
+        目标只会映射到服务端已登记的工作流；创建后等待人工批准，不调用模型、不写业务产物，也不会自动审批或发布。
+      </Card>
+
+      <Card className="p-4">
+        <h2 className="font-display text-[17px] text-mist-100">描述目标</h2>
+        {actions.isLoading ? <Skeleton className="mt-3 h-36" /> : actions.isError ? (
+          <ErrorState error={actions.error} onRetry={() => void actions.refetch()} />
+        ) : (
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <Field label="动作">
+              <select
+                className={inputClass}
+                value={action}
+                onChange={(e) => {
+                  setAction(e.target.value)
+                  setContentId('')
+                }}
+              >
+                <option value="">请选择动作</option>
+                {(actions.data?.items ?? []).map((a) => (
+                  <option key={a.key} value={a.key}>{a.label}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="项目" hint={projects.isError ? '项目列表加载失败，无法创建提案' : undefined}>
+              <select className={inputClass} value={visibleProjectId} onChange={(e) => setProjectId(e.target.value)}>
+                {!visibleProjectId ? <option value="">暂无可选项目</option> : null}
+                {(projects.data?.items ?? []).filter((p) => p.status !== 'archived').map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </Field>
+            {selectedAction?.needs_content ? (
+              <Field label="内容 ID" hint="必须填写该项目下已有内容的 UUID；不会自动选择最新内容">
+                <input className={inputClass} value={contentId} onChange={(e) => setContentId(e.target.value.trim())} placeholder="内容 UUID" />
+              </Field>
+            ) : null}
+            <div className="md:col-span-2">
+              <Field label="目标描述" hint="描述你希望达成的结果；系统不会根据文本猜测未登记的工作流。">
+                <textarea
+                  className={`${inputClass} min-h-24`}
+                  value={objective}
+                  maxLength={2000}
+                  onChange={(e) => setObjective(e.target.value)}
+                  placeholder="例如：为下月通勤裤系列生成一组能引发到店咨询的脚本"
+                />
+              </Field>
+            </div>
+            <div className="flex items-center gap-3 md:col-span-2">
+              {canWrite ? (
+                <Button loading={create.isPending} disabled={!canSubmit} onClick={() => create.mutate()}>
+                  生成计划提案
+                </Button>
+              ) : (
+                <span className="text-[12px] text-fg-muted">只读：创建提案需要 editor 及以上权限</span>
+              )}
+              {selectedAction ? <span className="text-[12px] text-fg-muted">映射到 {selectedAction.workflow_key}</span> : null}
+            </div>
+          </div>
+        )}
+        {create.isError ? (
+          <p className="mt-3 rounded-md border border-ember-500/30 bg-ember-500/5 px-3 py-2 text-[12.5px] text-ember-400">
+            提案未创建：{proposalError(create.error)}
+          </p>
+        ) : null}
+        {create.isSuccess ? (
+          <div className="mt-3 rounded-md border border-moss-400/30 bg-moss-400/5 px-3 py-2 text-[12.5px] text-moss-400">
+            已创建 {PLAN_STATUS_LABELS[create.data.status] ?? create.data.status} 的计划
+            <Link to={`/projects/${visibleProjectId}`} className="ml-2 underline underline-offset-2">去项目页查看与批准</Link>
+            <span className="ml-2 font-mono text-[11px]">模板 SHA {create.data.workflow_template_sha256.slice(0, 12)}</span>
+          </div>
+        ) : null}
+      </Card>
+
+      <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-[17px] text-mist-100">近期计划</h2>
+            <span className="text-[12px] text-fg-muted">共 {plans.data?.total ?? 0} 个</span>
+          </div>
+          {plans.isLoading ? <Skeleton className="h-48" /> : plans.isError ? (
+            <ErrorState error={plans.error} onRetry={() => void plans.refetch()} />
+          ) : (plans.data?.items.length ?? 0) === 0 ? (
+            <EmptyState title="还没有计划" body="从上方选择一个动作并描述目标，生成第一个待批准计划。" />
+          ) : (
+            <div className="space-y-2">
+              {plans.data?.items.map((plan) => (
+                <Card key={plan.id} className="p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[13.5px] text-mist-100">{plan.title}</p>
+                      <p className="mt-1 font-mono text-[11px] text-fg-muted">{plan.workflow_key}</p>
+                    </div>
+                    <StatusPill status={plan.status} label={PLAN_STATUS_LABELS[plan.status] ?? plan.status} />
+                  </div>
+                  <p className="mt-2 line-clamp-2 text-[12.5px] text-mist-300">{plan.objective}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-3 text-[11.5px] text-fg-muted">
+                    <span>{formatTime(plan.created_at)}</span>
+                    {plan.workflow_template_sha256 ? <span className="font-mono">模板 SHA {plan.workflow_template_sha256.slice(0, 10)}</span> : null}
+                    {plan.project_id ? <Link to={`/projects/${plan.project_id}`} className="text-ember-400 hover:underline">打开项目</Link> : null}
+                  </div>
+                  {canWrite && plan.status === 'awaiting_approval' && plan.project_id ? (
+                    <div className="mt-3 flex items-center gap-2">
+                      <Button size="sm" loading={approve.isPending} onClick={() => approve.mutate(plan.id)}>批准并执行</Button>
+                      <Button size="sm" variant="outline" loading={cancel.isPending} onClick={() => cancel.mutate(plan.id)}>取消计划</Button>
+                    </div>
+                  ) : null}
+                </Card>
+              ))}
+              <Pager total={plans.data?.total ?? 0} offset={offset} limit={PAGE} onChange={setOffset} />
+            </div>
+          )}
+          {approve.isError ? <p className="text-[12px] text-ember-400">批准失败：{proposalError(approve.error)}</p> : null}
+          {cancel.isError ? <p className="text-[12px] text-ember-400">取消失败：{proposalError(cancel.error)}</p> : null}
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="font-display text-[17px] text-mist-100">待处理审批</h2>
+          {pendingApprovals.isLoading ? <Skeleton className="h-36" /> : pendingApprovals.isError ? (
+            <ErrorState error={pendingApprovals.error} onRetry={() => void pendingApprovals.refetch()} />
+          ) : (pendingApprovals.data?.items.length ?? 0) === 0 ? (
+            <Card className="p-5 text-[13px] text-mist-300">当前没有待批准的计划。</Card>
+          ) : (
+            pendingApprovals.data?.items.map((a) => (
+              <Card key={a.id} className="p-3.5 text-[12.5px]">
+                <p className="text-mist-100">{a.title}</p>
+                <p className="mt-1 text-fg-muted">{formatTime(a.created_at)}</p>
+              </Card>
+            ))
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}

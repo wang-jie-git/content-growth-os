@@ -82,6 +82,13 @@ V1.0 保留以下能力：
 - 该阶段未交付：Director Plan-and-Execute、写手—质检自动 Revision Loop、自然语言 Workflow H、23-Agent 角色补齐、AI Command Center。固定拓扑仍由服务端代码登记，不开放任意 DAG 或模板上传。
 
 
+**V1.1 Phase 5 — AI Director 受控计划提案与 Command Center：已落地，仍不是动态编排。**
+
+- 按 ADR-0013 增加 `POST /workspaces/{id}/director/proposals`：从封闭动作枚举选择服务端已登记工作流，创建绑定模板快照的 `awaiting_approval` 计划；不新增表或迁移。
+- 提案不调用模型、不产生 `ai_tasks`、不批准或执行业务动作；批准仍走既有计划审批门禁。
+- AI 内容团队新增 Command Center：创建提案、查看近期计划与待处理审批，并跳转既有计划详情处理。
+- 仍未交付：Director 动态任务图、并行分支自动规划、自动 Revision Loop、Workflow H、23-Agent 团队、AI Settings 与 Knowledge & Memory 管理台。
+
 **V1.1 Phase 4B — AI 控制台的只读/受控入口：已落地，仍不是完整 §27.15 控制台。**
 
 - 按 ADR-0012 在 AI 内容团队加入评测中心、Skills 库与反馈汇总；不新增表，不新增 API。

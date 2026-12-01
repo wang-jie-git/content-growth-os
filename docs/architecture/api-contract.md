@@ -94,6 +94,27 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 - 同一审核结论只能发起一次返修；重复请求返回 `409`。当前**不会自动重跑审核**，返修后必须重新质检新版本才能进入下一轮；最多 3 轮。用户 `note` 只写入审计，不进入模型指令；模型仅接收服务端审核证据。
 - 该能力不包含 Director 动态规划、自动 Revision Loop、Workflow H 或 23-Agent 完整团队；这些仍属 V1.1+ 路线（见 ADR-0008 / ADR-0011）。
 
+## AI Director 受控提案（V1.1 Phase 5）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/workspaces/{id}/director/actions` | 封闭动作目录；`viewer+`；每项含 `key`、`label`、`workflow_key`、`needs_project`、`needs_content` |
+| POST | `/workspaces/{id}/director/proposals` | 创建待批准计划提案（`201`）；`editor+`；见下方请求体 |
+| GET | `/workspaces/{id}/director/plans?limit=&offset=` | 工作区全部计划，按创建时间倒序；`viewer+`；`total` 为真实条数 |
+| GET | `/workspaces/{id}/director/approvals` | 待处理的计划审批；`viewer+`；最多 50 条 |
+
+请求体：
+```json
+{"action": "script", "objective": "为下月通勤裤系列写一组脚本", "project_id": "<UUID>", "content_id": "<可选 UUID>"}
+```
+
+- `action` 只允许 `strategy`、`topics`、`script`、`production`、`growth_review`、`diagnose`、`knowledge`、`script_review`；非法值返回 `422`，`details.allowed_actions` 列出可用动作。
+- `project_id` 除 `script_review` 外为必填；不属于当前工作区返回 `404`，已归档项目返回 `409`。
+- `script_review` 必须提供 `content_id`，且内容必须属于指定项目；服务端把该 ID 直接交给计划引擎，不从「最新内容」推断。
+- 提案只映射到服务端已登记的 `WORKFLOWS` 并绑定不可变模板快照；客户端不能提交 `workflow_key`、步骤、依赖、Agent、模板 ID 或 SHA。响应 `status=awaiting_approval`。
+- **创建提案不调用模型、不产生 `ai_tasks`、不批准或发布**。批准仍调用既有 `POST /plans/{plan_id}/approve`，执行复用既有计划节点和 `ai_tasks`。
+- 这是受控提案入口，不是 Director 动态规划或 Workflow H；任意任务图、自动返修与跨项目日程编排仍属 V1.1+ 后续范围。
+
 ## 工作台（Phase 10）
 | 方法 | 路径 | 说明 |
 |---|---|---|
