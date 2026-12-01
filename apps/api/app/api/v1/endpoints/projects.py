@@ -33,6 +33,8 @@ from app.domains.projects.schemas import (
     ProjectOut,
     ProjectPatch,
     ProjectStatusIn,
+    RevisionRequestIn,
+    RevisionSuggestionOut,
     StrategyOut,
     StrategyUpdate,
 )
@@ -231,6 +233,22 @@ def cancel_plan(plan_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> PlanDetailOut:
     return _plan_detail(db, ctx.workspace.id, plan_id)
 
 
+@router.post("/plans/{plan_id}/revisions", response_model=PlanDetailOut)
+def create_plan_revision(
+    plan_id: uuid.UUID, payload: RevisionRequestIn, db: DbSession, ctx: WsCtx
+) -> PlanDetailOut:
+    """Human-approved repair round for an audited script plan.
+
+    Only an explicit ``revise`` verdict on a finished plan can create the node. The
+    model response becomes a new draft version; it never approves or publishes.
+    """
+    ctx.require("editor")
+    engine.create_revision(
+        db, workspace_id=ctx.workspace.id, plan_id=plan_id, user_id=ctx.user.id, note=payload.note
+    )
+    return _plan_detail(db, ctx.workspace.id, plan_id)
+
+
 @router.get("/projects/{project_id}/plans", response_model=Page[PlanOut])
 def list_plans(project_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Page[PlanOut]:
     service.get_project(db, ctx.workspace.id, project_id)
@@ -270,6 +288,18 @@ def _plan_detail(db: DbSession, workspace_id: uuid.UUID, plan_id: uuid.UUID) -> 
             select(AgentApprovalRequest).where(AgentApprovalRequest.plan_id == plan_id).order_by(AgentApprovalRequest.created_at)
         )
     )
+    workflow_template = None
+    if plan.workflow_template_id is not None:
+        row = engine.get_workflow_version(db, workspace_id, plan.workflow_template_id)
+        engine._verify_template_binding(row, plan.workflow_template_sha256)
+        workflow_template = {
+            "id": row.id,
+            "workflow_key": row.workflow_key,
+            "version": row.version,
+            "content_sha256": row.content_sha256,
+            "source": row.source,
+        }
+    suggestion = engine.plan_revision_suggestion(db, workspace_id, plan_id)
     return PlanDetailOut(
         plan=PlanOut.model_validate(plan),
         nodes=[
@@ -289,4 +319,6 @@ def _plan_detail(db: DbSession, workspace_id: uuid.UUID, plan_id: uuid.UUID) -> 
             for n in nodes
         ],
         approvals=[ApprovalOut.model_validate(a) for a in approvals],
+        workflow_template=workflow_template,
+        revision_suggestion=RevisionSuggestionOut(**suggestion) if suggestion is not None else None,
     )

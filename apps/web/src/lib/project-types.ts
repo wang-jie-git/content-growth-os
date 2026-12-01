@@ -106,6 +106,8 @@ export type Plan = {
   id: string
   project_id: string | null
   workflow_key: string
+  workflow_template_id: string | null
+  workflow_template_sha256: string | null
   title: string
   objective: string
   status: string
@@ -128,7 +130,34 @@ export type Approval = {
   created_at: string
 }
 
-export type PlanDetail = { plan: Plan; nodes: PlanNode[]; approvals: Approval[] }
+export type WorkflowTemplate = {
+  id: string
+  workflow_key: string
+  version: number
+  content_sha256: string
+  source: string
+}
+
+export type RevisionSuggestion = {
+  eligible: boolean
+  verdict: string
+  rounds_used: number
+  max_rounds: number
+  next_round: number | null
+  reason: string
+  content_id: string | null
+  content_status: string | null
+  latest_revision_node: string | null
+  latest_revision_node_id: string | null
+}
+
+export type PlanDetail = {
+  plan: Plan
+  nodes: PlanNode[]
+  approvals: Approval[]
+  workflow_template: WorkflowTemplate | null
+  revision_suggestion: RevisionSuggestion | null
+}
 
 export const PLATFORM_LABELS: Record<string, string> = {
   xiaohongshu: '小红书',

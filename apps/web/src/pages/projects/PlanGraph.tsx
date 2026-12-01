@@ -30,20 +30,24 @@ export function PlanGraph({
   data,
   onApprove,
   onResume,
+  onRevision,
   approving,
   resuming,
+  revising,
   error,
   onOpenStrategy,
 }: {
   data: PlanDetail
   onApprove: () => void
   onResume: () => void
+  onRevision: (note: string | null) => void
   approving: boolean
   resuming: boolean
+  revising: boolean
   error: Error | null
   onOpenStrategy: () => void
 }) {
-  const { plan, nodes } = data
+  const { plan, nodes, workflow_template: template, revision_suggestion: revision } = data
   const st = PLAN_STATUS[plan.status] ?? { tone: 'queued', label: plan.status }
 
   return (
@@ -63,6 +67,11 @@ export function PlanGraph({
             {workflowLabel(plan.workflow_key) || '计划'} · 创建 {formatTime(plan.created_at)}
             {plan.finished_at ? ` · 结束 ${formatTime(plan.finished_at)}` : ''}
           </p>
+          {template ? (
+            <p className="mt-0.5 font-mono text-[10.5px] text-fg-muted" title={template.content_sha256}>
+              模板 v{template.version} · SHA {template.content_sha256.slice(0, 12)}
+            </p>
+          ) : null}
         </div>
         <div className="flex gap-2">
           {plan.status === 'awaiting_approval' ? (
@@ -73,6 +82,19 @@ export function PlanGraph({
           {plan.status === 'failed' || plan.status === 'running' ? (
             <Button size="sm" variant="outline" onClick={onResume} loading={resuming}>
               继续执行未完成步骤
+            </Button>
+          ) : null}
+          {revision?.eligible ? (
+            <Button
+              size="sm"
+              variant="outline"
+              loading={revising}
+              onClick={() => {
+                const note = window.prompt(`按审核意见返修（第 ${revision.rounds_used + 1} / ${revision.max_rounds} 轮）\n可填写给写手的备注：`)
+                if (note !== null) onRevision(note.trim() || null)
+              }}
+            >
+              按审核意见返修
             </Button>
           ) : null}
           {plan.status === 'succeeded' ? (
@@ -86,6 +108,12 @@ export function PlanGraph({
       {plan.status === 'awaiting_approval' ? (
         <p className="mt-3 rounded-lg border border-gold-400/25 bg-gold-400/5 p-3 text-[12.5px] text-gold-400">
           计划批准前不会调用任何模型。批准后按依赖顺序执行，每一步都是一个可在任务中心追踪的 AI 任务。
+        </p>
+      ) : null}
+      {revision && !revision.eligible && revision.verdict === 'revise' ? (
+        <p className="mt-3 rounded-lg border border-ink-700 p-3 text-[12px] text-mist-300">
+          当前不能返修：{revision.reason}
+          {revision.rounds_used > 0 ? `（已用 ${revision.rounds_used} / ${revision.max_rounds} 轮）` : ''}
         </p>
       ) : null}
       {error ? <p className="mt-2 text-[12px] text-ember-400">{error.message}</p> : null}

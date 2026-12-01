@@ -110,6 +110,15 @@ export function ProjectDetailPage() {
     },
   })
 
+  const revisePlan = useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string | null }) =>
+      request<PlanDetail>(`/api/v1/workspaces/${ws}/plans/${id}/revisions`, { method: 'POST', body: { note } }),
+    onSuccess: (d) => {
+      void qc.invalidateQueries({ queryKey: ['plan', ws, d.plan.id] })
+      refreshAll()
+    },
+  })
+
   if (detail.isLoading) return <div className="mx-auto max-w-6xl px-8 py-10"><Skeleton className="h-72" /></div>
   if (detail.isError) return <div className="mx-auto max-w-6xl px-8 py-10"><ErrorState error={detail.error} onRetry={() => void detail.refetch()} /></div>
 
@@ -221,9 +230,11 @@ export function ProjectDetailPage() {
               data={plan.data}
               onApprove={() => approvePlan.mutate(plan.data!.plan.id)}
               onResume={() => resumePlan.mutate(plan.data!.plan.id)}
+              onRevision={(note) => revisePlan.mutate({ id: plan.data!.plan.id, note })}
               approving={approvePlan.isPending}
               resuming={resumePlan.isPending}
-              error={(approvePlan.error ?? resumePlan.error) as Error | null}
+              revising={revisePlan.isPending}
+              error={(approvePlan.error ?? resumePlan.error ?? revisePlan.error) as Error | null}
               onOpenStrategy={() => setTab('strategy')}
             />
           ) : null}

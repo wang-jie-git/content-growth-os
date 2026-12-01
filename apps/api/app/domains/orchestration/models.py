@@ -31,6 +31,27 @@ PLAN_STATUSES = ("planning", "awaiting_approval", "running", "paused", "succeede
 NODE_STATUSES = ("pending", "queued", "running", "succeeded", "failed", "skipped", "cancelled", "waiting_human")
 
 
+class AgentWorkflowVersion(Base, TimestampMixin):
+    """Immutable snapshot of a server-registered workflow topology (ADR-0011)."""
+
+    __tablename__ = "agent_workflow_versions"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "workflow_key", "version", name="uq_workflow_ws_key_version"),
+        CheckConstraint("version > 0", name="ck_workflow_version_positive"),
+        Index("ix_workflow_versions_ws_key", "workspace_id", "workflow_key", "version"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = fk("workspaces.id", ondelete="CASCADE")
+    workflow_key: Mapped[str] = mapped_column(String(48), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    steps_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    revision_policy_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    source: Mapped[str] = mapped_column(String(24), default="builtin", nullable=False)
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True, ondelete="SET NULL")
+
+
 class AgentTaskPlan(Base, TimestampMixin):
     __tablename__ = "agent_task_plans"
     __table_args__ = (
@@ -45,6 +66,10 @@ class AgentTaskPlan(Base, TimestampMixin):
     workspace_id: Mapped[uuid.UUID] = fk("workspaces.id", ondelete="CASCADE")
     project_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     workflow_key: Mapped[str] = mapped_column(String(48), nullable=False)
+    workflow_template_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agent_workflow_versions.id", ondelete="SET NULL"), nullable=True
+    )
+    workflow_template_sha256: Mapped[str | None] = mapped_column(String(64))
     title: Mapped[str] = mapped_column(String(240), nullable=False)
     objective: Mapped[str] = mapped_column(Text, default="", nullable=False)
     plan_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)

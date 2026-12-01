@@ -168,6 +168,8 @@ class PlanOut(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID | None
     workflow_key: str
+    workflow_template_id: uuid.UUID | None
+    workflow_template_sha256: str | None
     title: str
     objective: str
     status: str
@@ -178,7 +180,34 @@ class PlanOut(BaseModel):
     finished_at: datetime | None
 
 
+class WorkflowTemplateOut(BaseModel):
+    id: uuid.UUID
+    workflow_key: str
+    version: int
+    content_sha256: str
+    source: str
+
+
+class RevisionSuggestionOut(BaseModel):
+    eligible: bool
+    verdict: str
+    rounds_used: int
+    max_rounds: int
+    next_round: int | None
+    reason: str
+    content_id: str | None
+    content_status: str | None
+    latest_revision_node: str | None
+    latest_revision_node_id: str | None
+
+
+class RevisionRequestIn(BaseModel):
+    note: str | None = Field(default=None, max_length=1000)
+
+
 class PlanDetailOut(BaseModel):
     plan: PlanOut
     nodes: list[NodeOut]
     approvals: list[ApprovalOut]
+    workflow_template: WorkflowTemplateOut | None = None
+    revision_suggestion: RevisionSuggestionOut | None = None
