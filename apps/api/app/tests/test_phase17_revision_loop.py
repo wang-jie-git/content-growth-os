@@ -82,6 +82,7 @@ def test_initial_audit_pauses_before_any_revision(content_ctx, monkeypatch: pyte
         "max_rounds": 1,
         "awaiting_decision": True,
         "last_verdict": "revise",
+        "automatic_revision": False,
         "stop_reason": None,
     }
     with SessionLocal() as db:
@@ -246,7 +247,10 @@ def test_loop_template_validation_fails_closed() -> None:
     # Omitting re_review_node is a legacy two-node policy and cannot apply to the
     # three-node loop, whose re-review would otherwise never be gated.
     incomplete = engine.WorkflowTemplate(
-        key=base.key, title=base.title, steps=base.steps, revision_policy=missing_re_review
+        key=base.key,
+        title=base.title,
+        steps=base.steps,
+        revision_policy=missing_re_review,
     )
     with pytest.raises(Conflict):
         engine._validate_topology(engine._topology_payload(engine._template_payload(incomplete)))

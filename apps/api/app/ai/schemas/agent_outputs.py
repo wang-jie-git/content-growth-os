@@ -451,7 +451,12 @@ class DirectorActionProposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: str = Field(
-        description="仅限 strategy / topics / script / production / growth_review / diagnose / knowledge / calendar / audience"
+        description=(
+            "仅限 director.ACTIONS 中已登记的动作：strategy / topics / script / production / "
+            "growth_review / diagnose / knowledge / script_review / audience / calendar / "
+            "experiment / visual / repurpose / platform_format / community / quality_audit / "
+            "trend_research / competitor_analysis"
+        )
     )
     objective: str = Field(description="执行目标")
     reason: str = Field(description="为什么选择这个已登记动作")

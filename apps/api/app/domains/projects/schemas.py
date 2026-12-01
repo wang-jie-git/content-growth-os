@@ -178,6 +178,7 @@ class PlanOut(BaseModel):
     warnings: list[str]
     created_at: datetime
     finished_at: datetime | None
+    auto_revision_at: datetime | None = None
 
 
 class WorkflowTemplateOut(BaseModel):
@@ -195,6 +196,7 @@ class LoopSummaryOut(BaseModel):
     max_rounds: int
     awaiting_decision: bool
     last_verdict: str | None
+    automatic_revision: bool = False
     stop_reason: str | None
 
 
@@ -214,6 +216,9 @@ class RevisionSuggestionOut(BaseModel):
 
 class RevisionRequestIn(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
+    # Explicit, human confirmation that the *current audited draft* may be revised
+    # once without another click. Required for the automatic one-round mode.
+    auto_revise: bool = False
 
 
 class PlanDetailOut(BaseModel):

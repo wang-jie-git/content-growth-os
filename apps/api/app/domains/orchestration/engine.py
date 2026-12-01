@@ -13,6 +13,7 @@ Design decisions that matter:
 
 from __future__ import annotations
 
+import decimal
 import hashlib
 import json
 import uuid
@@ -281,6 +282,7 @@ WORKFLOWS: dict[str, WorkflowTemplate] = {
             "revision_node": "revision",
             "re_review_node": "re_review",
             "max_rounds": 1,
+            "auto_revision_rounds": 1,
         },
     ),
     # ---------------------------------------------------------------- §27.3 specialist workflows
@@ -408,6 +410,62 @@ WORKFLOWS: dict[str, WorkflowTemplate] = {
             ),
         ),
     ),
+    "trend_research": WorkflowTemplate(
+        key="trend_research",
+        title="趋势与选题研究",
+        steps=(
+            StepTemplate(
+                key="trends",
+                label="检索趋势并区分事实与头脑风暴",
+                agent_key="trend_researcher",
+                task_type="trend_research",
+                with_brand=True,
+                with_project=True,
+            ),
+        ),
+    ),
+    "competitor_analysis": WorkflowTemplate(
+        key="competitor_analysis",
+        title="参考账号分析",
+        steps=(
+            StepTemplate(
+                key="competitors",
+                label="分析公开参考材料（不复制原表达）",
+                agent_key="competitor_analyst",
+                task_type="competitor_analysis",
+                with_brand=True,
+                with_project=True,
+            ),
+        ),
+    ),
+    "director_brief": WorkflowTemplate(
+        key="director_brief",
+        title="内容总监工作简报",
+        steps=(
+            StepTemplate(
+                key="brief",
+                label="生成仅待人工批准的工作简报",
+                agent_key="content_director",
+                task_type="content_director_proposal",
+                with_brand=True,
+                with_project=True,
+            ),
+        ),
+    ),
+    "strategy_quality_review": WorkflowTemplate(
+        key="strategy_quality_review",
+        title="内容策略质量复核",
+        steps=(
+            StepTemplate(
+                key="strategy_review",
+                label="复核现有策略",
+                agent_key="content_auditor",
+                task_type="strategy_review",
+                with_brand=True,
+                with_project=True,
+            ),
+        ),
+    ),
     "ai_quality_audit": WorkflowTemplate(
         key="ai_quality_audit",
         title="AI 质量审计",
@@ -456,6 +514,12 @@ def _topology_payload(payload: dict[str, Any]) -> dict[str, Any]:
     return json.loads(_normalized(payload))
 
 
+def _policy_keys(policy: dict[str, Any]) -> set[str]:
+    # The opt-in automation flag belongs to the immutable loop snapshot, so it is a
+    # valid policy key even when its value is 0 (disabled).
+    return set(policy) - {"auto_revision_rounds"}
+
+
 def _validate_topology(payload: dict[str, Any]) -> None:
     """Fail closed on malformed or ambiguous topology; never repair it silently."""
     payload = _topology_payload(payload)
@@ -498,12 +562,26 @@ def _validate_topology(payload: dict[str, Any]) -> None:
         visit(key)
     if not policy:
         return
-    if set(policy) not in (REVISION_POLICY_KEYS, LOOP_REVISION_POLICY_KEYS) or policy.get("enabled") is not True:
+    if (
+        _policy_keys(policy) not in (REVISION_POLICY_KEYS, LOOP_REVISION_POLICY_KEYS)
+        or policy.get("enabled") is not True
+    ):
         raise Conflict("返修策略字段不完整或未启用")
+    auto_rounds = policy.get("auto_revision_rounds", 0)
+    if not isinstance(auto_rounds, int) or isinstance(auto_rounds, bool) or auto_rounds not in (0, 1):
+        raise Conflict("自动返修只允许关闭或 1 轮")
+    if auto_rounds and "re_review_node" not in policy:
+        raise Conflict("自动返修必须声明复查节点，以便人工抽查")
+    # A template may advertise support for at most one automatic round, but only
+    # the plan-level approval stamp opts a specific plan in.
     if policy.get("audit_node") not in known or policy.get("revision_node") not in known:
         raise Conflict("返修策略必须引用本模板中的审核与返修节点")
     if "re_review_node" in policy and policy["re_review_node"] not in known:
         raise Conflict("循环返修策略必须引用模板中的复查节点")
+    if auto_rounds:
+        re_review = next(step for step in steps if step["key"] == policy["re_review_node"])
+        if policy["revision_node"] not in (re_review.get("depends_on") or []):
+            raise Conflict("自动返修复查节点必须依赖返修节点")
     rounds = policy.get("max_rounds")
     if not isinstance(rounds, int) or isinstance(rounds, bool) or not 1 <= rounds <= MAX_REVISION_ROUNDS:
         raise Conflict(f"返修轮次上限必须为 1–{MAX_REVISION_ROUNDS}")
@@ -687,16 +765,41 @@ def plan_loop_summary(db: Session, workspace_id: uuid.UUID, plan: AgentTaskPlan)
         and not (revision.metadata_json or {}).get("approved_by")
     )
     waiting = plan.status == "paused" or legacy_pause
+    # An explicitly pre-approved revision is the plan's single opt-in automatic
+    # round; it must not be mistaken for a human decision gate after the first audit.
+    automatic_pending = (
+        revision is not None
+        and revision.status == "pending"
+        and _revision_is_approved(plan, revision)
+    )
     if plan.status == "cancelled":
         stage, decision, reason = "cancelled", False, "计划已取消"
+    elif (
+        waiting
+        and audited
+        and re_review is not None
+        and re_review.status == "succeeded"
+        and plan.auto_revision_at is not None
+    ):
+        stage, decision = "human_spot_check", False
+        reason = "自动返修已完成并复查；需人工抽查后决定是否继续或批准内容"
     elif plan.status == "failed":
         stage, decision, reason = "failed", False, "循环中有步骤失败"
     elif review is not None and review.status in ("pending", "queued", "running"):
         stage, decision, reason = "initial_review", False, "等待首轮审核"
     elif review is not None and review.status != "succeeded":
         stage, decision, reason = "stopped", False, "首轮审核未成功"
-    elif waiting and audited and verdict == "revise" and revision is not None and revision.status == "pending":
+    elif (
+        waiting
+        and audited
+        and verdict == "revise"
+        and revision is not None
+        and revision.status == "pending"
+        and not automatic_pending
+    ):
         stage, decision, reason = "revision_decision", True, "审核要求修改；需人工决定是否返修"
+    elif waiting and audited and automatic_pending:
+        stage, decision, reason = "revision", False, "已获批的自动返修等待执行（仅 1 轮）"
     elif waiting and audited:
         stage, decision, reason = "awaiting_next_cycle", False, "本轮审核已完成；是否返修需人工另建计划"
     elif waiting:
@@ -708,8 +811,8 @@ def plan_loop_summary(db: Session, workspace_id: uuid.UUID, plan: AgentTaskPlan)
     elif re_review is not None and re_review.status in ("pending", "queued", "running"):
         stage, decision, reason = "re_review", False, "返修稿等待复查"
     elif re_review is not None and re_review.status == "succeeded" and waiting:
-        stage, decision = "awaiting_next_cycle", False
-        reason = "本轮返修与复查已完成；是否继续需人工另建计划"
+        stage, decision = "human_spot_check", False
+        reason = "自动返修已完成并复查；需人工抽查后决定是否继续或批准内容"
     else:
         stage, decision, reason = "stopped", False, "返修循环已停止"
     return {
@@ -719,12 +822,28 @@ def plan_loop_summary(db: Session, workspace_id: uuid.UUID, plan: AgentTaskPlan)
         "max_rounds": int(policy["max_rounds"]),
         "awaiting_decision": decision,
         "last_verdict": verdict,
-        "stop_reason": None if decision or stage in ("initial_review", "revision", "re_review") else reason,
+        "automatic_revision": bool(policy.get("auto_revision_rounds")) and plan.auto_revision_at is not None,
+        "stop_reason": (
+            None
+            if decision or stage in ("initial_review", "revision", "re_review", "human_spot_check")
+            else reason
+        ),
     }
 
 
+def _revision_is_approved(plan: AgentTaskPlan, node: AgentTaskNode) -> bool:
+    marker = node.metadata_json or {}
+    if not marker.get("approved_by"):
+        return False
+    if not marker.get("auto_approved"):
+        return True
+    # An auto-approved marker is only honoured for a plan whose approval explicitly
+    # opted into one automatic round. Hand-added rounds never carry auto_approved.
+    return plan.auto_revision_at is not None
+
+
 def _finish_loop_review(db: Session, plan: AgentTaskPlan, template: WorkflowTemplate) -> None:
-    """Pause after each audit; a revise verdict is evidence, never an automatic trigger."""
+    """Pause after an audit unless this plan's single automatic round is pre-approved."""
     policy = template.revision_policy
     nodes = plan_nodes(db, plan.id)
     re_review = next((n for n in nodes if n.key == policy.get("re_review_node")), None)
@@ -740,7 +859,7 @@ def _finish_loop_review(db: Session, plan: AgentTaskPlan, template: WorkflowTemp
     # An audit may finish in the same call as the revision it belongs to. Wait for
     # re-review (and never auto-revise a second time); a pause before the human
     # revision is valid only while that node has no approval marker.
-    if not re_review_done and revision is not None and (revision.metadata_json or {}).get("approved_by"):
+    if not re_review_done and revision is not None and _revision_is_approved(plan, revision):
         return
     if plan.status != "running":
         return
@@ -986,6 +1105,8 @@ def create_plan(
     project_id: uuid.UUID | None,
     title: str | None = None,
     content_id: uuid.UUID | None = None,
+    auto_revision_at: datetime | None = None,
+    auto_revision_estimate: str | None = None,
 ) -> AgentTaskPlan:
     template = WORKFLOWS.get(workflow_key)
     if template is None:
@@ -1015,6 +1136,7 @@ def create_plan(
                 source="review_submission",
             )
             objective = f"{objective}\n审核版本ID：{before.id}"
+    auto_revision = auto_revision_at if template.revision_policy.get("auto_revision_rounds") == 1 else None
     plan = AgentTaskPlan(
         workspace_id=workspace_id,
         project_id=project_id,
@@ -1024,6 +1146,12 @@ def create_plan(
         title=title or template.title,
         objective=objective,
         status="awaiting_approval",
+        auto_revision_at=auto_revision,
+        auto_revision_estimate=(
+            decimal.Decimal(auto_revision_estimate)
+            if auto_revision is not None and auto_revision_estimate is not None
+            else None
+        ),
         created_by=user_id,
     )
     db.add(plan)
@@ -1031,6 +1159,13 @@ def create_plan(
     for idx, step in enumerate(template.steps):
         if step.agent_key not in AGENTS:
             raise Conflict(f"工作流 {workflow_key} 引用了未注册的 Agent：{step.agent_key}")
+        # The auto-approved marker is bound to the immutably snapshotted revision
+        # node only; later hand-added rounds always go through the explicit endpoint.
+        revision_metadata = (
+            {"approved_by": str(user_id), "approved_at": auto_revision.isoformat(), "auto_approved": True}
+            if auto_revision is not None and step.key == template.revision_policy.get("revision_node")
+            else {}
+        )
         db.add(
             AgentTaskNode(
                 workspace_id=workspace_id,
@@ -1042,6 +1177,7 @@ def create_plan(
                 depends_on=list(step.depends_on),
                 sort_order=idx,
                 status="pending",
+                metadata_json=revision_metadata,
             )
         )
     db.add(
@@ -1069,7 +1205,7 @@ def create_plan(
         entity_type="agent_task_plan",
         entity_id=plan.id,
         actor_user_id=user_id,
-        metadata={"workflow": workflow_key},
+        metadata={"workflow": workflow_key, "auto_revision": auto_revision is not None},
     )
     db.commit()
     return plan
@@ -1088,7 +1224,21 @@ def approve_plan(
             AgentTaskPlan.workspace_id == workspace_id,
             AgentTaskPlan.status == "awaiting_approval",
         )
-        .values(status="running", approved_at=datetime.now(UTC), approved_by=user_id, last_progress_at=datetime.now(UTC))
+        .values(
+            status="running",
+            approved_at=datetime.now(UTC),
+            approved_by=user_id,
+            last_progress_at=datetime.now(UTC),
+            # Fresh server timestamp is the proof of approval for this exact draft.
+            auto_revision_at=(
+                datetime.now(UTC)
+                if db.scalar(
+                    select(AgentTaskPlan.auto_revision_at).where(AgentTaskPlan.id == plan.id)
+                )
+                is not None
+                else None
+            ),
+        )
     ).rowcount
     if not claimed:
         db.rollback()
@@ -1099,6 +1249,11 @@ def approve_plan(
     plan.approved_at = datetime.now(UTC)
     plan.approved_by = user_id
     plan.last_progress_at = datetime.now(UTC)
+    if plan.auto_revision_at is not None:
+        plan.auto_revision_at = datetime.now(UTC)
+        # The budget was checked once when the proposal (plan draft) was created.
+        # Approval proves a human accepted that estimate and this exact draft; it
+        # never silently widens the allowance.
     for req in _pending_approvals(db, plan_id):
         if req.approval_type == "plan_approval":
             req.status = "approved"
@@ -1112,7 +1267,7 @@ def approve_plan(
         entity_type="agent_task_plan",
         entity_id=plan.id,
         actor_user_id=user_id,
-        metadata={"note": note},
+        metadata={"note": note, "automatic_revision": plan.auto_revision_at is not None},
     )
     db.commit()
     return plan
@@ -1159,7 +1314,7 @@ def _ready_nodes(db: Session, plan: AgentTaskPlan, template: WorkflowTemplate | 
             continue
         # A bounded loop's revision is a human decision, not ordinary DAG readiness.
         # Without the approval marker it must remain pending even when audit succeeds.
-        if loop_revision and node.key == policy["revision_node"] and not (node.metadata_json or {}).get("approved_by"):
+        if loop_revision and node.key == policy["revision_node"] and not _revision_is_approved(plan, node):
             continue
         deps = [by_key[d] for d in node.depends_on if d in by_key]
         if all(d.status in TERMINAL_NODE for d in deps):

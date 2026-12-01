@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.errors import Conflict, NotFound, ValidationFailed
+from app.core.errors import BudgetExceeded, Conflict, NotFound, ValidationFailed
 from app.domains import audit
 from app.domains.content import service as content_service
 from app.domains.orchestration import engine
@@ -40,6 +41,10 @@ DirectorAction = Literal[
     "platform_format",
     "community",
     "quality_audit",
+    "trend_research",
+    "competitor_analysis",
+    "director_brief",
+    "strategy_quality_review",
 ]
 
 
@@ -69,6 +74,10 @@ ACTIONS: dict[str, ActionSpec] = {
     "platform_format": ActionSpec("platform_format", needs_content=True),
     "community": ActionSpec("community_insight"),
     "quality_audit": ActionSpec("ai_quality_audit"),
+    "trend_research": ActionSpec("trend_research"),
+    "competitor_analysis": ActionSpec("competitor_analysis"),
+    "director_brief": ActionSpec("director_brief", needs_project=False),
+    "strategy_quality_review": ActionSpec("strategy_quality_review"),
 }
 
 CONTENT_ACTION_LABELS = {
@@ -89,6 +98,7 @@ def create_proposal(
     objective: str,
     project_id: uuid.UUID | None = None,
     content_id: uuid.UUID | None = None,
+    auto_revise: bool = False,
 ) -> AgentTaskPlan:
     spec = ACTIONS.get(action)
     if spec is None:
@@ -96,6 +106,7 @@ def create_proposal(
     if spec.needs_project and project_id is None:
         raise ValidationFailed("该动作需要指定项目", details={"action": action})
     project = project_service.get_project(db, workspace_id, project_id) if project_id else None
+    estimate: str | None = None
     if project is not None and project.status == "archived":
         raise Conflict("项目已归档，不能创建计划")
     if not spec.needs_content:
@@ -116,6 +127,19 @@ def create_proposal(
         content = content_service.get_content(db, workspace_id, content_id)
         if content.project_id != project_id:
             raise NotFound("内容不属于指定项目")
+        if auto_revise and action != "script_revision_loop":
+            raise ValidationFailed("自动返修仅适用于有界返修循环", details={"action": action})
+        if auto_revise:
+            from app.ai.agent_registry import get_agent
+            from app.domains.identity.ai_budget import evaluate
+            from app.domains.identity.models import Workspace
+
+            estimate = str(get_agent("script_writer").max_tokens)
+            gateway = evaluate(db, db.get(Workspace, workspace_id), agent_key="script_writer")
+            if not gateway.allowed:
+                raise BudgetExceeded(
+                    f"自动返修预算闸门未通过：{gateway.message}", details=gateway.details
+                )
         plan = engine.create_plan(
             db,
             workspace_id=workspace_id,
@@ -125,6 +149,8 @@ def create_proposal(
             project_id=project_id,
             title=f"{project.name} · {CONTENT_ACTION_LABELS.get(action, action)}",
             content_id=content.id,
+            auto_revision_at=datetime.now(UTC) if auto_revise else None,
+            auto_revision_estimate=estimate,
         )
     audit.record(
         db,
@@ -133,7 +159,13 @@ def create_proposal(
         entity_type="agent_task_plan",
         entity_id=plan.id,
         actor_user_id=user_id,
-        metadata={"action": action, "workflow": spec.workflow_key, "project_id": str(project_id) if project_id else None},
+        metadata={
+            "action": action,
+            "workflow": spec.workflow_key,
+            "project_id": str(project_id) if project_id else None,
+            "auto_revise": auto_revise,
+            "auto_revision_estimate": estimate,
+        },
     )
     db.commit()
     return plan

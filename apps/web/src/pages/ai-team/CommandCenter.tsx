@@ -37,6 +37,7 @@ export function CommandCenter({ ws }: { ws: string }) {
   const [projectId, setProjectId] = useState('')
   const [contentId, setContentId] = useState('')
   const [objective, setObjective] = useState('')
+  const [autoRevise, setAutoRevise] = useState(false)
   const [offset, setOffset] = useState(0)
 
   const actions = useQuery({
@@ -67,7 +68,13 @@ export function CommandCenter({ ws }: { ws: string }) {
     mutationFn: () =>
       request<DirectorProposal>(`/api/v1/workspaces/${ws}/director/proposals`, {
         method: 'POST',
-        body: proposalBody(action, objective, visibleProjectId, selectedAction?.needs_content ? contentId : undefined),
+        body: proposalBody(
+          action,
+          objective,
+          visibleProjectId,
+          selectedAction?.needs_content ? contentId : undefined,
+          autoRevise,
+        ),
       }),
     onSuccess: () => {
       setOffset(0)
@@ -112,6 +119,7 @@ export function CommandCenter({ ws }: { ws: string }) {
                 onChange={(e) => {
                   setAction(e.target.value)
                   setContentId('')
+                  setAutoRevise(false)
                 }}
               >
                 <option value="">请选择动作</option>
@@ -132,6 +140,23 @@ export function CommandCenter({ ws }: { ws: string }) {
               <Field label="内容 ID" hint="必须填写该项目下已有内容的 UUID；不会自动选择最新内容">
                 <input className={inputClass} value={contentId} onChange={(e) => setContentId(e.target.value.trim())} placeholder="内容 UUID" />
               </Field>
+            ) : null}
+            {action === 'script_revision_loop' ? (
+              <div className="md:col-span-2 rounded-lg border border-gold-400/25 bg-gold-400/5 p-3 text-[12px] leading-relaxed text-mist-300">
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={autoRevise}
+                    onChange={(e) => setAutoRevise(e.target.checked)}
+                  />
+                  <span>
+                    <span className="font-medium text-gold-400">批准计划时自动执行 1 轮返修</span>
+                    <br />
+                    只在首轮审核结论为「revise」时生效；返修后必须复查，并停在人工抽查点。不会自动批准或发布内容，也不会开始第 2 轮。
+                  </span>
+                </label>
+              </div>
             ) : null}
             <div className="md:col-span-2">
               <Field label="目标描述" hint="描述你希望达成的结果；系统不会根据文本猜测未登记的工作流。">

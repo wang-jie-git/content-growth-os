@@ -25,6 +25,18 @@ describe('Director command center helpers', () => {
     })
   })
 
+  it('sends auto_revise only for the bounded loop, and never by default', () => {
+    expect(proposalBody('script_revision_loop', '审核并返修', 'p-1', 'c-1', true)).toEqual({
+      action: 'script_revision_loop',
+      objective: '审核并返修',
+      project_id: 'p-1',
+      content_id: 'c-1',
+      auto_revise: true,
+    })
+    expect(proposalBody('script_revision_loop', '审核并返修', 'p-1', 'c-1')).not.toHaveProperty('auto_revise')
+    expect(proposalBody('script_review', '审核脚本', 'p-1', 'c-1', true)).not.toHaveProperty('auto_revise')
+  })
+
   it('surfaces the server allow-list and never treats pending as done', () => {
     expect(
       proposalError({ message: '不支持的动作', details: { allowed_actions: ['script', 'topics'] } }),

@@ -1,12 +1,21 @@
 import type { ApiError, DirectorProposal } from './api-client'
 
 /** The server owns action semantics; this helper only builds the allowed request shape. */
-export function proposalBody(action: string, objective: string, projectId: string, contentId?: string) {
+export function proposalBody(
+  action: string,
+  objective: string,
+  projectId: string,
+  contentId?: string,
+  autoRevise = false,
+) {
   return {
     action,
     objective: objective.trim(),
     ...(projectId ? { project_id: projectId } : {}),
     ...(contentId ? { content_id: contentId } : {}),
+    // This flag is only meaningful for the server's bounded revision loop. The
+    // backend rejects it on every other action; the UI offers it only there.
+    ...(autoRevise && action === 'script_revision_loop' ? { auto_revise: true } : {}),
   }
 }
 

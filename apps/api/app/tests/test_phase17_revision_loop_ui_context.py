@@ -71,7 +71,7 @@ def test_review_failure_never_exposes_a_revision_decision(monkeypatch) -> None:
     monkeypatch.setattr(engine, "plan_nodes", fake_nodes)
     monkeypatch.setattr(engine, "_plan_template", lambda db, plan: engine.WORKFLOWS["script_revision_loop"])
     monkeypatch.setattr(engine, "_loop_last_verdict", lambda db, plan, policy: None)
-    plan = type("Plan", (), {"id": "p", "status": "paused"})()
+    plan = type("Plan", (), {"id": "p", "status": "paused", "auto_revision_at": None})()
     summary = engine.plan_loop_summary(None, None, plan)
     assert summary is not None
     assert summary["awaiting_decision"] is False

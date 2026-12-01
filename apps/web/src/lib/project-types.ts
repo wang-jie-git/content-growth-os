@@ -145,6 +145,7 @@ export type LoopSummary = {
   max_rounds: number
   awaiting_decision: boolean
   last_verdict: string | null
+  automatic_revision?: boolean
   stop_reason: string | null
 }
 

@@ -90,7 +90,7 @@ export function SettingsPage() {
           </div>
         </dl>
         <p className="mt-4 text-[12px] leading-relaxed text-fg-muted">
-          API 密钥只存在服务端环境变量中，永远不会下发到前端。模型、路由与预算配置通过 .env 管理（Phase 1 口径）。
+          API 密钥只存在服务端环境变量中，永远不会下发到前端。模型与部署级路由通过 .env 管理；工作区可按 Agent 覆盖模型并配置 AI 预算（AI 团队 → AI 设置）。
         </p>
       </Card>
 
@@ -110,7 +110,7 @@ export function SettingsPage() {
           <li>· 资产存储仅支持本地磁盘；配置 S3 时服务会拒绝启动，不会静默回退</li>
           <li>· 请求限流尚未在 API 内实现，请在网关/反向代理层配置</li>
           <li>· 团队成员邀请界面尚未上线；现有角色权限由后端校验</li>
-          <li>· 模型路由与预算通过服务端 .env 管理，尚无可视化编辑</li>
+          <li>· 部署级模型路由与凭据仍通过服务端 .env 管理；工作区只可切换已登记模型层级和预算，不可自建 provider 或凭据</li>
         </ul>
       </Card>
     </div>

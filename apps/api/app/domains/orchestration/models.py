@@ -7,6 +7,7 @@ A plan is a bounded task graph. Each node is executed as a real ``agent_tasks`` 
 
 from __future__ import annotations
 
+import decimal
 import uuid
 from datetime import datetime
 from typing import Any
@@ -17,6 +18,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -84,6 +86,13 @@ class AgentTaskPlan(Base, TimestampMixin):
     # lost (process restart). A reconciler re-drives stale plans.
     last_progress_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Opt-in, plan-level proof that the user approved *this exact* audited draft for
+    # one automatic revision round at plan approval time. The node marker alone is
+    # not sufficient: an auto-approved node must never execute without this stamp.
+    auto_revision_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Worst-case token estimate for the pre-approved round, pinned before the audit
+    # runs. Approval is bound to this number; no later budget headroom can widen it.
+    auto_revision_estimate: Mapped[decimal.Decimal | None] = mapped_column(Numeric(14, 2))
 
 
 class AgentTaskNode(Base, TimestampMixin):

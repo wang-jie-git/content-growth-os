@@ -71,6 +71,23 @@ describe('PlanGraph bounded revision loop', () => {
     expect(html).toContain('返修必须人工批准；复查后不会自动继续，也不会自动批准或发布。')
   })
 
+  it('explains the one pre-approved round and stops at the human spot-check', () => {
+    const html = render({
+      enabled: true,
+      stage: 'human_spot_check',
+      round: 1,
+      max_rounds: 1,
+      awaiting_decision: false,
+      last_verdict: 'revise',
+      automatic_revision: true,
+      stop_reason: null,
+    })
+    expect(html).toContain('自动返修已完成，等待人工抽查')
+    expect(html).toContain('预授权自动返修 1 次')
+    expect(html).toContain('不会自动继续、批准或发布')
+    expect(html).not.toContain('批准本轮返修')
+  })
+
   it('never exposes a revision action after the round is complete', () => {
     const html = render({
       enabled: true,

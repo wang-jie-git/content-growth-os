@@ -24,6 +24,8 @@ class ProposalIn(BaseModel):
     action: str = Field(min_length=1, max_length=32)
     project_id: uuid.UUID | None = None
     content_id: uuid.UUID | None = None
+    # Explicit opt-in for the single automatic revision round. Never the default.
+    auto_revise: bool = False
 
 
 class ActionOut(BaseModel):
@@ -62,6 +64,10 @@ ACTION_LABELS: dict[str, str] = {
     "platform_format": "平台格式与发布检查",
     "community": "社区反馈洞察",
     "quality_audit": "AI 质量审计",
+    "trend_research": "趋势与选题研究",
+    "competitor_analysis": "参考账号分析",
+    "director_brief": "内容总监工作简报",
+    "strategy_quality_review": "内容策略质量复核",
 }
 
 
@@ -91,6 +97,7 @@ def create_proposal(payload: ProposalIn, db: DbSession, ctx: WsCtx) -> ProposalO
         objective=payload.objective,
         project_id=payload.project_id,
         content_id=payload.content_id,
+        auto_revise=payload.auto_revise,
     )
     template = db.get(AgentWorkflowVersion, plan.workflow_template_id)
     return ProposalOut(

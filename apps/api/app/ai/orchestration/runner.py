@@ -360,7 +360,7 @@ class TaskRunner:
         output = validated.model_dump()
         if spec.key == "growth_analyst":
             output = self._check_growth_review(task, output)
-        if spec.key == "content_researcher":
+        if spec.key in ("content_researcher", "trend_researcher", "competitor_analyst"):
             output = self._enforce_research_claims(task, output, tool_context)
         # Final guard: even if the abort failed or arrived late, a cancelled task must
         # never persist its result nor advance the plan. This layer is independent of
@@ -474,6 +474,13 @@ class TaskRunner:
                         "script": version.content_json if version else None,
                     },
                 )
+
+        if "research_sources" in spec.context_profile.get("sections", ()):
+            # Trend/competitor research may only cite what the user supplied. The API
+            # and runner both enforce the provenance requirement.
+            urls = [u for u in (task.input_json.get("research_urls") or []) if isinstance(u, str)]
+            extra.setdefault("research_urls", urls)
+            extra.setdefault("research_available", bool(urls))
 
         if "quality_evidence" in spec.context_profile.get("sections", ()):
             from app.domains.ai_runtime.models import AgentEvent, AgentTaskRun
@@ -750,6 +757,12 @@ class TaskRunner:
         search_block = (tool_context or {}).get("search") or {}
         mode = str(search_block.get("mode") or "none")
         allowed = [s.get("url") for s in (search_block.get("sources") or []) if s.get("url")]
+        if task.task_type in ("trend_research", "competitor_analysis"):
+            # These specialists have no live search tool yet. They may only cite links
+            # the user supplied, so the "grounded" mode is never implied without them.
+            supplied = [u for u in (task.input_json.get("research_urls") or []) if isinstance(u, str)]
+            mode = "grounded" if supplied else "none"
+            allowed = supplied
 
         output["mode"] = mode
         output["research_available"] = mode in ("grounded", "weak") and bool(allowed)
