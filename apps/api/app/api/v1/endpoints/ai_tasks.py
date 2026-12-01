@@ -134,6 +134,8 @@ class AgentOut(BaseModel):
     artifact_type: str
     allowed_tools: list[str]
     human_review_policy: str
+    default_max_tokens: int
+    default_timeout_seconds: int
     enabled: bool = True
 
 
@@ -267,6 +269,8 @@ def list_agents(db: DbSession, ctx: WsCtx) -> Page[AgentOut]:
             artifact_type=spec.artifact_type,
             allowed_tools=list(spec.allowed_tools),
             human_review_policy=spec.human_review_policy,
+            default_max_tokens=spec.max_tokens,
+            default_timeout_seconds=spec.timeout_seconds,
             enabled=spec.key in db_agents,
         )
         for spec in AGENTS.values()

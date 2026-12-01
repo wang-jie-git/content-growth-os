@@ -12,7 +12,7 @@ from app.ai.agent_registry import AGENTS
 from app.ai.providers.registry import clear_provider_cache
 from app.core.config import get_settings
 from app.core.dependencies import DbSession, WsCtx
-from app.core.errors import Forbidden, ValidationFailed
+from app.core.errors import Forbidden, NotFound, ValidationFailed
 from app.domains import audit
 from app.domains.identity.model_routing import (
     MODEL_TIERS,
@@ -21,6 +21,7 @@ from app.domains.identity.model_routing import (
     resolve_routing,
 )
 from app.domains.identity.model_routing_schemas import (
+    AgentRoutingOut,
     AiRoutingConfig,
     AiRoutingOut,
     ProviderConnectionOut,
@@ -34,6 +35,17 @@ def _routing_out(workspace, can_edit: bool) -> AiRoutingOut:
     effective = resolve_routing(workspace, s)
     inherited = default_routing(s)["models"]
     mode = deployment_provider_mode(s)
+    agent_routing = {
+        key: AgentRoutingOut(
+            tier=agent.tier,
+            model=agent.model,
+            source=agent.source,
+            max_tokens=agent.max_tokens,
+            timeout_seconds=agent.timeout_seconds,
+        )
+        for key in AGENTS
+        for agent in (effective.for_agent(key),)
+    }
     return AiRoutingOut(
         models=effective.models,
         inherited_models={tier: inherited[tier] for tier in MODEL_TIERS},
@@ -50,6 +62,8 @@ def _routing_out(workspace, can_edit: bool) -> AiRoutingOut:
             "max_tokens": s.llm_max_tokens,
             "timeout_seconds": s.llm_request_timeout_seconds,
         },
+        agent_overrides=effective.agent_overrides or {},
+        agent_routing=agent_routing,
         can_edit=can_edit,
     )
 
@@ -64,6 +78,9 @@ def put_routing(payload: AiRoutingConfig, db: DbSession, ctx: WsCtx) -> AiRoutin
     if ctx.role not in ("owner", "admin"):
         raise Forbidden("只有 owner/admin 可以修改模型路由")
     s = get_settings()
+    unknown_agents = sorted(set(payload.agent_overrides) - set(AGENTS))
+    if unknown_agents:
+        raise NotFound(f"未注册的 Agent：{', '.join(unknown_agents)}")
     # Validate against deployment caps before persisting, so an impossible request is
     # rejected even though Workspace.settings is plain JSONB.
     if payload.max_tokens is not None and payload.max_tokens > s.llm_max_tokens:
@@ -72,6 +89,14 @@ def put_routing(payload: AiRoutingConfig, db: DbSession, ctx: WsCtx) -> AiRoutin
         raise ValidationFailed(f"timeout_seconds 不能超过部署上限 {s.llm_request_timeout_seconds:g}")
     if payload.provider_mode == "mock" and s.app_env == "prod":
         raise ValidationFailed("生产环境不允许工作区切换到 mock provider")
+    old_overrides = resolve_routing(ctx.workspace, s).agent_overrides or {}
+    for key, override in payload.agent_overrides.items():
+        if override.max_tokens is not None and override.max_tokens > (payload.max_tokens or s.llm_max_tokens):
+            raise ValidationFailed(f"Agent {key} 的 max_tokens 不能超过工作区上限")
+        if override.timeout_seconds is not None and override.timeout_seconds > (
+            payload.timeout_seconds or s.llm_request_timeout_seconds
+        ):
+            raise ValidationFailed(f"Agent {key} 的 timeout_seconds 不能超过工作区超时")
 
     current = dict(ctx.workspace.settings or {})
     old = resolve_routing(ctx.workspace, s)
@@ -85,6 +110,9 @@ def put_routing(payload: AiRoutingConfig, db: DbSession, ctx: WsCtx) -> AiRoutin
         "max_tokens": payload.max_tokens,
         "timeout_seconds": payload.timeout_seconds,
         "provider_mode": payload.provider_mode,
+        "agent_overrides": {
+            key: override.model_dump(exclude_none=True) for key, override in payload.agent_overrides.items()
+        },
     }
     ctx.workspace.settings = current
     audit.record(
@@ -99,6 +127,10 @@ def put_routing(payload: AiRoutingConfig, db: DbSession, ctx: WsCtx) -> AiRoutin
             "max_tokens": payload.max_tokens,
             "timeout_seconds": payload.timeout_seconds,
             "provider_mode": {"from": old.provider_mode, "to": payload.provider_mode},
+            "agent_overrides": {
+                "from": old_overrides,
+                "to": {key: override.model_dump(exclude_none=True) for key, override in payload.agent_overrides.items()},
+            },
         },
     )
     db.commit()

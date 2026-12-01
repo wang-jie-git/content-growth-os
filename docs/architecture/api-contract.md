@@ -271,7 +271,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | PUT | `/api/v1/workspaces/{workspace_id}/ai-settings/routing` | owner/admin | Persists `workspaces.settings.ai_routing`; writes `workspace.ai_routing.updated` |
 | GET | `/api/v1/workspaces/{workspace_id}/ai-settings/capabilities` | viewer+ | Registered/enabled agent counts |
 
-`PUT` body: `{"models":{"default":"...","fast":"..."},"max_tokens":1024|null,"timeout_seconds":60|null,"provider_mode":"deployment"|"mock"}`. `null` bounds inherit deployment limits. API keys are never returned; only `provider.has_api_key` is exposed. Task creation validates `model_tier` before queueing, and `TaskRunner` records `_routing_snapshot` on every attempt.
+`PUT` body: `{"models":{"default":"...","fast":"..."},"max_tokens":1024|null,"timeout_seconds":60|null,"provider_mode":"deployment"|"mock","agent_overrides":{"content_auditor":{"tier":"fast","max_tokens":512,"timeout_seconds":10}}}`. `null` bounds inherit deployment limits; Agent caps may only tighten the workspace cap. Unknown Agent keys return `404`; provider/base URL fields inside an Agent override return `422`. `GET` returns `agent_overrides` plus `agent_routing` for every registered Agent (`tier`, `model`, `source`, effective `max_tokens`, `timeout_seconds`). Task `model_tier` overrides the Agent tier; otherwise Agent tier overrides workspace default. `GET /agents` exposes `default_max_tokens` and `default_timeout_seconds` so the UI can show the actual per-Agent ceiling. API keys are never returned; only `provider.has_api_key` is exposed. Task creation validates `model_tier` before queueing, and `TaskRunner` records `_routing_snapshot` on every attempt.
 
 ## Workspace AI usage (V1.1, ADR-0019)
 

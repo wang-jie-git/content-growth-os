@@ -1,8 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button, Card, ErrorState, Field, Skeleton, inputClass } from '../../components/ui/primitives'
-import { request } from '../../lib/api-client'
-import { routingBody, routingForm, routingSummary, type AiRouting } from '../../lib/ai-routing'
+import { request, type AgentCard, type Page } from '../../lib/api-client'
+import {
+  agentTierBody,
+  routingBody,
+  routingForm,
+  routingSummary,
+  type AiRouting,
+} from '../../lib/ai-routing'
 import { useAuth } from '../../lib/auth'
 
 export function AiSettings({ ws }: { ws: string }) {
@@ -13,6 +19,10 @@ export function AiSettings({ ws }: { ws: string }) {
     queryKey: ['ai-routing', ws],
     queryFn: () => request<AiRouting>(`/api/v1/workspaces/${ws}/ai-settings/routing`),
   })
+  const agents = useQuery({
+    queryKey: ['routing-agents', ws],
+    queryFn: () => request<Page<AgentCard>>(`/api/v1/workspaces/${ws}/agents`),
+  })
   const [draft, setDraft] = useState<ReturnType<typeof routingForm>>(routingForm(undefined))
   const [loadedRevision, setLoadedRevision] = useState<string | null>(null)
   const serverRevision = routing.data ? JSON.stringify(routingForm(routing.data)) : null
@@ -22,13 +32,13 @@ export function AiSettings({ ws }: { ws: string }) {
     setLoadedRevision(serverRevision)
     setDraft(routingForm(routing.data))
   }
-  const { models, maxTokens, timeoutSeconds, providerMode } = draft
+  const { models, maxTokens, timeoutSeconds, providerMode, agentTiers } = draft
 
   const save = useMutation({
     mutationFn: () =>
       request<AiRouting>(`/api/v1/workspaces/${ws}/ai-settings/routing`, {
         method: 'PUT',
-        body: routingBody(models, maxTokens, timeoutSeconds, providerMode),
+        body: routingBody(models, maxTokens, timeoutSeconds, providerMode, agentTierBody(agentTiers)),
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['ai-routing', ws] })
@@ -114,6 +124,78 @@ export function AiSettings({ ws }: { ws: string }) {
           {save.isSuccess ? <span className="text-[12.5px] text-moss-400">已保存，后续 AI 任务将使用新路由</span> : null}
           {save.isError ? <span className="text-[12.5px] text-ember-400">{(save.error as Error).message}</span> : null}
         </div>
+      </Card>
+
+      <Card className="p-5">
+        <h3 className="font-display text-[15px] text-mist-100">按 Agent 覆盖模型</h3>
+        <p className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">
+          日常运营默认使用工作区默认模型；可把单个 Agent 切到快速模型。任务显式指定的层级优先，API 地址与密钥仍由部署管理。
+        </p>
+        {agents.isLoading ? (
+          <Skeleton className="mt-4 h-24" />
+        ) : agents.isError ? (
+          <ErrorState error={agents.error} onRetry={() => void agents.refetch()} />
+        ) : (
+          <div className="mt-4 overflow-hidden rounded-lg border border-ink-700">
+            <table className="w-full text-left text-[12.5px]">
+              <thead className="bg-ink-900/80 text-[11px] uppercase tracking-wider text-fg-muted">
+                <tr>
+                  <th className="px-3 py-2.5">Agent</th>
+                  <th className="px-3 py-2.5">模型层级</th>
+                  <th className="px-3 py-2.5">实际模型</th>
+                  <th className="px-3 py-2.5">来源</th>
+                  <th className="px-3 py-2.5">单次上限</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-800">
+                {agents.data?.items.map((agent) => {
+                  return (
+                    <tr key={agent.agent_key} className="bg-ink-900/30">
+                      <td className="px-3 py-2.5">
+                        <span className="text-mist-200">{agent.name}</span>
+                        <span className="ml-2 font-mono text-[11px] text-fg-muted">{agent.agent_key}</span>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <select
+                          aria-label={`${agent.name} 模型层级`}
+                          className="rounded border border-ink-700 bg-ink-900 px-2 py-1 text-mist-200"
+                          value={agentTiers[agent.agent_key] ?? ''}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              agentTiers: {
+                                ...agentTiers,
+                                [agent.agent_key]: e.target.value as '' | 'default' | 'fast',
+                              },
+                            })
+                          }
+                          disabled={!canEdit}
+                        >
+                          <option value="">继承（默认）</option>
+                          <option value="default">默认模型</option>
+                          <option value="fast">快速模型</option>
+                        </select>
+                      </td>
+                      <td className="px-3 py-2.5 font-mono text-[11.5px] text-mist-300">
+                        {agentTiers[agent.agent_key] === 'fast'
+                          ? models.fast || data.inherited_models.fast
+                          : models.default || data.inherited_models.default}
+                      </td>
+                      <td className="px-3 py-2.5 text-mist-300">
+                        {agentTiers[agent.agent_key]
+                          ? 'Agent 覆盖'
+                          : '工作区默认'}
+                      </td>
+                      <td className="px-3 py-2.5 text-mist-300">
+                        {Math.min(data.max_tokens, agent.default_max_tokens)} tokens / {Math.min(data.timeout_seconds, agent.default_timeout_seconds)}s
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
 
       <Card className="p-5">

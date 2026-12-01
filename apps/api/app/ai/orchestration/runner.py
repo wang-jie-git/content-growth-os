@@ -251,28 +251,33 @@ class TaskRunner:
         # stays deployment-owned; a workspace can only choose among the documented tiers.
         from app.domains.identity.model_routing import provider_for_routing, resolve_routing
 
-        routing = resolve_routing(workspace)
-        tier = str(task.input_json.get("model_tier") or "default")
-        if tier not in ("default", "fast"):
-            raise ProviderError_("MODEL_TIER_INVALID", f"未知的模型层级：{tier}")
+        requested_tier = task.input_json.get("model_tier")
+        if requested_tier not in (None, "", "default", "fast"):
+            raise ProviderError_("MODEL_TIER_INVALID", f"未知的模型层级：{requested_tier}")
+        try:
+            routing = resolve_routing(workspace).for_agent(spec.key, requested_tier)
+        except ValidationFailed as exc:
+            raise ProviderError_("MODEL_ROUTING_INVALID", exc.message) from exc
         if self._provider is None:
             self._provider = get_provider(provider=provider_for_routing(routing.provider_mode, get_settings()))
-        model = routing.models[tier]
+        model = routing.model
         task.model_provider = self.provider.name
         task.model_name = model
-        # Persist the tier *before* the provider call. ``_record_usage`` must attribute
-        # to the tier actually used, not the tier written on the next run or retry.
+        # Persist the actual tier and source *before* the provider call. ``_record_usage``
+        # must attribute to the tier actually used, not the tier written on the next run.
         task.input_json = {
             **task.input_json,
             "_routing_snapshot": {
-                "tier": tier,
+                "tier": routing.tier,
                 "model": model,
+                "source": routing.source,
+                "agent_key": routing.agent_key,
                 "provider_mode": routing.provider_mode,
                 "max_tokens": routing.max_tokens,
                 "timeout_seconds": routing.timeout_seconds,
             },
         }
-        self._usage_tier = tier
+        self._usage_tier = routing.tier
         task.prompt_version = spec.prompt_version
         self.db.commit()
 

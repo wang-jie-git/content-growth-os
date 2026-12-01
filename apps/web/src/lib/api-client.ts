@@ -166,6 +166,8 @@ export type AgentCard = {
   artifact_type: string
   allowed_tools: string[]
   human_review_policy: string
+  default_max_tokens: number
+  default_timeout_seconds: number
   enabled: boolean
 }
 export type ToolCard = { tool_key: string; name: string; description: string; category: string; risk: string; version: string }
