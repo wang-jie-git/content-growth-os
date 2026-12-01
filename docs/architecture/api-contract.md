@@ -220,11 +220,24 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | `/workspaces/{id}/contents` | `project_id` `status_filter` |
 | `/workspaces/{id}/assets` | `asset_type` `project_id` `content_id` `q` |
 | `/workspaces/{id}/publish-records` | `content_id` |
-| `/workspaces/{id}/knowledge` | `brand_id` `project_id` `status_filter` `category` |
+| `/workspaces/{id}/knowledge` | `brand_id` `project_id` `status_filter` `category` `active_only` |
 | `/workspaces/{id}/insights` | `project_id` `status_filter` |
 | `/workspaces/{id}/metrics` | `project_id` `platform` `date_from` `date_to` |
 
 除已标注外，以上列表均接受 `limit`/`offset`。内部聚合（分析概览、增长复盘、发布就绪检查、AI 上下文）不套用页面大小，而是读取其所需的完整或明确上限集合。
+
+## 经验库（ADR-0016）
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/workspaces/{id}/knowledge/{item_id}` | 详情；`viewer+`，跨工作区 `404` |
+| PATCH | `/workspaces/{id}/knowledge/{item_id}` | 部分更新 `title` `body` `category` `confidence` `scope_type` `scope_id` `expires_at`；`editor+` |
+| POST | `/workspaces/{id}/knowledge/{item_id}/archive` | 软归档，保留记录与出处；`editor+` |
+
+- `PATCH` 不允许修改 `status`、`source_type`、`source_ids`、`approved_*` 或 `created_by`；审批仍走 `/status`。
+- 已批准条目修改任一会影响内容的字段（含 `expires_at`）后自动回到 `proposed`，清空批准信息，不再进入 AI 上下文，直到再次人工批准。字段未实际变化时不改状态、不写审计。
+- `expires_at: null` 显式表示取消有效期；字段缺省表示保持不变。
+- `GET /knowledge?active_only=true` 仅返回 `approved` 且未过期的条目，用于展示「当前真正进入 AI 上下文」的经验，不绕过审批。
+- 不提供物理删除；"delete" 由归档承担，以保证历史出处可追溯。编辑写 `knowledge.updated`（记录字段名与前后值），归档写 `knowledge.archived`。
 
 ## 增长分析（Phase 8）
 | 方法 | 路径 | 说明 |

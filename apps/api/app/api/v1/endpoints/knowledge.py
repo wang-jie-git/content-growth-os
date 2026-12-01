@@ -12,7 +12,7 @@ from app.api.pagination import Pagination, pagination
 from app.core.dependencies import DbSession, WsCtx
 from app.core.errors import Conflict
 from app.domains.knowledge import service
-from app.domains.knowledge.schemas import KnowledgeCreateIn, KnowledgeOut, KnowledgeStatusIn
+from app.domains.knowledge.schemas import KnowledgeCreateIn, KnowledgeOut, KnowledgeStatusIn, KnowledgeUpdateIn
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["knowledge"])
 
@@ -26,7 +26,9 @@ def list_knowledge(
     project_id: uuid.UUID | None = None,
     status_filter: str | None = None,
     category: str | None = None,
+    active_only: bool = False,
 ) -> Page[KnowledgeOut]:
+    """``active_only`` answers "what may enter AI context right now": approved and unexpired."""
     items = service.list_items(
         db,
         ctx.workspace.id,
@@ -34,13 +36,25 @@ def list_knowledge(
         project_id=project_id,
         status=status_filter,
         category=category,
+        active_only=active_only,
         limit=page.limit,
         offset=page.offset,
     )
     total = service.count_items(
-        db, ctx.workspace.id, brand_id=brand_id, project_id=project_id, status=status_filter, category=category
+        db,
+        ctx.workspace.id,
+        brand_id=brand_id,
+        project_id=project_id,
+        status=status_filter,
+        category=category,
+        active_only=active_only,
     )
     return Page(items=[KnowledgeOut.model_validate(i) for i in items], total=total, next_cursor=page.next_cursor(total))
+
+
+@router.get("/knowledge/{item_id}", response_model=KnowledgeOut)
+def get_knowledge(item_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> KnowledgeOut:
+    return KnowledgeOut.model_validate(service.get_item(db, ctx.workspace.id, item_id))
 
 
 @router.post("/knowledge", response_model=KnowledgeOut, status_code=status.HTTP_201_CREATED)
@@ -60,6 +74,30 @@ def create_knowledge(payload: KnowledgeCreateIn, db: DbSession, ctx: WsCtx) -> K
         confidence=payload.confidence,
         expires_at=payload.expires_at,
     )
+    return KnowledgeOut.model_validate(item)
+
+
+@router.patch("/knowledge/{item_id}", response_model=KnowledgeOut)
+def update_knowledge(
+    item_id: uuid.UUID, payload: KnowledgeUpdateIn, db: DbSession, ctx: WsCtx
+) -> KnowledgeOut:
+    """Editing approved knowledge reopens it for human approval (ADR-0016)."""
+    ctx.require("editor")
+    item = service.update_item(
+        db,
+        workspace_id=ctx.workspace.id,
+        item_id=item_id,
+        user_id=ctx.user.id,
+        changes=payload.model_dump(exclude_unset=True),
+    )
+    return KnowledgeOut.model_validate(item)
+
+
+@router.post("/knowledge/{item_id}/archive", response_model=KnowledgeOut)
+def archive_knowledge(item_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> KnowledgeOut:
+    """Soft archive: keeps record and provenance; never physically deletes."""
+    ctx.require("editor")
+    item = service.archive_item(db, workspace_id=ctx.workspace.id, item_id=item_id, user_id=ctx.user.id)
     return KnowledgeOut.model_validate(item)
 
 

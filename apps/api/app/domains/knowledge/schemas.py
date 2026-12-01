@@ -22,6 +22,22 @@ class KnowledgeStatusIn(BaseModel):
     status: str
 
 
+class KnowledgeUpdateIn(BaseModel):
+    """Partial update of user-editable metadata.
+
+    ``status``, provenance and approval identity are deliberately absent: status goes
+    through the approval endpoint and provenance is owned by the producing service.
+    """
+
+    title: str | None = Field(default=None, min_length=1, max_length=240)
+    body: str | None = Field(default=None, min_length=1)
+    category: str | None = None
+    confidence: str | None = Field(default=None, min_length=1, max_length=16)
+    scope_type: str | None = None
+    scope_id: uuid.UUID | None = None
+    expires_at: datetime | None = None
+
+
 class KnowledgeOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

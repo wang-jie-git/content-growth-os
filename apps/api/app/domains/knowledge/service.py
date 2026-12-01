@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -12,10 +13,16 @@ from sqlalchemy.orm import Session
 from app.core.errors import Conflict, NotFound
 from app.domains import audit
 from app.domains.knowledge.models import (
+    KNOWLEDGE_CATEGORIES,
     KNOWLEDGE_STATUSES,
     SCOPE_TYPES,
     KnowledgeItem,
 )
+
+# Fields whose change invalidates a prior human approval (ADR-0016).
+APPROVAL_BEARING_FIELDS = ("title", "body", "category", "confidence", "scope_type", "scope_id", "expires_at")
+# Audit rows keep full old/new values for metadata, but not whole long-form bodies.
+_AUDIT_TEXT_LIMIT = 200
 
 
 def resolve_brand(db: Session, project_id: uuid.UUID | None) -> uuid.UUID | None:
@@ -72,6 +79,7 @@ def list_items(
     project_id: uuid.UUID | None = None,
     status: str | None = None,
     category: str | None = None,
+    active_only: bool = False,
     include_children: bool = True,
     limit: int = 20,
     offset: int = 0,
@@ -85,6 +93,8 @@ def list_items(
         category=category,
         include_children=include_children,
     )
+    if active_only:
+        filters.extend(_active_filters())
     stmt = (
         select(KnowledgeItem)
         .where(*filters)
@@ -103,6 +113,7 @@ def count_items(
     project_id: uuid.UUID | None = None,
     status: str | None = None,
     category: str | None = None,
+    active_only: bool = False,
     include_children: bool = True,
 ) -> int:
     filters = _item_filters(
@@ -114,7 +125,17 @@ def count_items(
         category=category,
         include_children=include_children,
     )
+    if active_only:
+        filters.extend(_active_filters())
     return int(db.scalar(select(func.count()).select_from(KnowledgeItem).where(*filters)) or 0)
+
+
+def _active_filters() -> list[Any]:
+    now = datetime.now(UTC)
+    return [
+        KnowledgeItem.status == "approved",
+        or_(KnowledgeItem.expires_at.is_(None), KnowledgeItem.expires_at > now),
+    ]
 
 
 def get_item(db: Session, workspace_id: uuid.UUID, item_id: uuid.UUID) -> KnowledgeItem:
@@ -203,18 +224,116 @@ def change_status(db: Session, *, workspace_id: uuid.UUID, item_id: uuid.UUID, u
     return item
 
 
+def _validate_scope(scope_type: str, scope_id: uuid.UUID | None) -> None:
+    if scope_type not in SCOPE_TYPES:
+        raise Conflict(f"未知的作用域：{scope_type}")
+    if scope_type == "workspace" and scope_id is not None:
+        raise Conflict("workspace 级知识不应带 scope_id")
+    if scope_type != "workspace" and scope_id is None:
+        raise Conflict(f"{scope_type} 级知识必须指明 scope_id")
+
+
+def _audit_value(value: Any) -> Any:
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, str) and len(value) > _AUDIT_TEXT_LIMIT:
+        return {
+            "sha256": hashlib.sha256(value.encode("utf-8")).hexdigest(),
+            "length": len(value),
+        }
+    return value
+
+
+def update_item(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    item_id: uuid.UUID,
+    user_id: uuid.UUID,
+    changes: dict[str, Any],
+) -> KnowledgeItem:
+    """Apply a partial edit and reopen approval when approved text changes (ADR-0016).
+
+    ``changes`` only contains fields explicitly sent by the client. Status and
+    provenance are not editable through this path.
+    """
+    illegal = set(changes) - set(APPROVAL_BEARING_FIELDS)
+    if illegal:
+        raise Conflict(f"不可编辑的字段：{', '.join(sorted(illegal))}")
+    if "category" in changes and changes["category"] not in KNOWLEDGE_CATEGORIES:
+        raise Conflict(f"未知的知识分类：{changes['category']}")
+    item = get_item(db, workspace_id, item_id)
+
+    if "scope_type" in changes:
+        target_scope_id = changes.get("scope_id", item.scope_id)
+        _validate_scope(changes["scope_type"], target_scope_id)
+    if "scope_id" in changes:
+        target_scope_type = changes.get("scope_type", item.scope_type)
+        _validate_scope(target_scope_type, changes["scope_id"])
+
+    before = {field: getattr(item, field) for field in changes}
+    changed = {field: value for field, value in changes.items() if getattr(item, field) != value}
+    if not changed:
+        return item
+
+    for field, value in changed.items():
+        setattr(item, field, value)
+    reopened = item.status == "approved"
+    if reopened:
+        item.status = "proposed"
+        item.approved_at = None
+        item.approved_by = None
+
+    audit.record(
+        db,
+        workspace_id=workspace_id,
+        action="knowledge.updated",
+        entity_type="knowledge_item",
+        entity_id=item.id,
+        actor_user_id=user_id,
+        metadata={
+            "fields": sorted(changed),
+            "before": {field: _audit_value(before[field]) for field in changed},
+            "after": {field: _audit_value(changed[field]) for field in changed},
+            "reopened": reopened,
+        },
+    )
+    db.commit()
+    return item
+
+
+def archive_item(db: Session, *, workspace_id: uuid.UUID, item_id: uuid.UUID, user_id: uuid.UUID) -> KnowledgeItem:
+    """Soft-retire an item. Records and provenance are kept for traceability."""
+    item = get_item(db, workspace_id, item_id)
+    already_archived = item.status == "archived"
+    item.status = "archived"
+    item.approved_at = None
+    item.approved_by = None
+    audit.record(
+        db,
+        workspace_id=workspace_id,
+        action="knowledge.archived",
+        entity_type="knowledge_item",
+        entity_id=item.id,
+        actor_user_id=user_id,
+        metadata={"already_archived": already_archived},
+    )
+    db.commit()
+    return item
+
+
 def active_knowledge(
     db: Session, workspace_id: uuid.UUID, *, brand_id: uuid.UUID | None, project_id: uuid.UUID | None
 ) -> list[dict[str, Any]]:
     """What the Context Builder may inject: approved, unexpired, in scope."""
-    now = datetime.now(UTC)
     brand_id = brand_id or resolve_brand(db, project_id)
     rows = list(
         db.scalars(
             select(KnowledgeItem).where(
                 scope_filter(workspace_id, brand_id=brand_id, project_id=project_id),
-                KnowledgeItem.status == "approved",
-                or_(KnowledgeItem.expires_at.is_(None), KnowledgeItem.expires_at > now),
+                *_active_filters(),
             )
         )
     )
