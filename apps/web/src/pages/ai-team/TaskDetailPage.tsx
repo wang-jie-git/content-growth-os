@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { Button, Card, ErrorState, Skeleton, StatusPill, formatTime } from '../../components/ui/primitives'
@@ -143,6 +144,8 @@ export function TaskDetailPage() {
         </Card>
       </section>
 
+      {['succeeded', 'failed', 'cancelled'].includes(t.status) ? <TaskFeedbackPanel ws={ws} taskId={t.id} /> : null}
+
       <section>
         <h2 className="mb-2 font-display text-lg text-mist-100">尝试记录</h2>
         <div className="overflow-hidden rounded-xl border border-ink-700">
@@ -175,5 +178,142 @@ export function TaskDetailPage() {
         </div>
       </section>
     </div>
+  )
+}
+
+
+const RATING_OPTIONS = [
+  { value: 'useful', label: '有用' },
+  { value: 'not_useful', label: '无用' },
+] as const
+
+const OUTCOME_OPTIONS = [
+  { value: 'accepted', label: '采纳' },
+  { value: 'edited', label: '修改后使用' },
+  { value: 'rejected', label: '未采用' },
+  { value: 'reported', label: '报告问题' },
+  { value: 'none', label: '仅评价' },
+] as const
+
+type Feedback = {
+  id: string
+  task_id: string
+  agent_key: string
+  agent_version_id: string | null
+  rating: 'useful' | 'not_useful'
+  outcome: 'accepted' | 'edited' | 'rejected' | 'reported' | 'none'
+  tags: string[]
+  comment: string | null
+  created_by: string
+  created_at: string
+  updated_at: string
+}
+
+type FeedbackDraft = {
+  rating: Feedback['rating']
+  outcome: Feedback['outcome']
+  tags: string
+  comment: string
+}
+
+function draftFromFeedback(feedback: Feedback | undefined): FeedbackDraft {
+  return {
+    rating: feedback?.rating ?? 'useful',
+    outcome: feedback?.outcome ?? 'none',
+    tags: feedback?.tags.join(', ') ?? '',
+    comment: feedback?.comment ?? '',
+  }
+}
+
+function TaskFeedbackPanel({ ws, taskId }: { ws: string; taskId: string }) {
+  const qc = useQueryClient()
+  const [draft, setDraft] = useState<FeedbackDraft | null>(null)
+  const existing = useQuery({
+    queryKey: ['task-feedback', ws, taskId],
+    queryFn: () => request<Feedback[]>(`/api/v1/workspaces/${ws}/ai-tasks/${taskId}/feedback`),
+  })
+  const mine = existing.data?.[0]
+  const values = draft ?? draftFromFeedback(mine)
+  const updateDraft = (patch: Partial<FeedbackDraft>) => setDraft({ ...values, ...patch })
+  const save = useMutation({
+    mutationFn: () =>
+      request<Feedback>(`/api/v1/workspaces/${ws}/ai-tasks/${taskId}/feedback`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          rating: values.rating,
+          outcome: values.outcome,
+          tags: values.tags
+            .split(',')
+            .map((tag) => tag.trim())
+            .filter(Boolean),
+          comment: values.comment.trim() || null,
+        }),
+      }),
+    onSuccess: (saved) => {
+      qc.setQueryData(['task-feedback', ws, taskId], [saved])
+      setDraft(null)
+    },
+  })
+  return (
+    <Card className="p-4">
+      <h2 className="font-display text-[16px] text-mist-100">任务反馈</h2>
+      <p className="mt-1 text-[11.5px] text-fg-muted">
+        记录人工判断，用于后续解释版本差异；不会自动训练模型、修改提示词或审批内容。
+      </p>
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        <label className="text-[12.5px] text-fg-muted">
+          评价
+          <select
+            value={values.rating}
+            onChange={(e) => updateDraft({ rating: e.target.value as FeedbackDraft['rating'] })}
+            className="mt-1 block w-full rounded-md border border-ink-700 bg-ink-900 px-2 py-1.5 text-mist-100"
+          >
+            {RATING_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-[12.5px] text-fg-muted">
+          处理结果
+          <select
+            value={values.outcome}
+            onChange={(e) => updateDraft({ outcome: e.target.value as FeedbackDraft['outcome'] })}
+            className="mt-1 block w-full rounded-md border border-ink-700 bg-ink-900 px-2 py-1.5 text-mist-100"
+          >
+            {OUTCOME_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-[12.5px] text-fg-muted md:col-span-2">
+          标签（逗号分隔，英文小写）
+          <input
+            value={values.tags}
+            onChange={(e) => updateDraft({ tags: e.target.value })}
+            placeholder="hook, brand-fit"
+            className="mt-1 block w-full rounded-md border border-ink-700 bg-ink-900 px-2 py-1.5 text-mist-100"
+          />
+        </label>
+        <label className="text-[12.5px] text-fg-muted md:col-span-2">
+          说明（可选）
+          <textarea
+            value={values.comment}
+            onChange={(e) => updateDraft({ comment: e.target.value })}
+            maxLength={2000}
+            rows={3}
+            className="mt-1 block w-full rounded-md border border-ink-700 bg-ink-900 px-2 py-1.5 text-mist-100"
+          />
+        </label>
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <Button size="sm" onClick={() => save.mutate()} loading={save.isPending}>保存反馈</Button>
+        <span className="text-[11.5px] text-fg-muted">
+          {mine ? `已记录 · 版本 ${mine.agent_version_id ?? '未快照'}` : '尚未提交'}
+        </span>
+      </div>
+      {save.isError ? (
+        <p className="mt-2 text-[12.5px] text-ember-400">反馈保存失败，请检查标签格式和权限。</p>
+      ) : null}
+    </Card>
   )
 }

@@ -225,7 +225,23 @@ class TaskRunner:
         loaded_skills = skill_service.enabled_skills(self.db, task.workspace_id, spec.key)
         system_prompt = get_prompt(task.task_type, spec.prompt_version)
         full_system = PRODUCT_RULES + "\n\n" + system_prompt + skill_service.skills_prompt(loaded_skills)
-        task.input_json = {**task.input_json, "_skill_snapshot": skill_service.skill_snapshot(loaded_skills)}
+        # Persist the exact immutable version used for this attempt. Feedback is later
+        # attributed only through this server-side reference; clients cannot set it.
+        from app.domains.evals.service import get_or_create_version
+
+        actual_version = get_or_create_version(
+            self.db,
+            workspace_id=task.workspace_id,
+            agent_key=spec.key,
+            task_type=task.task_type,
+            created_by=task.created_by,
+        )
+        task.input_json = {
+            **task.input_json,
+            "_skill_snapshot": skill_service.skill_snapshot(loaded_skills),
+            "_agent_version_id": str(actual_version.id),
+            "_agent_version_fingerprint": actual_version.fingerprint,
+        }
         user_prompt = ctx.render_user_prompt(instruction)
         run.prompt_text = user_prompt
 

@@ -118,6 +118,26 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 - 运行时只加载 `enabled=true` 的绑定，按 `skill_key`、版本稳定排序后附在系统提示词中；实际加载的版本和哈希写入 `agent_task.input_json._skill_snapshot`。
 - `agent_versions.config_json.contract.skill_fingerprints` 记录启用 Skill 的版本与哈希；绑定启停或新的 Skill 版本会改变 Agent 版本指纹。离线评测严格使用快照中的 Skill 集合，当前绑定已漂移时返回 `422`，不会混用新绑定。
 
+## Agent 反馈（V1.1 Phase 3）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| PUT | `/workspaces/{id}/ai-tasks/{task_id}/feedback` | 新增或更新当前用户对已结束任务的反馈（`200`）；`editor+` |
+| GET | `/workspaces/{id}/ai-tasks/{task_id}/feedback` | 读取该任务全部用户的反馈，按创建时间升序；`viewer+` |
+| GET | `/workspaces/{id}/agent-feedback/summary?agent_key=&agent_version_id=&limit=&offset=` | 按 Agent 与不可变版本分组的反馈观察值；`viewer+` |
+
+请求体：
+```json
+{"rating": "useful", "outcome": "accepted", "tags": ["hook", "brand-fit"], "comment": "钩子具体，但结尾略弱"}
+```
+
+- `rating`：`useful` / `not_useful`；`outcome`：`accepted` / `rejected` / `edited` / `reported` / `none`。
+- `tags` 最多 10 个，须为小写 kebab-case，服务端去重排序；`comment` 最多 2000 字。
+- 只能评价 `succeeded` / `failed` / `cancelled` 的任务；未结束返回 `422`，不存在或跨工作区返回 `404`。
+- 同一用户对同一任务只有一条记录，重复 `PUT` 是更新；`agent_key`、`agent_version_id` 由服务端从任务执行快照解析，客户端传入会被拒绝。
+- 汇总项：`total`、`useful_count`、`not_useful_count`、`useful_rate`（无评分时为 `null`）、`outcomes[]`、`tags[]`。`agent_version_id=null` 表示无法确认版本的旧任务，单独分组，不能当作特定版本的趋势。
+- 反馈是解释性人工证据，**不会**自动训练模型、修改 prompt/Skill、调整模型路由、推进内容状态或替代离线评测与人工审批。
+
 ## Agent 版本与离线评测（V1.1 Phase 1）
 
 | 方法 | 路径 | 说明 |

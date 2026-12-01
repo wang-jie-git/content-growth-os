@@ -66,6 +66,14 @@ V1.0 保留以下能力：
 - 运行时只加载启用绑定，任务记录 `_skill_snapshot`；启用 Skill 的键、版本与哈希进入 `agent_versions` 指纹，离线评测按版本快照复核绑定。
 - 该阶段未交付 Skills Library UI、Skill 市场、任意插件/MCP、独立 live-model 评测、反馈闭环或动态编排；Skill 不授予工具或业务写入权限，不能审批/发布内容。
 
+**V1.1 Phase 3 — 反馈闭环：后端与任务详情反馈表单已落地，尚无反馈管理控制台。**
+
+- 按 ADR-0010 迁移 `930c9744e96c` 新增 `agent_feedback`；反馈按工作区隔离，每个用户对同一任务只有一条记录，仅允许对已结束任务写入。
+- API：任务反馈 upsert/读取、按 Agent 与版本汇总；`editor+` 写入、`viewer+` 读取（详见 `docs/architecture/api-contract.md`）。
+- 运行时任务记录实际执行的 `_agent_version_id` 与版本指纹；反馈归因由服务端解析，客户端不能指定 `agent_version_id`。
+- 任务详情页提供反馈表单，明确提示反馈不会训练模型、修改提示词或审批内容。
+- 该阶段未交付：反馈管理控制台、Evaluation Center UI、自动 prompt/Skill 优化、在线学习、自动版本晋升、动态编排与 23-Agent 扩展。`useful_rate` 仅是观察值，不是评测得分或质量门禁。
+
 ## 验收门槛
 
 V1.1+ 的任一项只有在满足下列条件后才可宣称完成：

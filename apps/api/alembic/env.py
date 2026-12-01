@@ -15,6 +15,7 @@ from app.domains.ai_runtime import models as _ai_models  # noqa: F401
 from app.domains.brands import models as _brand_models  # noqa: F401
 from app.domains.content import models as _content_models  # noqa: F401
 from app.domains.evals import models as _eval_models  # noqa: F401
+from app.domains.feedback import models as _feedback_models  # noqa: F401
 from app.domains.identity import models as _identity_models  # noqa: F401
 from app.domains.insights import models as _insights_models  # noqa: F401
 from app.domains.knowledge import models as _knowledge_models  # noqa: F401
