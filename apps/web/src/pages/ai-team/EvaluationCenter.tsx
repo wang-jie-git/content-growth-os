@@ -23,7 +23,7 @@ import {
 } from '../../lib/api-client'
 import { useAuth } from '../../lib/auth'
 import { agentLabel, taskTypeLabel } from '../../lib/labels'
-import { evaluationCreateBody, regressionCaseStatusLabel, regressionStatusLabel, regressionSummaryText } from '../../lib/agent-console'
+import { evalTrendSegments, evaluationCreateBody, regressionCaseStatusLabel, regressionStatusLabel, regressionSummaryText } from '../../lib/agent-console'
 
 const PAGE = 20
 const EVAL_STATUS_LABELS: Record<string, string> = { running: '运行中', succeeded: '已通过基线', failed: '运行失败' }
@@ -302,10 +302,8 @@ function RegressionPanel({
     queryFn: () => request<Page<AgentEvaluation>>(`/api/v1/workspaces/${ws}/agent-evaluations`, { params: { limit: 100 } }),
   })
   const baseline = candidates.data?.items.find((item) => item.id === baselineId)
-  const comparable = (candidates.data?.items ?? []).filter((item) =>
-    item.id !== baselineId &&
+  const comparableRows = (candidates.data?.items ?? []).filter((item) =>
     item.status === 'succeeded' &&
-    item.agent_version_id !== baseline?.agent_version_id &&
     item.agent_key === baseline?.agent_key &&
     item.task_type === baseline?.task_type &&
     item.suite_key === baseline?.suite_key &&
@@ -315,6 +313,18 @@ function RegressionPanel({
     item.provider === baseline?.provider &&
     item.model === baseline?.model,
   )
+  const comparable = comparableRows.filter((item) => item.id !== baselineId && item.agent_version_id !== baseline?.agent_version_id)
+  const trendPoints = evalTrendSegments(comparableRows.map((item) => ({
+    evaluation_id: item.id,
+    agent_version_id: item.agent_version_id,
+    version_label: null,
+    finished_at: item.finished_at,
+    created_at: item.created_at,
+    passed_count: item.passed_count,
+    failed_count: item.failed_count,
+    case_count: item.case_count,
+    average_score: item.average_score,
+  })))
 
   return (
     <Card className="space-y-4 p-4">
@@ -335,6 +345,30 @@ function RegressionPanel({
         </Field>
       </div>
       {candidates.isError ? <ErrorState error={candidates.error} onRetry={() => void candidates.refetch()} /> : null}
+      {trendPoints.length > 0 ? (
+        <div className="rounded-lg border border-ink-700 bg-ink-900/40 p-3">
+          <p className="text-[12px] text-fg-muted">跨版本趋势时间线（只读离线回归证据，不阻断发布）</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {trendPoints.map((segment, index) => (
+              <div key={`${segment.baseline_id}-${segment.candidate_id}`} className="flex items-center gap-2">
+                {index === 0 ? (
+                  <span className="rounded border border-ink-700 px-2 py-1 font-mono text-[11px] text-mist-300">
+                    {segment.baseline_id.slice(0, 8)}
+                  </span>
+                ) : null}
+                <span className="text-[11px] text-gold-400">→</span>
+                <button
+                  className="rounded border border-ink-700 px-2 py-1 font-mono text-[11px] text-mist-200 hover:border-gold-400/40"
+                  onClick={() => onCandidate(segment.candidate_id)}
+                >
+                  {segment.candidate_id.slice(0, 8)}
+                </button>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] text-fg-muted">同一版本的重复运行只作为复现点，不进入跨版本比较。</p>
+        </div>
+      ) : null}
       {!baseline || candidates.isLoading ? (
         <Skeleton className="h-24" />
       ) : !candidateId ? (

@@ -287,3 +287,7 @@ Usage rows expose `model_tier`, `agent_key`, `input_cost_usd` and `output_cost_u
 | PUT | `/api/v1/workspaces/{workspace_id}/ai-settings/budget` | owner/admin | Persists `workspaces.settings.ai_budget` and writes `workspace.ai_budget.updated` |
 
 `PUT` body: `{"enabled":true,"period_days":30,"max_tokens":10000,"max_cost_usd":1.5}`. `enabled=false` disables the gate. When enabled, at least one of `max_tokens` / `max_cost_usd` is required. The gate uses real `agent_usage_records` in the configured window and reserves `min(routing.max_tokens, agent.max_tokens)` for the next call. Exceeding a token budget, an unpriced model, unverifiable historical cost, or a projected cost above the limit returns `409 AI_BUDGET_EXCEEDED` with a fine-grained details code. The gate is an execution guard, not billing, billing reconciliation, or automatic downgrade. Task creation and `TaskRunner` both enforce it.
+
+### Cross-version trend timeline (V1.1 Phase 14, ADR-0015 supplement)
+
+Evaluation Center may render a read-only timeline over `GET /agent-evaluations` results, using the existing `GET /agent-evaluations/{baseline_id}/compare/{candidate_id}` endpoint for adjacent points. No new API or persistence is added. Timeline points must be limited to the workspace and the same agent/task type/suite SHA/rubric/runner/provider/model; same-version reruns are reproducibility points and are not cross-version comparisons. The timeline is offline regression evidence, not deployment gating, automatic rollback or promotion.
