@@ -74,6 +74,13 @@ V1.0 保留以下能力：
 - 任务详情页提供反馈表单，明确提示反馈不会训练模型、修改提示词或审批内容。
 - 该阶段未交付：反馈管理控制台、Evaluation Center UI、自动 prompt/Skill 优化、在线学习、自动版本晋升、动态编排与 23-Agent 扩展。`useful_rate` 仅是观察值，不是评测得分或质量门禁。
 
+**V1.1 Phase 4A — 版本化工作流快照与人工返修：后端与项目页入口已落地，仍不是动态编排。**
+
+- 按 ADR-0011 迁移 `3d320673298e` 新增 `agent_workflow_versions`，并在计划上绑定不可变模板 ID 与 SHA；工作区隔离、模板漂移失败关闭。
+- `GET /plans/{plan_id}` 返回模板摘要与只读返修建议；`POST /plans/{plan_id}/revisions` 由 `editor+` 人工批准一轮返修，最多 3 轮。每次返修都产出新草稿版本，**不会**自动批准、发布或重新质检。
+- 同一审核结论只能发起一次返修；继续返修必须先重新审核新版本。项目页展示模板版本、SHA 前缀、返修资格与原因。
+- 该阶段未交付：Director Plan-and-Execute、写手—质检自动 Revision Loop、自然语言 Workflow H、23-Agent 角色补齐、AI Command Center / Evaluation Center UI。固定拓扑仍由服务端代码登记，不开放任意 DAG 或模板上传。
+
 ## 验收门槛
 
 V1.1+ 的任一项只有在满足下列条件后才可宣称完成：
