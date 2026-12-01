@@ -16,7 +16,13 @@ from app.domains.content.models import Content
 from app.domains.production.models import ProductionPlan
 from app.domains.publishing import readiness as readiness_logic
 from app.domains.publishing.models import Asset, PublishingRecord
-from app.storage import local as storage
+from app.storage import (
+    asset_type_for,
+    complete_metadata,
+    new_storage_key,
+    signed_upload_url,
+    validate_upload,
+)
 
 
 # ------------------------------------------------------------------ assets
@@ -97,8 +103,8 @@ def create_upload(
     source: str | None = None,
     usage_rights_notes: str | None = None,
 ) -> tuple[Asset, dict[str, Any]]:
-    storage.validate_upload(filename, mime_type, size_bytes)
-    key = storage.new_storage_key(workspace_id, filename)
+    validate_upload(filename, mime_type, size_bytes)
+    key = new_storage_key(workspace_id, filename)
     asset = Asset(
         workspace_id=workspace_id,
         brand_id=brand_id,
@@ -108,7 +114,7 @@ def create_upload(
         storage_key=key,
         mime_type=mime_type,
         size_bytes=size_bytes,
-        asset_type=storage.asset_type_for(mime_type),
+        asset_type=asset_type_for(mime_type),
         tags=[str(t).strip() for t in (tags or []) if str(t).strip()],
         source=source,
         usage_rights_notes=usage_rights_notes,
@@ -125,14 +131,12 @@ def create_upload(
         metadata={"filename": filename, "mime": mime_type},
     )
     db.commit()
-    return asset, storage.signed_upload_url(key)
+    return asset, signed_upload_url(key, mime_type=mime_type)
 
 
 def complete_upload(db: Session, *, workspace_id: uuid.UUID, asset_id: uuid.UUID, user_id: uuid.UUID) -> Asset:
     asset = get_asset(db, workspace_id, asset_id)
-    if not storage.exists(asset.storage_key):
-        raise Conflict("文件尚未上传完成，无法确认")
-    actual = storage.resolve(asset.storage_key).stat().st_size
+    actual = complete_metadata(asset.storage_key)
     asset.size_bytes = actual
     audit.record(
         db,
@@ -145,6 +149,12 @@ def complete_upload(db: Session, *, workspace_id: uuid.UUID, asset_id: uuid.UUID
     )
     db.commit()
     return asset
+
+
+def asset_download_url(asset: Asset) -> str:
+    from app.storage import signed_download_url
+
+    return str(signed_download_url(asset.storage_key)["download_url"])
 
 
 def _resolve_asset_links(

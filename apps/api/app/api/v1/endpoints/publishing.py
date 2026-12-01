@@ -10,8 +10,9 @@ from fastapi import APIRouter, Depends, Request, Response, status
 
 from app.api.envelopes import Page
 from app.api.pagination import Pagination, pagination
+from app.core.config import get_settings
 from app.core.dependencies import DbSession, WsCtx
-from app.core.errors import ValidationFailed
+from app.core.errors import NotFound, ValidationFailed
 from app.domains.content.schemas import ContentOut
 from app.domains.publishing import service
 from app.domains.publishing.schemas import (
@@ -83,6 +84,13 @@ def complete_upload(asset_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> AssetOut:
     return AssetOut.model_validate(
         service.complete_upload(db, workspace_id=ctx.workspace.id, asset_id=asset_id, user_id=ctx.user.id)
     )
+
+
+@router.get("/assets/{asset_id}/download-url")
+def asset_download_url(asset_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> dict[str, str]:
+    ctx.require("viewer")
+    asset = service.get_asset(db, ctx.workspace.id, asset_id)
+    return {"download_url": service.asset_download_url(asset)}
 
 
 @router.patch("/assets/{asset_id}", response_model=AssetOut)
@@ -174,9 +182,15 @@ def schedule(content_id: uuid.UUID, payload: ScheduleIn, db: DbSession, ctx: WsC
 storage_router = APIRouter(prefix="/storage", tags=["storage"])
 
 
+def _require_local_storage() -> None:
+    if get_settings().storage_backend != "local":
+        raise NotFound("当前存储后端不提供 API 文件路由")
+
+
 @storage_router.put("/upload")
 async def storage_upload(key: str, expires: int, sig: str, request: Request) -> dict[str, Any]:
     """Local-backend upload target. Signature checked before a single byte is written."""
+    _require_local_storage()
     storage.verify(key, expires, sig)
     data = await request.body()
     if not data:
@@ -187,5 +201,6 @@ async def storage_upload(key: str, expires: int, sig: str, request: Request) -> 
 
 @storage_router.get("/file")
 def storage_file(key: str, expires: int, sig: str) -> Response:
+    _require_local_storage()
     storage.verify(key, expires, sig)
     return Response(content=storage.read(key), media_type="application/octet-stream")

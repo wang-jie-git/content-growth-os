@@ -239,6 +239,8 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 `upload-url → PUT → complete` 三步流。`PATCH /workspaces/{id}/assets/{asset_id}` 可更新
 `tags`、`source`、`usage_rights_notes`、`content_id`、`project_id`；关联对象必须属于当前工作区，
 关联内容时自动以其所属项目为准，解除内容关联会同时清空项目关联。
+`GET /workspaces/{id}/assets/{asset_id}/download-url`（`viewer+`）返回所选后端的 15 分钟签名下载地址：
+本地模式指向 `/api/v1/storage/file`，S3 模式为 `HeadObject` 校验后的预签名 GET URL（ADR-0025）。
 
 除已标注外，以上列表均接受 `limit`/`offset`。内部聚合（分析概览、增长复盘、发布就绪检查、AI 上下文）不套用页面大小，而是读取其所需的完整或明确上限集合。
 

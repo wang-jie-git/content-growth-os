@@ -173,7 +173,7 @@ export function SettingsPage() {
       <Card className="p-6">
         <h2 className="font-display text-lg text-mist-100">已可使用</h2>
         <ul className="mt-3 space-y-1.5 text-[12.5px] text-mist-300">
-          <li>· 资产上传与下载：本地存储，签名链接 15 分钟有效（资产页）</li>
+          <li>· 资产上传与下载：本地磁盘或 S3 兼容对象存储，签名链接 15 分钟有效（资产页）</li>
           <li>· 数据导入：平台导出预览 → 人工确认；单条内容指标可手工录入（增长分析页）</li>
           <li>· 数据备份与恢复演练：运维脚本，见 docs/BACKUP-AND-DEPLOY.md</li>
           <li>· 每个账号注册时自动创建独立工作区，角色权限由后端校验</li>
@@ -183,7 +183,7 @@ export function SettingsPage() {
       <Card className="p-6">
         <h2 className="font-display text-lg text-mist-100">已知限制</h2>
         <ul className="mt-3 space-y-1.5 text-[12.5px] text-mist-300">
-          <li>· 资产存储仅支持本地磁盘；配置 S3 时服务会拒绝启动，不会静默回退</li>
+          <li>· 素材存储由部署配置选择本地磁盘或 S3（AWS S3 / MinIO / R2）；桶不可达或凭据错误时服务拒绝启动，不会静默回退</li>
           <li>· 登录/注册/刷新与 AI 任务创建已由 API 按 Redis 共享窗口限流；网关层仍建议配置连接级防护</li>
           <li>· 团队管理仅可添加已注册账号；邮件邀请、成员移除与 owner 转让尚未实现</li>
           <li>· 部署级模型路由与凭据仍通过服务端 .env 管理；工作区只可切换已登记模型层级和预算，不可自建 provider 或凭据</li>

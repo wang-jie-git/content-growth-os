@@ -67,12 +67,18 @@ class Settings(BaseSettings):
     search_cache_ttl_seconds: int = 3600
     search_breaker_cooldown_seconds: int = 300
 
-    # --- storage (local disk only in V1; S3 is not implemented yet) ---
-    # Keep declaring future backends here, but refuse to start with one that would be
-    # silently served by the local-disk implementation.
+    # --- storage: local disk or an S3-compatible bucket (AWS S3 / MinIO / R2) ---
+    # S3 startup validation is fail-closed: a bad bucket or credential must not fall back
+    # to local disk. No default credentials are read from the process environment.
     storage_backend: Literal["local", "s3"] = "local"
     storage_root: str = "./var/storage"
     max_upload_mb: int = 50
+    s3_bucket: str = ""
+    s3_region: str = "us-east-1"
+    s3_endpoint_url: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    s3_addressing_style: Literal["auto", "virtual", "path"] = "auto"
 
     # --- limits ---
     max_retries_per_task: int = 2

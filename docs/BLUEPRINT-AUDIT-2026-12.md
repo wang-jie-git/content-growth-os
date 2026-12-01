@@ -201,4 +201,5 @@ limit=500 → 422
 **核心链路（品牌 → 策略 → 选题 → 内容 → 脚本）完整可用。**
 原审计列出的编辑器局部 AI 动作、变体、版本恢复、分析概览与 Insights 编辑
 已补齐；仍属后续的是 ADR-0008 所列动态编排、Workflow H、live-model 评测、
-S3 存储、邮件邀请/成员移除/owner 转让等 V1.1+ 能力。
+邮件邀请/成员移除/owner 转让、动态 Plan-and-Execute、Workflow H 与 live-model 评测等 V1.1+ 能力。
+素材存储已支持本地磁盘或 S3 兼容对象存储（ADR-0025），但本机尚未对真实 S3/MinIO 做端到端验收。

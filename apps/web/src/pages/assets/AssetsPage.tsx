@@ -63,7 +63,11 @@ export function AssetsPage() {
           },
         },
       )
-      const put = await fetch(created.upload_url, { method: created.method, body: selected })
+      const put = await fetch(created.upload_url, {
+        method: created.method,
+        headers: { 'Content-Type': selected.type },
+        body: selected,
+      })
       if (!put.ok) throw new Error(`上传失败（${put.status}）`)
       await request(`/api/v1/workspaces/${ws}/assets/${created.asset.id}/complete`, { method: 'POST' })
       return created.asset
@@ -79,6 +83,17 @@ export function AssetsPage() {
       void qc.invalidateQueries({ queryKey: ['assets', ws] })
     },
     onError: (e) => setStatus(`上传失败：${(e as Error).message}`),
+  })
+
+  const download = useMutation({
+    mutationFn: async (asset: Asset) => {
+      const { download_url } = await request<{ download_url: string }>(
+        `/api/v1/workspaces/${ws}/assets/${asset.id}/download-url`,
+      )
+      window.open(download_url, '_blank', 'noopener')
+      return asset
+    },
+    onError: (e) => setStatus(`获取下载地址失败：${(e as Error).message}`),
   })
 
   const edit = useMutation({
@@ -116,7 +131,9 @@ export function AssetsPage() {
       <header className="mb-6 flex items-end justify-between">
         <div>
           <h1 className="mt-1 font-display text-[28px] text-mist-100">资产中心</h1>
-          <p className="mt-1 text-[13px] text-mist-300">封面、成片、素材。上传后可以在内容里引用。</p>
+          <p className="mt-1 text-[13px] text-mist-300">
+            封面、成片、素材。上传后可以在内容里引用；下载链接 15 分钟内有效。
+          </p>
         </div>
         <div>
           <input
@@ -235,7 +252,19 @@ export function AssetsPage() {
                   </div>
                 </div>
               ) : (
-                <Button className="mt-2" size="sm" variant="outline" onClick={() => beginEdit(a)}>编辑信息</Button>
+                <div className="mt-2 flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => beginEdit(a)}>编辑信息</Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    loading={
+                      download.isPending && (download.variables as Asset | undefined)?.id === a.id
+                    }
+                    onClick={() => download.mutate(a)}
+                  >
+                    获取下载链接
+                  </Button>
+                </div>
               )}
             </Card>
           ))}
