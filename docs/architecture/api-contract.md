@@ -88,11 +88,19 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 
 - `plan.workflow_template_id`、`plan.workflow_template_sha256` 与 `workflow_template{id,workflow_key,version,content_sha256,source}` 标识计划创建时绑定的不可变快照。模板在工作区内按内容 SHA 复用；执行前模板缺失、哈希不一致或拓扑非法时拒绝继续，不回退到最新代码模板。
 - 模板只能由服务端已登记的 `WORKFLOWS` 快照产生；客户端不能提交或覆盖模板 ID、SHA、步骤。Phase 4A 不提供模板上传、拓扑编辑或拓扑生成 API。
-- `revision_suggestion` 字段：`eligible`、`verdict`（`pass/revise/block/pending`）、`rounds_used`、`max_rounds`（当前为 `3`）、`next_round`、`reason`、`content_id`、`content_status`、`latest_revision_node`、`latest_revision_node_id`。
+- `revision_suggestion` 字段：`eligible`、`verdict`（`pass/revise/block/pending`）、`rounds_used`、`max_rounds`（旧模板为 `3`，有界循环模板为 `1`）、`next_round`、`reason`、`content_id`、`content_status`、`latest_revision_node`、`latest_revision_node_id`，以及可选的 `loop`。
+- `loop` 字段（仅 `script_revision_loop`）：`enabled`、`stage`（`initial_review/revision_decision/revision/re_review/awaiting_next_cycle/stopped/cancelled/failed`）、`round`、`max_rounds`、`awaiting_decision`、`last_verdict`、`stop_reason`。它由服务端计算，前端不能自行推断。
 - 仅当计划已 `succeeded`、最新审核结论为 `revise`、审核针对当前脚本版本、内容仍可编辑且未达上限时 `eligible=true`。`block/pass`、内容已批准/发布、审核后有新版本、上一轮返修尚未重新质检或达到上限时均为 `false`，并在 `reason` 说明原因。
 - 返修是**人工批准动作**：一次调用向已结束的计划追加一个 `script_action` 节点，并要求 `script_writer` 产出新脚本版本；计划目标和 `content_id` 不变。返修产出仍是 `draft`，不会批准、发布或跳过审核。
 - 同一审核结论只能发起一次返修；重复请求返回 `409`。当前**不会自动重跑审核**，返修后必须重新质检新版本才能进入下一轮；最多 3 轮。用户 `note` 只写入审计，不进入模型指令；模型仅接收服务端审核证据。
 - 该能力不包含 Director 动态规划、自动 Revision Loop、Workflow H 或 23-Agent 完整团队；这些仍属 V1.1+ 路线（见 ADR-0008 / ADR-0011）。
+
+### 有界审核返修循环（V1.1 Phase 6，ADR-0014）
+
+- Director 动作 `script_revision_loop` 映射到服务端登记的固定模板 `review → revision → re_review`，仅接受 `content_id` 明确引用，不接收客户端拓扑。
+- 首轮审核须为 `revise` 才令 `eligible=true`，计划为 `paused`、`loop.stage=revision_decision`；此时没有返修任务。人工调用 `POST /plans/{id}/revisions` 后才写入批准标记并推进唯一一轮 `script_action`；重复调用返回 `409`。
+- 返修产出的新 AI 草稿由 `re_review` 精确复查；若返修未产出新版本，复查节点失败，绝不复用旧版本审核。复查结束后计划再次 `paused`（`loop.stage=awaiting_next_cycle`），继续返修必须人工另建计划。
+- 计划状态 `paused` 是人工门禁，不是完成；复查后不会自动继续、自动批准或发布。viewer 可读详情，但不能请求返修（`403`）。循环模板不允许 `max_rounds > 1`。
 
 ## AI Director 受控提案（V1.1 Phase 5）
 
@@ -108,9 +116,9 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 {"action": "script", "objective": "为下月通勤裤系列写一组脚本", "project_id": "<UUID>", "content_id": "<可选 UUID>"}
 ```
 
-- `action` 只允许 `strategy`、`topics`、`script`、`production`、`growth_review`、`diagnose`、`knowledge`、`script_review`；非法值返回 `422`，`details.allowed_actions` 列出可用动作。
-- `project_id` 除 `script_review` 外为必填；不属于当前工作区返回 `404`，已归档项目返回 `409`。
-- `script_review` 必须提供 `content_id`，且内容必须属于指定项目；服务端把该 ID 直接交给计划引擎，不从「最新内容」推断。
+- `action` 只允许 `strategy`、`topics`、`script`、`production`、`growth_review`、`diagnose`、`knowledge`、`script_review`、`script_revision_loop`；非法值返回 `422`，`details.allowed_actions` 列出可用动作。
+- `project_id` 除 `script_review` / `script_revision_loop` 外为必填；不属于当前工作区返回 `404`，已归档项目返回 `409`。
+- `script_review` / `script_revision_loop` 必须提供 `content_id`，且内容必须属于指定项目；服务端把该 ID 直接交给计划引擎，不从「最新内容」推断。
 - 提案只映射到服务端已登记的 `WORKFLOWS` 并绑定不可变模板快照；客户端不能提交 `workflow_key`、步骤、依赖、Agent、模板 ID 或 SHA。响应 `status=awaiting_approval`。
 - **创建提案不调用模型、不产生 `ai_tasks`、不批准或发布**。批准仍调用既有 `POST /plans/{plan_id}/approve`，执行复用既有计划节点和 `ai_tasks`。
 - 这是受控提案入口，不是 Director 动态规划或 Workflow H；任意任务图、自动返修与跨项目日程编排仍属 V1.1+ 后续范围。

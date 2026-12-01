@@ -52,6 +52,7 @@ ACTION_LABELS: dict[str, str] = {
     "diagnose": "内容诊断",
     "knowledge": "沉淀经验",
     "script_review": "审核脚本（人工发起返修计划）",
+    "script_revision_loop": "审核并返修（逐轮人工决定）",
 }
 
 

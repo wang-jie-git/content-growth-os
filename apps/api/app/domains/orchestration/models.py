@@ -107,6 +107,7 @@ class AgentTaskNode(Base, TimestampMixin):
     depends_on: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     task_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     output_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     error_message: Mapped[str | None] = mapped_column(Text)

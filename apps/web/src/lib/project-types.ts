@@ -138,6 +138,16 @@ export type WorkflowTemplate = {
   source: string
 }
 
+export type LoopSummary = {
+  enabled: boolean
+  stage: string
+  round: number
+  max_rounds: number
+  awaiting_decision: boolean
+  last_verdict: string | null
+  stop_reason: string | null
+}
+
 export type RevisionSuggestion = {
   eligible: boolean
   verdict: string
@@ -149,6 +159,7 @@ export type RevisionSuggestion = {
   content_status: string | null
   latest_revision_node: string | null
   latest_revision_node_id: string | null
+  loop: LoopSummary | null
 }
 
 export type PlanDetail = {

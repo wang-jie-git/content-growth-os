@@ -30,6 +30,7 @@ DirectorAction = Literal[
     "diagnose",
     "knowledge",
     "script_review",
+    "script_revision_loop",
 ]
 
 
@@ -49,6 +50,7 @@ ACTIONS: dict[str, ActionSpec] = {
     "diagnose": ActionSpec("diagnose"),
     "knowledge": ActionSpec("extract_knowledge"),
     "script_review": ActionSpec("script_revision", needs_content=True),
+    "script_revision_loop": ActionSpec("script_revision_loop", needs_content=True),
 }
 
 
@@ -70,7 +72,7 @@ def create_proposal(
     project = project_service.get_project(db, workspace_id, project_id) if project_id else None
     if project is not None and project.status == "archived":
         raise Conflict("项目已归档，不能创建计划")
-    if action != "script_review":
+    if action not in ("script_review", "script_revision_loop"):
         if content_id is not None:
             raise ValidationFailed("该动作不接受内容引用", details={"action": action})
         plan = engine.create_plan(
@@ -95,7 +97,7 @@ def create_proposal(
             workflow_key=spec.workflow_key,
             objective=objective,
             project_id=project_id,
-            title=f"{project.name} · 脚本审核",
+            title=f"{project.name} · {'有界返修循环' if action == 'script_revision_loop' else '脚本审核'}",
             content_id=content.id,
         )
     audit.record(

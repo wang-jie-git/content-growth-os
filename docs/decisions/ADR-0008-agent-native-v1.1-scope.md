@@ -32,7 +32,7 @@ V1.0 保留以下能力：
 | 范围 | 延期内容 | 不在 V1.0 中伪造的替代 |
 |---|---|---|
 | 角色与协作 | 补齐 §27.3 全部 23 个角色，新增独立 `content_director` 及 §27 列出的专职角色 | 不把固定工作流中的某一步包装成独立 Agent |
-| 动态编排 | Director 动态规划任务图（Plan-and-Execute）、写手—质检自动返修循环、自然语言 Workflow H 入口 | 保持固定拓扑；审核只产出结论/建议，返修由人发起 |
+| 动态编排 | Director 动态规划任务图（Plan-and-Execute）、自然语言 Workflow H 入口、超过 1 轮的自动循环 | 保持固定拓扑；审核只产出结论/建议，Phase 6 的有界返修仍需逐轮人工批准 |
 | Skills | `agent_skills`、`agent_skill_bindings` 与可版本化 Skill 包 | 不将 prompt 模板宣称为 Skill 系统 |
 | 版本与评测 | `agent_versions`、`agent_evaluations`、固定评测集、离线基线与版本对比；Phase 1 已落地不可变版本快照与离线执行 API（见下方进度） | 不把单次任务成功率当作评测 |
 | 反馈 | `agent_feedback` 与反馈驱动改进闭环 | 不在无持久化模型时展示「已学习」 |
@@ -46,7 +46,7 @@ V1.0 保留以下能力：
 1. **先闭环评测基线**：固定评测集、评分 rubric、离线运行与版本对比；先建立 `agent_versions` / `agent_evaluations`，不先做控制台。
 2. **再补 Skills**：定义可复用 Skill 契约、绑定与权限，明确 Skill 变更对 Agent 版本的影响。
 3. **再做反馈**：把人工反馈与评测结果关联，先能解释，再讨论自动优化。
-4. **最后扩角色与动态编排**：在评测能守住质量的前提下，引入 Director 动态规划、Revision Loop 与 Workflow H。
+4. **先做有界返修，再扩角色与动态编排**：Phase 6 只开放固定拓扑、1 轮、逐轮人工批准的返修；Director 动态规划、超过 1 轮的循环与 Workflow H 仍延后。
 5. **控制台随能力落地**：只为已经持久化、可审计的能力提供 UI，避免空壳入口。
 
 ## 实施进度（2026-12-01）
@@ -88,6 +88,13 @@ V1.0 保留以下能力：
 - 提案不调用模型、不产生 `ai_tasks`、不批准或执行业务动作；批准仍走既有计划审批门禁。
 - AI 内容团队新增 Command Center：创建提案、查看近期计划与待处理审批，并跳转既有计划详情处理。
 - 仍未交付：Director 动态任务图、并行分支自动规划、自动 Revision Loop、Workflow H、23-Agent 团队、AI Settings 与 Knowledge & Memory 管理台。
+
+**V1.1 Phase 6 — 有界审核返修循环：已落地，仍不是自动 Revision Loop。**
+
+- 按 ADR-0014 增加服务端登记的 `script_revision_loop` 模板（`review` → 人工决定 → `revision` → `re_review`）；迁移 `0f1e2d3c4b5a` 只为 `agent_task_nodes` 增加 `metadata_json` 人工批准标记，不新增表。
+- 审核结论不会触发返修；`editor+` 调用现有 `POST /plans/{id}/revisions` 才会推进唯一一轮返修。返修产出新草稿版本，复查绑定该版本；复查后计划停在 `paused`，不自动追加第二轮、不自动批准或发布。
+- 计划详情 `revision_suggestion.loop` 返回服务端阶段、轮次、上限、最近结论与停止原因；项目页只展示该状态并保留人工批准入口。
+- 仍未交付：动态 DAG、并行规划、超过 1 轮的循环、Workflow H、23-Agent 完整团队。Phase 6 不授权任何后续阶段。
 
 **V1.1 Phase 4B — AI 控制台的只读/受控入口：已落地，仍不是完整 §27.15 控制台。**
 

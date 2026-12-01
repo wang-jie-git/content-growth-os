@@ -9,6 +9,7 @@ import { workflowLabel } from './PlanPicker'
 const PLAN_STATUS: Record<string, { tone: string; label: string }> = {
   awaiting_approval: { tone: 'queued', label: '待你批准' },
   running: { tone: 'running', label: '执行中' },
+  paused: { tone: 'queued', label: '等待人工决定' },
   succeeded: { tone: 'succeeded', label: '已完成' },
   failed: { tone: 'failed', label: '有步骤失败' },
   cancelled: { tone: 'cancelled', label: '已取消' },
@@ -24,6 +25,17 @@ const NODE_STATUS: Record<string, { tone: string; label: string }> = {
   skipped: { tone: 'cancelled', label: '已跳过' },
   cancelled: { tone: 'cancelled', label: '已取消' },
   waiting_human: { tone: 'running', label: '等待你决定' },
+}
+
+const LOOP_STAGE: Record<string, string> = {
+  initial_review: '首轮审核执行中',
+  revision_decision: '审核要求修改，等待你决定是否返修',
+  revision: '返修草稿生成中',
+  re_review: '复查返修稿中',
+  awaiting_next_cycle: '本轮已完成，继续返修需另建计划',
+  stopped: '本循环已停止',
+  cancelled: '本循环已取消',
+  failed: '本循环有步骤失败',
 }
 
 export function PlanGraph({
@@ -49,6 +61,7 @@ export function PlanGraph({
 }) {
   const { plan, nodes, workflow_template: template, revision_suggestion: revision } = data
   const st = PLAN_STATUS[plan.status] ?? { tone: 'queued', label: plan.status }
+  const loop = revision?.loop ?? null
 
   return (
     <Card className="p-5">
@@ -90,11 +103,15 @@ export function PlanGraph({
               variant="outline"
               loading={revising}
               onClick={() => {
-                const note = window.prompt(`按审核意见返修（第 ${revision.rounds_used + 1} / ${revision.max_rounds} 轮）\n可填写给写手的备注：`)
+                const note = window.prompt(
+                  loop
+                    ? `批准按审核意见返修（第 ${loop.round + 1} / ${loop.max_rounds} 轮，仅此一轮）\n可填写给写手的备注：`
+                    : `按审核意见返修（第 ${revision.rounds_used + 1} / ${revision.max_rounds} 轮）\n可填写给写手的备注：`,
+                )
                 if (note !== null) onRevision(note.trim() || null)
               }}
             >
-              按审核意见返修
+              {loop ? '批准本轮返修' : '按审核意见返修'}
             </Button>
           ) : null}
           {plan.status === 'succeeded' ? (
@@ -109,6 +126,24 @@ export function PlanGraph({
         <p className="mt-3 rounded-lg border border-gold-400/25 bg-gold-400/5 p-3 text-[12.5px] text-gold-400">
           计划批准前不会调用任何模型。批准后按依赖顺序执行，每一步都是一个可在任务中心追踪的 AI 任务。
         </p>
+      ) : null}
+      {loop ? (
+        <div
+          className={`mt-3 rounded-lg border p-3 text-[12px] ${
+            loop.awaiting_decision ? 'border-gold-400/25 bg-gold-400/5 text-gold-400' : 'border-ink-700 text-mist-300'
+          }`}
+        >
+          <p className="font-medium">
+            {loop.awaiting_decision ? '需要你决定：' : ''}
+            {LOOP_STAGE[loop.stage] ?? loop.stage}
+            {' · '}第 {loop.round} / {loop.max_rounds} 轮
+            {loop.last_verdict ? ` · 最近结论 ${loop.last_verdict}` : ''}
+          </p>
+          <p className="mt-1 text-[11.5px]">
+            返修必须人工批准；复查后不会自动继续，也不会自动批准或发布。
+            {loop.stop_reason ? ` ${loop.stop_reason}` : ''}
+          </p>
+        </div>
       ) : null}
       {revision && !revision.eligible && revision.verdict === 'revise' ? (
         <p className="mt-3 rounded-lg border border-ink-700 p-3 text-[12px] text-mist-300">

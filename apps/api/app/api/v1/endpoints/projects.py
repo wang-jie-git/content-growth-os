@@ -22,6 +22,7 @@ from app.domains.projects.schemas import (
     ApprovalOut,
     ApproveIn,
     GenerateStrategyIn,
+    LoopSummaryOut,
     NodeOut,
     PillarCreate,
     PillarOut,
@@ -243,9 +244,13 @@ def create_plan_revision(
     model response becomes a new draft version; it never approves or publishes.
     """
     ctx.require("editor")
-    engine.create_revision(
+    outcome = engine.create_revision(
         db, workspace_id=ctx.workspace.id, plan_id=plan_id, user_id=ctx.user.id, note=payload.note
     )
+    if outcome == "executed":
+        # The inline runner commits from its own session. Roll back this request's
+        # read snapshot so the response and any later GET see the completed run.
+        db.rollback()
     return _plan_detail(db, ctx.workspace.id, plan_id)
 
 
@@ -320,5 +325,11 @@ def _plan_detail(db: DbSession, workspace_id: uuid.UUID, plan_id: uuid.UUID) -> 
         ],
         approvals=[ApprovalOut.model_validate(a) for a in approvals],
         workflow_template=workflow_template,
-        revision_suggestion=RevisionSuggestionOut(**suggestion) if suggestion is not None else None,
+        revision_suggestion=_revision_suggestion_out(suggestion) if suggestion is not None else None,
     )
+
+
+def _revision_suggestion_out(data: dict) -> RevisionSuggestionOut:
+    payload = dict(data)
+    loop = payload.pop("loop", None)
+    return RevisionSuggestionOut(**payload, loop=LoopSummaryOut(**loop) if loop else None)

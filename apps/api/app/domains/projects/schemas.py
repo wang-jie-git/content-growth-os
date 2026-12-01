@@ -188,6 +188,16 @@ class WorkflowTemplateOut(BaseModel):
     source: str
 
 
+class LoopSummaryOut(BaseModel):
+    enabled: bool
+    stage: str
+    round: int
+    max_rounds: int
+    awaiting_decision: bool
+    last_verdict: str | None
+    stop_reason: str | None
+
+
 class RevisionSuggestionOut(BaseModel):
     eligible: bool
     verdict: str
@@ -199,6 +209,7 @@ class RevisionSuggestionOut(BaseModel):
     content_status: str | None
     latest_revision_node: str | None
     latest_revision_node_id: str | None
+    loop: LoopSummaryOut | None = None
 
 
 class RevisionRequestIn(BaseModel):
