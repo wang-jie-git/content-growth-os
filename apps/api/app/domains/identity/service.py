@@ -21,7 +21,7 @@ from app.core.security import (
 from app.domains import audit
 from app.domains.audit import record as record_audit
 from app.domains.identity import repository as repo
-from app.domains.identity.models import RefreshToken, User, Workspace, WorkspaceMember
+from app.domains.identity.models import AuditEvent, RefreshToken, User, Workspace, WorkspaceMember
 from app.domains.identity.schemas import TokenPair
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -132,6 +132,50 @@ def me(db: Session, user: User) -> dict:
     }
 
 
+def patch_profile(db: Session, *, user: User, display_name: str | None) -> User:
+    """Update the account display name. Blank values are stored as null, not ""."""
+    cleaned = display_name.strip() if display_name is not None else None
+    user.display_name = cleaned or None
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def list_audit_events(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    entity_type: str | None = None,
+    action: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[AuditEvent]:
+    clauses = [AuditEvent.workspace_id == workspace_id]
+    if entity_type:
+        clauses.append(AuditEvent.entity_type == entity_type)
+    if action:
+        clauses.append(AuditEvent.action == action)
+    stmt = (
+        select(AuditEvent)
+        .where(*clauses)
+        .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(stmt))
+
+
+def count_audit_events(
+    db: Session, workspace_id: uuid.UUID, *, entity_type: str | None = None, action: str | None = None
+) -> int:
+    clauses = [AuditEvent.workspace_id == workspace_id]
+    if entity_type:
+        clauses.append(AuditEvent.entity_type == entity_type)
+    if action:
+        clauses.append(AuditEvent.action == action)
+    return int(db.scalar(select(func.count()).select_from(AuditEvent).where(*clauses)) or 0)
+
+
 def create_workspace(db: Session, user: User, *, name: str, timezone: str) -> tuple[Workspace, str]:
     workspace = Workspace(name=name, slug=_unique_slug(db, name), timezone=timezone)
     repo.add(db, workspace)
@@ -194,12 +238,15 @@ def get_workspace_or_404(db: Session, workspace_id: uuid.UUID, user_id: uuid.UUI
 
 __all__ = [
     "audit",
+    "count_audit_events",
     "create_workspace",
     "get_workspace_or_404",
+    "list_audit_events",
     "list_members",
     "login",
     "logout",
     "me",
+    "patch_profile",
     "patch_workspace",
     "refresh",
     "register",

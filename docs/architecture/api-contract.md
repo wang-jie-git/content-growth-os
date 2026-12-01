@@ -18,11 +18,13 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | POST | `/auth/login` | 返回令牌对 |
 | POST | `/auth/refresh` | 轮换：旧 refresh 立即失效 |
 | POST | `/auth/logout` | 撤销 refresh |
+| PATCH | `/auth/me` | 修改个人资料（显示名称）|
 | GET | `/auth/me` | 用户 + 所属工作区与角色 |
 | GET | `/workspaces` | 我的工作区列表 |
 | POST | `/workspaces` | 新建工作区 |
 | GET/PATCH | `/workspaces/{id}` | 读取 / 修改（owner·admin） |
 | GET | `/workspaces/{id}/members` | 成员列表 |
+| GET | `/workspaces/{id}/audit-events?entity_type=&action=&limit=&offset=` | 工作区审计日志（admin+） |
 
 ## AI 运行时
 | 方法 | 路径 | 说明 |

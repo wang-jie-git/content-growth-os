@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -18,6 +19,12 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+
+
+class ProfilePatch(BaseModel):
+    """Only the display name is editable here; changing the login email is out of scope."""
+
+    display_name: str | None = Field(default=None, max_length=160)
 
 
 class RefreshRequest(BaseModel):
@@ -69,3 +76,16 @@ class WorkspaceCreate(BaseModel):
 class WorkspacePatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=160)
     timezone: str | None = Field(default=None, max_length=64)
+
+
+class AuditEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    actor_user_id: uuid.UUID | None
+    actor_kind: str
+    action: str
+    entity_type: str
+    entity_id: uuid.UUID | None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime

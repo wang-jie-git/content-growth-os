@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
 
 from app.api.envelopes import Page
+from app.api.pagination import Pagination, pagination
 from app.core.dependencies import CurrentUser, DbSession, WsCtx
 from app.domains.identity import repository as repo
 from app.domains.identity import service
 from app.domains.identity.schemas import (
+    AuditEventOut,
     MembershipOut,
     WorkspaceCreate,
     WorkspaceOut,
@@ -63,3 +65,41 @@ def list_members(db: DbSession, ctx: WsCtx) -> Page[MemberOut]:
     rows = service.list_members(db, ctx.workspace.id)
     items = [MemberOut(user_id=u.id, email=u.email, display_name=u.display_name, role=m.role) for m, u in rows]
     return Page(items=items, total=len(items))
+
+
+@router.get("/{workspace_id}/audit-events", response_model=Page[AuditEventOut])
+def list_audit_events(
+    db: DbSession,
+    ctx: WsCtx,
+    page: Pagination = Depends(pagination),
+    entity_type: str | None = None,
+    action: str | None = None,
+) -> Page[AuditEventOut]:
+    """Workspace audit trail. Read-only and admin-only: it contains other members' activity."""
+    ctx.require("admin")
+    items = service.list_audit_events(
+        db,
+        ctx.workspace.id,
+        entity_type=entity_type,
+        action=action,
+        limit=page.limit,
+        offset=page.offset,
+    )
+    total = service.count_audit_events(db, ctx.workspace.id, entity_type=entity_type, action=action)
+    return Page(
+        items=[
+            AuditEventOut(
+                id=e.id,
+                actor_user_id=e.actor_user_id,
+                actor_kind=e.actor_kind,
+                action=e.action,
+                entity_type=e.entity_type,
+                entity_id=e.entity_id,
+                metadata=e.metadata_ or {},
+                created_at=e.created_at,
+            )
+            for e in items
+        ],
+        total=total,
+        next_cursor=page.next_cursor(total),
+    )

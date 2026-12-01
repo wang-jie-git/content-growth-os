@@ -6,7 +6,15 @@ from fastapi import APIRouter, Body, status
 
 from app.core.dependencies import CurrentUser, DbSession
 from app.domains.identity import service
-from app.domains.identity.schemas import LoginRequest, MeOut, RefreshRequest, RegisterRequest, TokenPair
+from app.domains.identity.schemas import (
+    LoginRequest,
+    MeOut,
+    ProfilePatch,
+    RefreshRequest,
+    RegisterRequest,
+    TokenPair,
+    UserOut,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -44,3 +52,9 @@ def logout(db: DbSession, payload: RefreshRequest | None = Body(default=None)) -
 @router.get("/me", response_model=MeOut)
 def me(db: DbSession, user: CurrentUser) -> MeOut:
     return MeOut.model_validate(service.me(db, user))
+
+
+@router.patch("/me", response_model=UserOut)
+def patch_me(payload: ProfilePatch, db: DbSession, user: CurrentUser) -> UserOut:
+    """Edit the signed-in account's display name. Email and password are not changed here."""
+    return UserOut.model_validate(service.patch_profile(db, user=user, display_name=payload.display_name))

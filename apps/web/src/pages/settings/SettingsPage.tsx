@@ -1,22 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Button, Card, ErrorState, Field, Skeleton, inputClass } from '../../components/ui/primitives'
-import { request } from '../../lib/api-client'
+import { Button, Card, EmptyState, ErrorState, Field, Skeleton, formatTime, inputClass } from '../../components/ui/primitives'
+import { request, type Page } from '../../lib/api-client'
 import { useAuth, useWorkspaceId } from '../../lib/auth'
 import { providerLabel, roleLabel } from '../../lib/labels'
 
 type Health = { status: string; db: string; provider: string; env: string; version: string }
 type Workspace = { id: string; name: string; slug: string; timezone: string }
+type Account = { id: string; email: string; display_name: string | null }
+type AuditEvent = {
+  id: string
+  actor_user_id: string | null
+  actor_kind: string
+  action: string
+  entity_type: string
+  entity_id: string | null
+  metadata: Record<string, unknown>
+  created_at: string
+}
 
 export function SettingsPage() {
   const ws = useWorkspaceId()
-  const { workspace, refreshMe } = useAuth()
+  const { workspace, me, refreshMe } = useAuth()
   const qc = useQueryClient()
   const health = useQuery({ queryKey: ['health'], queryFn: () => request<Health>('/healthz') })
   const detail = useQuery({ queryKey: ['ws', ws], queryFn: () => request<Workspace>(`/api/v1/workspaces/${ws}`) })
 
   const [name, setName] = useState('')
   const [timezone, setTimezone] = useState('')
+  const [displayName, setDisplayName] = useState('')
 
   useEffect(() => {
     if (detail.data) {
@@ -24,6 +36,15 @@ export function SettingsPage() {
       setTimezone(detail.data.timezone)
     }
   }, [detail.data])
+
+  useEffect(() => {
+    if (me) setDisplayName(me.user.display_name ?? '')
+  }, [me])
+
+  const saveProfile = useMutation({
+    mutationFn: () => request<Account>('/api/v1/auth/me', { method: 'PATCH', body: { display_name: displayName.trim() } }),
+    onSuccess: () => void refreshMe(),
+  })
 
   const save = useMutation({
     mutationFn: () => request<Workspace>(`/api/v1/workspaces/${ws}`, { method: 'PATCH', body: { name, timezone } }),
@@ -38,6 +59,33 @@ export function SettingsPage() {
       <div>
         <h1 className="mt-1 font-display text-[28px] text-mist-100">设置</h1>
       </div>
+
+      <Card className="p-6">
+        <h2 className="font-display text-lg text-mist-100">个人资料</h2>
+        <div className="mt-4 space-y-4">
+          <Field label="邮箱" hint="登录邮箱暂不支持自助修改">
+            <input className={inputClass} value={me?.user.email ?? ''} disabled />
+          </Field>
+          <Field label="显示名称">
+            <input
+              className={inputClass}
+              value={displayName}
+              maxLength={160}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="你的称呼"
+            />
+          </Field>
+          <div className="flex items-center gap-3">
+            <Button onClick={() => saveProfile.mutate()} loading={saveProfile.isPending}>
+              保存资料
+            </Button>
+            {saveProfile.isSuccess ? <span className="text-[12.5px] text-moss-400">已保存</span> : null}
+            {saveProfile.isError ? (
+              <span className="text-[12.5px] text-ember-400">{(saveProfile.error as Error).message}</span>
+            ) : null}
+          </div>
+        </div>
+      </Card>
 
       <Card className="p-6">
         <h2 className="font-display text-lg text-mist-100">工作区</h2>
@@ -94,6 +142,8 @@ export function SettingsPage() {
         </p>
       </Card>
 
+      {workspace && ['owner', 'admin'].includes(workspace.role) ? <AuditTrail ws={ws} /> : null}
+
       <Card className="p-6">
         <h2 className="font-display text-lg text-mist-100">已可使用</h2>
         <ul className="mt-3 space-y-1.5 text-[12.5px] text-mist-300">
@@ -114,5 +164,62 @@ export function SettingsPage() {
         </ul>
       </Card>
     </div>
+  )
+}
+
+
+function AuditTrail({ ws }: { ws: string }) {
+  const [offset, setOffset] = useState(0)
+  const pageSize = 20
+  const events = useQuery({
+    queryKey: ['audit-events', ws, offset],
+    queryFn: () =>
+      request<Page<AuditEvent>>(`/api/v1/workspaces/${ws}/audit-events`, { params: { limit: pageSize, offset } }),
+  })
+  const total = events.data?.total ?? 0
+  return (
+    <Card className="p-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="font-display text-lg text-mist-100">审计日志</h2>
+          <p className="mt-1 text-[12px] text-fg-muted">工作区内有记录的变更。只读；仅 owner/admin 可见。</p>
+        </div>
+        {total > 0 ? <span className="text-[11.5px] text-fg-muted">共 {total} 条</span> : null}
+      </div>
+      {events.isLoading ? <Skeleton className="mt-4 h-32" /> : null}
+      {events.isError ? <ErrorState error={events.error} /> : null}
+      {events.data && events.data.items.length === 0 ? (
+        <div className="mt-3">
+          <EmptyState title="暂无审计记录" body="创建品牌、修改内容或审批计划后，这里会记录操作。" />
+        </div>
+      ) : null}
+      {events.data && events.data.items.length > 0 ? (
+        <div className="mt-3 divide-y divide-ink-800">
+          {events.data.items.map((e) => (
+            <div key={e.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 text-[12px]">
+              <span className="font-mono text-mist-200">{e.action}</span>
+              <span className="text-fg-muted">{e.entity_type}</span>
+              <span className="text-fg-muted">{e.actor_kind === 'agent' ? 'Agent' : '成员'}</span>
+              <span className="ml-auto text-[11.5px] text-fg-muted">{formatTime(e.created_at)}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {total > pageSize ? (
+        <div className="mt-3 flex items-center gap-3 text-[12px]">
+          <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>
+            上一页
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!events.data?.next_cursor}
+            onClick={() => setOffset(offset + pageSize)}
+          >
+            下一页
+          </Button>
+        </div>
+      ) : null}
+    </Card>
   )
 }
