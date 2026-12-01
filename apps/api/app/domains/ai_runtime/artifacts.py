@@ -115,6 +115,8 @@ def _persist_topic_batch(db: Session, task: AgentTask, output: dict[str, Any]) -
 
 
 def _persist_script_draft(db: Session, task: AgentTask, output: dict[str, Any]) -> None:
+    if task.task_type == "script_variants":
+        return  # Variants stay on task.output_json for human comparison; never overwrite content.
     from app.ai.schemas.agent_outputs import ScriptDraft
     from app.domains.content import script as script_logic
     from app.domains.content import service as content_service
@@ -130,16 +132,47 @@ def _persist_script_draft(db: Session, task: AgentTask, output: dict[str, Any]) 
     problems = script_logic.check_claims(payload, [u for u in sources if u])
     if problems:
         payload["notes"] = (payload["notes"] + "\n").lstrip() + "\n".join(f"[核对] {p}" for p in problems)
+    action_label = task.input_json.get("action_label")
+    summary_prefix = f"AI 优化（{action_label}）：" if action_label else ""
+    if task.task_type == "script_action" and not _action_kept_other_sections(task, payload):
+        # "Keep the untouched parts" is in the prompt; if the model still replaces the whole
+        # script, surface it as a task warning instead of silently presenting a rewrite as a local edit.
+        task.warnings = [
+            *task.warnings,
+            "模型清空或未保留一部分未涉及的原本合理段落，请逐段核对是否被整体重写。",
+        ]
     content_service.create_version(
         db,
         workspace_id=task.workspace_id,
         content_id=_uuid.UUID(str(content_id)),
         user_id=task.created_by,
         content_json=payload,
-        change_summary=(draft.summary or "AI 生成脚本")[:300],
+        change_summary=(summary_prefix + (draft.summary or "AI 生成脚本"))[:300],
         source="ai",
         task_id=task.id,
     )
+
+
+def _action_kept_other_sections(task: AgentTask, payload: dict[str, Any]) -> bool:
+    """A local action targets one section; the other sections should survive as a subsequence.
+
+    A generic action such as ``shorten`` may legitimately merge sections, so this is advisory
+    evidence (a warning), never a hard failure of an otherwise valid schema output.
+    """
+    if task.task_type != "script_action":
+        return True
+    if task.input_json.get("action") != "rewrite_section":
+        return True
+    index = task.input_json.get("target_section_index")
+    if not isinstance(index, int):
+        return True
+    original = task.input_json.get("_original_script") or {}
+    sections = original.get("script_sections") if isinstance(original, dict) else None
+    if not isinstance(sections, list) or not 0 <= index < len(sections):
+        return True
+    untouched = [s.get("voiceover", "") for i, s in enumerate(sections) if i != index and s.get("voiceover")]
+    produced = {s.get("voiceover", "") for s in payload.get("script_sections") or []}
+    return all(v in produced for v in untouched)
 
 
 def _persist_production_plan(db: Session, task: AgentTask, output: dict[str, Any]) -> None:

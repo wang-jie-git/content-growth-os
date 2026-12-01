@@ -317,6 +317,170 @@ def test_generate_script_targets_requested_content_not_newest(content_ctx) -> No
     assert newest_versions["total"] == 1, "newest content must not be overwritten"
 
 
+def test_ai_action_targets_requested_content_and_creates_new_version(content_ctx) -> None:
+    c = content_ctx
+    base = f"/api/v1/workspaces/{c['ws']}"
+
+    def _new_content(title: str) -> dict:
+        topic = c["client"].post(
+            f"{base}/projects/{c['pid']}/topics",
+            json={"title": title, "premise": title, "hook_idea": title},
+            headers=c["h"],
+        ).json()
+        c["client"].post(f"{base}/topics/{topic['id']}/status", json={"status": "selected"}, headers=c["h"])
+        return c["client"].post(f"{base}/topics/{topic['id']}/content", json={"title": title}, headers=c["h"]).json()
+
+    older = _new_content("先创建的旧内容：要改这条")
+    newer = _new_content("后创建的新内容：不要碰")
+    older_base = f"{base}/contents/{older['id']}"
+    newer_base = f"{base}/contents/{newer['id']}"
+    old_v2 = c["client"].post(f"{older_base}/versions", json={"content_json": GOOD_SCRIPT}, headers=c["h"]).json()
+    newer_versions_before = c["client"].get(f"{newer_base}/versions", headers=c["h"]).json()["total"]
+
+    plan = c["client"].post(
+        f"{older_base}/ai-action",
+        json={"action": "strengthen_hook", "instruction": "钩子更短，直接说臀腰差"},
+        headers=c["h"],
+    )
+    assert plan.status_code == 201, plan.text
+    detail = plan.json()
+    assert detail["plan"]["status"] == "awaiting_approval"
+    assert [n["task_type"] for n in detail["nodes"]] == ["script_action"]
+
+    # A proposal must not touch the script until a human approves it.
+    assert c["client"].get(f"{older_base}/versions", headers=c["h"]).json()["total"] == 2
+
+    run = c["client"].post(f"{base}/plans/{detail['plan']['id']}/approve", headers=c["h"])
+    assert run.status_code == 200, run.text
+    assert run.json()["nodes"][0]["status"] == "succeeded"
+
+    plan_detail = c["client"].get(f"{base}/plans/{detail['plan']['id']}", headers=c["h"]).json()
+    assert plan_detail["nodes"][0]["task_id"]
+    task = c["client"].get(f"{base}/ai-tasks/{plan_detail['nodes'][0]['task_id']}", headers=c["h"]).json()
+    assert task["input_json"]["content_id"] == older["id"]
+    assert task["input_json"]["action"] == "strengthen_hook"
+    assert task["input_json"]["user_instruction"] == "钩子更短，直接说臀腰差"
+    # The model must see the current script, not only the free-text instruction.
+    assert task["input_json"]["_original_script"]["script_sections"] == GOOD_SCRIPT["script_sections"]
+    runs = c["client"].get(f"{base}/ai-tasks/{task['id']}/runs", headers=c["h"]).json()["items"]
+    assert any(
+        sec["key"] == "content_script" and sec["status"] == "loaded" for sec in runs[0]["context_snapshot"]["sections"]
+    )
+
+    versions = c["client"].get(f"{older_base}/versions", headers=c["h"]).json()
+    assert versions["total"] == 3
+    newest = versions["items"][0]
+    assert newest["source"] == "ai"
+    assert "AI 优化（加强钩子）" in (newest["change_summary"] or "")
+    kept = {v["version"]: v for v in versions["items"]}[2]
+    assert kept["id"] == old_v2["id"] and kept["content_json"] == old_v2["content_json"]
+    assert c["client"].get(f"{newer_base}/versions", headers=c["h"]).json()["total"] == newer_versions_before
+
+
+def test_ai_action_requires_a_section_inside_the_current_script(content_ctx) -> None:
+    c = content_ctx
+    base = f"/api/v1/workspaces/{c['ws']}"
+    content = c["client"].post(f"{base}/topics/{c['topic']['id']}/content", json={}, headers=c["h"]).json()
+    content_base = f"{base}/contents/{content['id']}"
+    # Seeded v1 has no script sections yet, so every index is out of range.
+    missing = c["client"].post(
+        f"{content_base}/ai-action",
+        json={"action": "rewrite_section", "instruction": "更口语"},
+        headers=c["h"],
+    )
+    assert missing.status_code == 422
+    out_of_range = c["client"].post(
+        f"{content_base}/ai-action",
+        json={"action": "rewrite_section", "target_section_index": 0, "instruction": "更口语"},
+        headers=c["h"],
+    )
+    assert out_of_range.status_code == 422
+    assert out_of_range.json()["error"]["details"]["section_count"] == 0
+
+
+def test_ai_action_without_a_version_is_409(content_ctx) -> None:
+    from sqlalchemy import select
+
+    from app.db.session import SessionLocal
+    from app.domains.content.models import Content
+
+    c = content_ctx
+    base = f"/api/v1/workspaces/{c['ws']}"
+    content = c["client"].post(f"{base}/topics/{c['topic']['id']}/content", json={}, headers=c["h"]).json()
+    # Simulate a legacy row that predates seeded versions.
+    with SessionLocal() as db:
+        row = db.scalar(select(Content).where(Content.id == uuid.UUID(content["id"])))
+        row.current_version_id = None
+        db.commit()
+    r = c["client"].post(
+        f"{base}/contents/{content['id']}/ai-action",
+        json={"action": "strengthen_hook"},
+        headers=c["h"],
+    )
+    assert r.status_code == 409
+
+
+def test_generate_variants_does_not_overwrite_script(content_ctx) -> None:
+    c = content_ctx
+    base = f"/api/v1/workspaces/{c['ws']}"
+    content = c["client"].post(f"{base}/topics/{c['topic']['id']}/content", json={}, headers=c["h"]).json()
+    content_base = f"{base}/contents/{content['id']}"
+    original = c["client"].get(f"{content_base}", headers=c["h"]).json()["current_version"]
+
+    plan = c["client"].post(
+        f"{content_base}/generate-variants",
+        json={"count": 3, "instruction": "一个数字钩子，一个痛点钩子"},
+        headers=c["h"],
+    )
+    assert plan.status_code == 201, plan.text
+    detail = plan.json()
+    assert [n["task_type"] for n in detail["nodes"]] == ["script_variants"]
+
+    run = c["client"].post(f"{base}/plans/{detail['plan']['id']}/approve", headers=c["h"])
+    assert run.status_code == 200, run.text
+    assert run.json()["nodes"][0]["status"] == "succeeded"
+
+    versions = c["client"].get(f"{content_base}/versions", headers=c["h"]).json()
+    assert versions["total"] == 1, "variants are proposals and must not create a content version"
+    current = c["client"].get(f"{content_base}", headers=c["h"]).json()["current_version"]
+    assert current["id"] == original["id"] and current["content_json"] == original["content_json"]
+
+    plan_detail = c["client"].get(f"{base}/plans/{detail['plan']['id']}", headers=c["h"]).json()
+    task = c["client"].get(f"{base}/ai-tasks/{plan_detail['nodes'][0]['task_id']}", headers=c["h"]).json()
+    assert len(task["output_json"]["variants"]) >= 2
+    assert task["input_json"]["content_id"] == content["id"]
+    assert task["input_json"]["requested"] == 3
+
+    # Current versions stay untouched; the variant format is not itself a version payload.
+    assert c["client"].get(f"{content_base}/versions", headers=c["h"]).json()["total"] == 1
+
+
+def test_restore_version_creates_new_version_without_overwriting_history(content_ctx) -> None:
+    c = content_ctx
+    base = f"/api/v1/workspaces/{c['ws']}"
+    content = c["client"].post(f"{base}/topics/{c['topic']['id']}/content", json={}, headers=c["h"]).json()
+    content_base = f"{base}/contents/{content['id']}"
+
+    revised = {**GOOD_SCRIPT, "hook": "换过的钩子"}
+    v2 = c["client"].post(f"{content_base}/versions", json={"content_json": GOOD_SCRIPT}, headers=c["h"]).json()
+    v3 = c["client"].post(f"{content_base}/versions", json={"content_json": revised}, headers=c["h"]).json()
+    restore = c["client"].post(f"{content_base}/versions/{v2['id']}/restore", headers=c["h"])
+    assert restore.status_code == 201, restore.text
+    restored = restore.json()
+    assert restored["version"] == 4
+    assert restored["source"] == "restore"
+    assert "恢复自 v2" in (restored["change_summary"] or "")
+    assert restored["content_json"] == v2["content_json"]
+
+    versions = c["client"].get(f"{content_base}/versions", headers=c["h"]).json()
+    assert versions["total"] == 4
+    by_version = {v["version"]: v for v in versions["items"]}
+    assert by_version[2]["id"] == v2["id"]
+    assert by_version[2]["content_json"] == v2["content_json"]
+    assert by_version[3]["id"] == v3["id"]
+    assert by_version[3]["content_json"] == v3["content_json"]
+
+
 def test_content_isolation(content_ctx) -> None:
     c = content_ctx
     content = c["client"].post(f"/api/v1/workspaces/{c['ws']}/topics/{c['topic']['id']}/content", json={}, headers=c["h"]).json()

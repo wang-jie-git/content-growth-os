@@ -160,6 +160,24 @@ class ScriptDraft(AgentOutput):
     target_duration_seconds: int = Field(description="目标总时长（秒）")
 
 
+class ScriptVariantItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(description="版本标签，如「版本 A：强反差开场」")
+    angle: str = Field(description="切入角度说明")
+    title: str = Field(description="该版本的标题")
+    hook: str = Field(description="前 3 秒开场钩子")
+    script_sections: list[ScriptSection] = Field(description="按时间顺序的分段脚本")
+    cta: str = Field(description="行动号召")
+    notes: str = Field(description="适用场景或拍摄提醒")
+
+
+class ScriptVariantsDraft(AgentOutput):
+    """Multiple script variants for comparison without overwriting user edits."""
+
+    variants: list[ScriptVariantItem] = Field(description="2–4 个不同切入角度或开场钩子的脚本变体")
+
+
 class ShotItem(BaseModel):
     """Blueprint §6 Production Director: shot, duration, dialogue, visual, framing, B-roll."""
 

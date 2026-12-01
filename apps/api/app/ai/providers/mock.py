@@ -21,7 +21,7 @@ class MockProvider(AIProvider):
         return self._default_model
 
     def generate_structured(self, *, system: str, user: str, json_schema: dict[str, Any], **_kw: Any) -> ProviderResult:
-        fixture = _fixture_for(system)
+        fixture = _fixture_for(system, json_schema)
         if fixture is not None:
             return ProviderResult(
                 text=json.dumps(fixture, ensure_ascii=False),
@@ -40,23 +40,25 @@ class MockProvider(AIProvider):
         return ProviderResult(text="mock", parsed=None, provider=self.name, model=self._default_model, latency_ms=1)
 
 
-def _fixture_for(system: str) -> dict[str, Any] | None:
-    """A few task types have a realistic fixture so tests assert on real shapes."""
+def _fixture_for(system: str, json_schema: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Return a realistic fixture when the requested output schema has one.
+
+    Matching on the schema — not on prompt wording — keeps prompt edits from silently
+    swapping fixtures and producing output that no longer fits the task type.
+    """
     import json
     from pathlib import Path
 
-    mapping = {
-        "选题池": "topic_generate.json",
-        "topic_generate": "topic_generate.json",
-        "可直接开拍的短视频": "script_generate.json",
-        "script_generate": "script_generate.json",
-        "production_plan": "production_plan.json",
-        "growth_review": "growth_review.json",
-        "增长复盘": "growth_review.json",
-        "把一份已经定稿的脚本翻译成拍摄方案": "production_plan.json",
+    properties = set((json_schema or {}).get("properties") or {})
+    fixtures = {
+        "topic_generate.json": {"topics", "summary"},
+        "script_generate.json": {"title", "hook", "script_sections", "voiceover", "cta"},
+        "script_variants.json": {"variants", "summary"},
+        "production_plan.json": {"shot_list", "summary"},
+        "growth_review.json": {"facts", "hypotheses", "recommendations", "data_sufficiency"},
     }
-    for marker, filename in mapping.items():
-        if marker in (system or ""):
+    for filename, required in fixtures.items():
+        if required <= properties:
             path = Path(__file__).parent / "fixtures" / filename
             if path.exists():
                 return json.loads(path.read_text(encoding="utf-8"))

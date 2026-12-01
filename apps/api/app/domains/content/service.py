@@ -217,6 +217,27 @@ def create_version(
     return version
 
 
+def restore_version(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    content_id: uuid.UUID,
+    version_id: uuid.UUID,
+    user_id: uuid.UUID,
+) -> ContentVersion:
+    """Restore creates a brand-new version from a prior snapshot (never overwrites history)."""
+    target = get_version(db, workspace_id, content_id, version_id)
+    return create_version(
+        db,
+        workspace_id=workspace_id,
+        content_id=content_id,
+        user_id=user_id,
+        content_json=dict(target.content_json),
+        change_summary=f"恢复自 v{target.version}",
+        source="restore",
+    )
+
+
 def change_status(db: Session, *, workspace_id: uuid.UUID, content_id: uuid.UUID, user_id: uuid.UUID, target: str) -> Content:
     content = get_content(db, workspace_id, content_id)
     if target not in CONTENT_TRANSITIONS.get(content.status, set()):

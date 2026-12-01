@@ -40,5 +40,20 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | GET | `/workspaces/{id}/tools` | 工具注册表 |
 | POST | `/workspaces/{id}/tools/{tool_key}/policy-check` | 只解释是否允许，不执行 |
 
+## 内容工作室
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/workspaces/{id}/contents/{content_id}/versions/{version_id}/restore` | 恢复旧快照=创建新版本（`201`）；历史版本不改写；`editor+`；无版本 `409` |
+| POST | `/workspaces/{id}/contents/{content_id}/ai-action` | 局部 AI 优化提案（`201` 返回 PlanDetail，`awaiting_approval`，批准后才调用模型）；`editor+`；无版本 `409`，分段越界 `422` |
+| POST | `/workspaces/{id}/contents/{content_id}/generate-variants` | 生成 2–4 个脚本变体提案，不写版本；采用时再 `POST …/versions`；`editor+`；无版本 `409` |
+
+`ai-action` 请求体：
+```json
+{"action": "rewrite_section", "target_section_index": 0, "instruction": "更口语"}
+```
+`action` 允许值：`rewrite_section` `strengthen_hook` `shorten` `add_evidence_placeholder` `change_tone` `rewrite_cta`。
+`rewrite_section` 必须带 `target_section_index`（0 基，针对当前版本分段）。
+`generate-variants` 请求体：`{"count": 3, "instruction": "可选，最多 800 字"}`，`count` 取 2–4。
+
 ## 运维
 `GET /healthz` → `{status, db, provider, env, version}`

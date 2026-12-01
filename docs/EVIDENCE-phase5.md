@@ -90,3 +90,42 @@ $ uv run pytest → 79 passed（19s，不联网）
 2. 多平台改写（同一母题生成小红书/公众号版本）尚未做。
 3. 占位符检测依赖 `⟦⟧` 标记，模型若用别的方式表达"不确定"则检测不到。
 4. 记忆中的 `45s → 30s` 纠正说明：早期版本有人为数据修正，历史 diff 会忠实反映那次修正。
+
+## 7. 补充交付：局部 AI 优化 / 变体 / 版本恢复（2026-12-01）
+
+对齐蓝图 §6.6 / §8 的内容编辑器能力。共同规则：AI 输出先是提案，不直接改正文。
+
+```
+POST /contents/{id}/ai-action        → 201 PlanDetail（awaiting_approval）→ 人工批准后模型运行
+POST /contents/{id}/generate-variants → 201 PlanDetail（awaiting_approval）→ 输出 2–4 个变体
+POST /contents/{id}/versions/{vid}/restore → 201 新版本（source=restore）
+```
+
+- 动作白名单：`strengthen_hook` `shorten` `rewrite_cta` `add_evidence_placeholder` `change_tone` `rewrite_section`。
+- 局部改写只接收「分段序号」，prompt 明确范围为脚本第 N 段；不假装支持任意选中文本。
+  分段越界 `422`；无当前版本 `409`。
+- `script_action` 批准后生成 `source=ai` 的新版本，摘要写明动作；旧版本不改写。
+- 变体只存在任务/计划结果中，不覆盖当前脚本；人在界面点「采用为新版本」才走
+  `POST …/versions` 落库。
+- 恢复为 append-only：基于旧快照创建 `source=restore` 的新版本，历史版本保持不可变。
+- 工作流从 objective 解析 `内容ID`，多内容项目下不会落到「项目最新内容」。
+
+前端：`ContentDetailPage` 增加 AI 动作区、变体展示与显式采用、版本恢复（二次确认）；
+批准前不调用模型，批准后轮询计划显示 running / succeeded / failed / skipped。
+
+验证：
+
+```
+$ .venv/bin/python -m pytest app/tests/test_phase5_content.py --no-header -o addopts='' -q
+18 passed
+$ .venv/bin/python -m pytest app/tests/test_mock_fixture_selection.py --no-header -o addopts='' -q
+1 passed
+- test_ai_action_targets_requested_content_and_creates_new_version（批准前不改正文；旧内容不被多内容项目中的新内容顶替）
+- test_ai_action_requires_a_section_inside_the_current_script（缺失/越界 422）
+- test_ai_action_without_a_version_is_409
+- test_generate_variants_does_not_overwrite_script
+- test_restore_version_creates_new_version_without_overwriting_history
+- test_prompt_wording_does_not_choose_the_fixture（mock fixture 按输出 schema 选择）
+```
+
+已知限制：`rewrite_section` 的范围是整段，而非编辑器内任意选中文字；变体数量固定 2–4。

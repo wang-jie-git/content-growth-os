@@ -9,15 +9,18 @@ from fastapi import APIRouter, status
 
 from app.api.envelopes import Page
 from app.core.dependencies import DbSession, WsCtx
+from app.core.errors import Conflict, ValidationFailed
 from app.domains.content import script as script_logic
 from app.domains.content import service
 from app.domains.content.schemas import (
+    ContentAiActionIn,
     ContentCreateFromTopic,
     ContentDetailOut,
     ContentOut,
     ContentPatch,
     ContentStatusIn,
     DiffItem,
+    GenerateVariantsIn,
     Readiness,
     VersionIn,
     VersionOut,
@@ -101,6 +104,24 @@ def create_version(content_id: uuid.UUID, payload: VersionIn, db: DbSession, ctx
     return VersionOut.model_validate(version)
 
 
+@router.post(
+    "/contents/{content_id}/versions/{version_id}/restore",
+    response_model=VersionOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def restore_version(content_id: uuid.UUID, version_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> VersionOut:
+    """恢复 = 基于旧快照创建新版本；任何历史版本都不被改写。"""
+    ctx.require("editor")
+    version = service.restore_version(
+        db,
+        workspace_id=ctx.workspace.id,
+        content_id=content_id,
+        version_id=version_id,
+        user_id=ctx.user.id,
+    )
+    return VersionOut.model_validate(version)
+
+
 @router.get("/contents/{content_id}/versions/{version_id}/diff", response_model=Page[DiffItem])
 def version_diff(content_id: uuid.UUID, version_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Page[DiffItem]:
     """What this version changed relative to the one before it.
@@ -134,3 +155,87 @@ def generate_script(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Any:
     from app.api.v1.endpoints.projects import _plan_detail
 
     return _plan_detail(db, ctx.workspace.id, plan.id)
+
+
+@router.post("/contents/{content_id}/ai-action", status_code=status.HTTP_201_CREATED)
+def ai_action(content_id: uuid.UUID, payload: ContentAiActionIn, db: DbSession, ctx: WsCtx) -> Any:
+    """Workflow D variant: one allow-listed local edit, approved by a human before it runs."""
+    ctx.require("editor")
+    content = service.get_content(db, ctx.workspace.id, content_id)
+    version = service.current_version(db, content)
+    if version is None:
+        raise Conflict("内容还没有脚本版本，无法局部优化", details={"content_id": str(content.id)})
+
+    from app.domains.orchestration import engine
+
+    selection_warning = _selection_scope_warning(payload.action, payload.target_section_index, payload.instruction)
+    action_label = engine.SCRIPT_ACTION_LABELS[payload.action]
+    if payload.action == "rewrite_section":
+        index = payload.target_section_index
+        sections = (version.content_json or {}).get("script_sections") or []
+        if index is None:
+            raise ValidationFailed("重写分段时必须指定分段序号", details={"field": "target_section_index"})
+        if index >= len(sections):
+            raise ValidationFailed(
+                "分段序号超出当前脚本范围",
+                details={"target_section_index": index, "section_count": len(sections)},
+            )
+    objective_lines = [
+        f"内容ID：{content.id}",
+        f"动作：{payload.action}",
+        f"版本：v{version.version}",
+    ]
+    if payload.target_section_index is not None:
+        objective_lines.append(f"分段序号：{payload.target_section_index}")
+    if payload.instruction:
+        objective_lines.append(f"用户要求：{payload.instruction}")
+    if selection_warning:
+        objective_lines.append(f"范围提示：{selection_warning}")
+    plan = engine.create_plan(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        workflow_key="script_action",
+        objective="\n".join(objective_lines),
+        project_id=content.project_id,
+        title=f"脚本优化（{action_label}）：{content.title[:30]}",
+    )
+    from app.api.v1.endpoints.projects import _plan_detail
+
+    return _plan_detail(db, ctx.workspace.id, plan.id)
+
+
+@router.post("/contents/{content_id}/generate-variants", status_code=status.HTTP_201_CREATED)
+def generate_variants(content_id: uuid.UUID, payload: GenerateVariantsIn, db: DbSession, ctx: WsCtx) -> Any:
+    """Workflow D variant: proposals only — never overwrite the operator's current script."""
+    ctx.require("editor")
+    content = service.get_content(db, ctx.workspace.id, content_id)
+    version = service.current_version(db, content)
+    if version is None:
+        raise Conflict("内容还没有脚本版本，无法生成变体", details={"content_id": str(content.id)})
+    objective_lines = [f"内容ID：{content.id}", f"变体数量：{payload.count}", f"版本：v{version.version}"]
+    if payload.instruction:
+        objective_lines.append(f"用户要求：{payload.instruction}")
+
+    from app.domains.orchestration import engine
+
+    plan = engine.create_plan(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        workflow_key="script_variants",
+        objective="\n".join(objective_lines),
+        project_id=content.project_id,
+        title=f"生成脚本变体：{content.title[:40]}",
+    )
+    from app.api.v1.endpoints.projects import _plan_detail
+
+    return _plan_detail(db, ctx.workspace.id, plan.id)
+
+
+def _selection_scope_warning(action: str, target_section_index: int | None, instruction: str | None) -> str | None:
+    """The API takes a section index, not arbitrary selected text; tell the model the real scope."""
+    if action != "rewrite_section" or not instruction:
+        return None
+    scope = f"脚本第 {target_section_index + 1} 段" if target_section_index is not None else "整份脚本"
+    return f"本次改动范围是{scope}，没有任意选中文本；用户要求只是该动作的补充说明。"

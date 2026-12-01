@@ -70,6 +70,25 @@ export type ContentDetail = {
 
 export type ScriptDiffItem = { key: string; label: string; before: unknown; after: unknown }
 
+/** Only the fields a variant needs to be compared before it becomes a new version. */
+export type ScriptVariant = {
+  label: string
+  angle: string
+  title: string
+  hook: string
+  script_sections: ScriptSection[]
+  cta: string
+  notes: string
+}
+
+export type AiActionKind =
+  | 'rewrite_section'
+  | 'strengthen_hook'
+  | 'shorten'
+  | 'add_evidence_placeholder'
+  | 'change_tone'
+  | 'rewrite_cta'
+
 export const CONTENT_STATUS_LABELS: Record<string, string> = {
   draft: '草稿',
   ready: '待生产',

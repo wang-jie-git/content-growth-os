@@ -19,6 +19,7 @@ from app.ai.schemas.agent_outputs import (
     ResearchBriefDraft,
     RuntimeProbeOutput,
     ScriptDraft,
+    ScriptVariantsDraft,
     StrategyReviewDraft,
     TopicBatchDraft,
 )
@@ -125,13 +126,13 @@ AGENTS: dict[str, AgentSpec] = {
     "script_writer": AgentSpec(
         key="script_writer",
         name="脚本 Agent",
-        description="把选题写成可直接开拍的结构化脚本：分段、口播、画面、字幕、文案。事实缺失处留占位符。",
+        description="把选题写成可直接开拍的结构化脚本，并支持局部优化与多版本对比。事实缺失处留占位符。",
         category="creative",
-        task_types=("script_generate",),
+        task_types=("script_generate", "script_action", "script_variants"),
         output_schema=ScriptDraft,
         artifact_type="content_script_draft",
         allowed_tools=("read_brand_context",),
-        context_profile={"sections": ["workspace", "brand", "project"]},
+        context_profile={"sections": ["workspace", "brand", "project", "content_script"]},
         max_tokens=4000,
         human_review_policy="L1",
     ),
@@ -228,6 +229,8 @@ def schema_for_task_type(task_type: str) -> tuple[AgentSpec, type] | None:
         if task_type in spec.task_types:
             if task_type == "brand_interview_turn":
                 schema = BrandInterviewTurn
+            elif task_type == "script_variants":
+                schema = ScriptVariantsDraft
             else:
                 schema = spec.output_schema
             return spec, schema
