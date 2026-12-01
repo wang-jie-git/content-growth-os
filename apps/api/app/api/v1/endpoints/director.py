@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.api.envelopes import Page
 from app.api.pagination import Pagination, pagination
@@ -27,6 +29,14 @@ class ProposalIn(BaseModel):
     # Explicit opt-in for the single automatic revision round. Never the default.
     auto_revise: bool = False
 
+    @model_validator(mode="after")
+    def reject_auto_revise_on_other_actions(self) -> ProposalIn:
+        # This is deliberately evaluated before workspace/project dependencies so a
+        # client cannot probe unrelated actions with a flag only one action supports.
+        if self.auto_revise and self.action != "script_revision_loop":
+            raise ValueError("自动返修仅适用于有界返修循环")
+        return self
+
 
 class ActionOut(BaseModel):
     key: str
@@ -43,6 +53,9 @@ class ProposalOut(BaseModel):
     workflow_template_version: int
     workflow_template_sha256: str
     detail_url: str
+    project_id: uuid.UUID | None
+    auto_revision_at: datetime | None
+    auto_revision_estimate: Decimal | None
 
 
 ACTION_LABELS: dict[str, str] = {
@@ -83,7 +96,7 @@ def list_actions(ctx: WsCtx) -> Page[ActionOut]:
         )
         for key, spec in director.ACTIONS.items()
     ]
-    return Page(items=items, total=len(items))
+    return Page(items=sorted(items, key=lambda item: item.key), total=len(items))
 
 
 @router.post("/proposals", response_model=ProposalOut, status_code=status.HTTP_201_CREATED)
@@ -106,7 +119,12 @@ def create_proposal(payload: ProposalIn, db: DbSession, ctx: WsCtx) -> ProposalO
         workflow_key=plan.workflow_key,
         workflow_template_version=template.version if template else 1,
         workflow_template_sha256=plan.workflow_template_sha256 or "",
-        detail_url=f"/api/v1/workspaces/{ctx.workspace.id}/plans/{plan.id}",
+        # Commands are reviewed in the Director's paginated plan list, including
+        # workspace-level briefs that have no project page.
+        detail_url=f"/api/v1/workspaces/{ctx.workspace.id}/director/plans/{plan.id}",
+        project_id=plan.project_id,
+        auto_revision_at=plan.auto_revision_at,
+        auto_revision_estimate=plan.auto_revision_estimate,
     )
 
 

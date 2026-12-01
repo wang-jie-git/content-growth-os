@@ -12,9 +12,10 @@ import {
   formatTime,
   inputClass,
 } from '../../components/ui/primitives'
-import { request, type DirectorAction, type DirectorProposal, type Page } from '../../lib/api-client'
+import { request, type AiTask, type AiTaskAccepted, type DirectorAction, type DirectorProposal, type Page } from '../../lib/api-client'
 import { useAuth } from '../../lib/auth'
 import { proposalBody, proposalError } from '../../lib/director'
+import type { Content } from '../../lib/content-types'
 import type { Approval, Plan, Project } from '../../lib/project-types'
 import { Pager } from './EvaluationCenter'
 
@@ -38,31 +39,83 @@ export function CommandCenter({ ws }: { ws: string }) {
   const [contentId, setContentId] = useState('')
   const [objective, setObjective] = useState('')
   const [autoRevise, setAutoRevise] = useState(false)
+  const [runtimeTaskId, setRuntimeTaskId] = useState<string | null>(null)
   const [offset, setOffset] = useState(0)
 
   const actions = useQuery({
     queryKey: ['director-actions', ws],
     queryFn: () => request<Page<DirectorAction>>(`/api/v1/workspaces/${ws}/director/actions`),
   })
+  const selectedAction = actions.data?.items.find((a) => a.key === action)
   const projects = useQuery({
     queryKey: ['projects', ws],
     queryFn: () => request<Page<Project>>(`/api/v1/workspaces/${ws}/projects?limit=100`),
   })
+  const visibleProjectId =
+    projectId && (projects.data?.items ?? []).some((p) => p.id === projectId && p.status !== 'archived')
+      ? projectId
+      : (projects.data?.items.find((p) => p.status !== 'archived')?.id ?? '')
   const plans = useQuery({
     queryKey: ['director-plans', ws, offset],
     queryFn: () => request<Page<Plan>>(`/api/v1/workspaces/${ws}/director/plans`, { params: { limit: PAGE, offset } }),
+  })
+  // Director actions that reference a content item need an explicit UUID. Populate a
+  // select from the chosen project instead of asking the operator to paste one.
+  const contents = useQuery({
+    queryKey: ['contents', ws, visibleProjectId],
+    queryFn: () => request<Page<Content>>(`/api/v1/workspaces/${ws}/contents`, { params: { project_id: visibleProjectId } }),
+    enabled: Boolean(visibleProjectId && selectedAction?.needs_content),
+  })
+  // Only successful, system-owned runtime checks count as evidence. They prove that a
+  // provider call, schema validation and task tracing worked once; they are not a
+  // continuous health signal and never prove content quality.
+  const runtimeChecks = useQuery({
+    queryKey: ['ai-tasks', ws, 'runtime_probe'],
+    queryFn: () =>
+      request<Page<AiTask>>(`/api/v1/workspaces/${ws}/ai-tasks`, {
+        params: { status: 'succeeded', agent_key: 'runtime_probe', task_type: 'runtime_probe', limit: 5 },
+      }),
+    refetchInterval: 60_000,
   })
   const pendingApprovals = useQuery({
     queryKey: ['director-pendingApprovals', ws],
     queryFn: () => request<Page<Approval>>(`/api/v1/workspaces/${ws}/director/approvals`),
   })
 
-  const selectedAction = actions.data?.items.find((a) => a.key === action)
-  const visibleProjectId =
-    projectId && (projects.data?.items ?? []).some((p) => p.id === projectId && p.status !== 'archived')
-      ? projectId
-      : (projects.data?.items.find((p) => p.status !== 'archived')?.id ?? '')
-  const canSubmit = Boolean(selectedAction && visibleProjectId && objective.trim().length >= 3)
+  const needsProject = selectedAction?.needs_project !== false
+  // Require a deliberate choice. Selecting a project resets the previous choice so an
+  // action can never silently bind to another project's newest content.
+  const visibleContentId =
+    contentId && (contents.data?.items ?? []).some((content) => content.id === contentId) ? contentId : ''
+  const canSubmit = Boolean(
+    selectedAction &&
+      objective.trim().length >= 3 &&
+      (!needsProject || visibleProjectId) &&
+      (!selectedAction.needs_content || visibleContentId),
+  )
+
+  const runtimeTask = useQuery({
+    queryKey: ['ai-task', ws, runtimeTaskId],
+    queryFn: () => request<AiTask>(`/api/v1/workspaces/${ws}/ai-tasks/${runtimeTaskId}`),
+    enabled: Boolean(runtimeTaskId),
+    refetchInterval: (query) =>
+      query.state.data && ['queued', 'running'].includes(query.state.data.status) ? 1500 : false,
+  })
+  const startRuntimeCheck = useMutation({
+    mutationFn: () =>
+      request<AiTaskAccepted>(`/api/v1/workspaces/${ws}/ai-tasks`, {
+        method: 'POST',
+        body: { task_type: 'runtime_probe', input: { instruction: '自检当前工作区与部署模型连接' } },
+      }),
+    onSuccess: (task) => {
+      setRuntimeTaskId(task.task_id)
+      void qc.invalidateQueries({ queryKey: taskQueryKey(ws) })
+    },
+  })
+
+  // The task list reads ``['tasks', ws, ...]``; invalidating a different key would
+  // leave the new probe invisible until a manual refresh.
+  const taskQueryKey = (workspaceId: string) => ['tasks', workspaceId]
 
   const create = useMutation({
     mutationFn: () =>
@@ -72,7 +125,7 @@ export function CommandCenter({ ws }: { ws: string }) {
           action,
           objective,
           visibleProjectId,
-          selectedAction?.needs_content ? contentId : undefined,
+          selectedAction?.needs_content ? visibleContentId : undefined,
           autoRevise,
         ),
       }),
@@ -128,17 +181,31 @@ export function CommandCenter({ ws }: { ws: string }) {
                 ))}
               </select>
             </Field>
-            <Field label="项目" hint={projects.isError ? '项目列表加载失败，无法创建提案' : undefined}>
-              <select className={inputClass} value={visibleProjectId} onChange={(e) => setProjectId(e.target.value)}>
-                {!visibleProjectId ? <option value="">暂无可选项目</option> : null}
-                {(projects.data?.items ?? []).filter((p) => p.status !== 'archived').map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
-            </Field>
+            {needsProject ? (
+              <Field label="项目" hint={projects.isError ? '项目列表加载失败，无法创建提案' : undefined}>
+                <select className={inputClass} value={visibleProjectId} onChange={(e) => {
+                    setProjectId(e.target.value)
+                    setContentId('')
+                  }}>
+                  {!visibleProjectId ? <option value="">暂无可选项目</option> : null}
+                  {(projects.data?.items ?? []).filter((p) => p.status !== 'archived').map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+              </Field>
+            ) : (
+              <div className="rounded-lg border border-ink-700 bg-ink-900/40 p-3 text-[12px] text-mist-300">
+                工作区级动作：不需要项目。它只生成下一步建议，不修改任何项目。
+              </div>
+            )}
             {selectedAction?.needs_content ? (
-              <Field label="内容 ID" hint="必须填写该项目下已有内容的 UUID；不会自动选择最新内容">
-                <input className={inputClass} value={contentId} onChange={(e) => setContentId(e.target.value.trim())} placeholder="内容 UUID" />
+              <Field label="内容" hint={contents.isError ? '内容列表加载失败，无法创建提案' : contents.isLoading ? '加载中…' : '只列出当前项目下已有内容；不会自动选择最新内容'}>
+                <select className={inputClass} value={visibleContentId} onChange={(e) => setContentId(e.target.value)}>
+                  <option value="">请选择内容…</option>
+                  {(contents.data?.items ?? []).map((content) => (
+                    <option key={content.id} value={content.id}>{content.title} · {content.status}</option>
+                  ))}
+                </select>
               </Field>
             ) : null}
             {action === 'script_revision_loop' ? (
@@ -189,7 +256,7 @@ export function CommandCenter({ ws }: { ws: string }) {
         {create.isSuccess ? (
           <div className="mt-3 rounded-md border border-moss-400/30 bg-moss-400/5 px-3 py-2 text-[12.5px] text-moss-400">
             已创建 {PLAN_STATUS_LABELS[create.data.status] ?? create.data.status} 的计划
-            <Link to={`/projects/${visibleProjectId}`} className="ml-2 underline underline-offset-2">去项目页查看与批准</Link>
+            <Link to={create.data.project_id ? `/projects/${create.data.project_id}` : '/ai-team'} className="ml-2 underline underline-offset-2">查看与批准</Link>
             <span className="ml-2 font-mono text-[11px]">模板 SHA {create.data.workflow_template_sha256.slice(0, 12)}</span>
           </div>
         ) : null}
@@ -238,6 +305,40 @@ export function CommandCenter({ ws }: { ws: string }) {
         </section>
 
         <section className="space-y-2">
+          <h2 className="font-display text-[17px] text-mist-100">运行态自检</h2>
+          <Card className="p-3.5 text-[12.5px]">
+            {runtimeChecks.isLoading ? <Skeleton className="h-12" /> : runtimeChecks.isError ? (
+              <p className="text-ember-400">无法读取运行态自检，模型接入状态未知。</p>
+            ) : (runtimeChecks.data?.items.length ?? 0) === 0 ? (
+              <p className="text-mist-300">尚无成功的运行态自检记录；这不等于模型在线，也不等于内容质量合格。</p>
+            ) : (
+              runtimeChecks.data?.items.map((task) => (
+                <div key={task.id} className="border-b border-ink-800 py-2 last:border-0 last:pb-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-mist-100">{task.model_provider ?? 'provider 未知'} · {task.model_name ?? 'model 未知'}</span>
+                    <StatusPill status="succeeded" label="最近一次成功" />
+                  </div>
+                  <p className="mt-1 text-[11.5px] text-fg-muted">{formatTime(task.finished_at ?? task.created_at)} · 已走通 provider、Schema 与任务追踪</p>
+                </div>
+              ))
+            )}
+            {runtimeTask.data ? (
+              <p className={`mt-2 ${runtimeTask.data.status === 'failed' ? 'text-ember-400' : 'text-mist-300'}`}>
+                本次自检：{runtimeTask.data.status === 'succeeded' ? '成功' : runtimeTask.data.status === 'failed' ? `失败 · ${runtimeTask.data.error_message ?? runtimeTask.data.error_code ?? '未知原因'}` : '执行中…'}
+              </p>
+            ) : null}
+            {startRuntimeCheck.isError ? <p className="mt-2 text-ember-400">无法发起自检：{proposalError(startRuntimeCheck.error)}</p> : null}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {canWrite ? (
+                <Button size="sm" variant="outline" loading={startRuntimeCheck.isPending} onClick={() => startRuntimeCheck.mutate()}>
+                  发起真实模型自检
+                </Button>
+              ) : <span className="text-fg-muted">发起自检需要 editor 及以上权限</span>}
+              <span className="text-[11px] text-fg-muted">会真实调用当前部署的模型一次，并记录用量。</span>
+            </div>
+            <p className="mt-2 text-[11px] text-fg-muted">这是部署级自检，不代表单次内容质量；失败时请到任务中心查看原因。</p>
+          </Card>
+
           <h2 className="font-display text-[17px] text-mist-100">待处理审批</h2>
           {pendingApprovals.isLoading ? <Skeleton className="h-36" /> : pendingApprovals.isError ? (
             <ErrorState error={pendingApprovals.error} onRetry={() => void pendingApprovals.refetch()} />

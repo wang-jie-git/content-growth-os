@@ -145,6 +145,7 @@ export type AiTask = {
   finished_at: string | null
   created_at: string
 }
+export type AiTaskAccepted = { task_id: string; status: string; poll_url: string }
 export type TaskRun = {
   id: string
   attempt: number
@@ -274,6 +275,9 @@ export type DirectorProposal = {
   workflow_template_version: number
   workflow_template_sha256: string
   detail_url: string
+  project_id: string | null
+  auto_revision_at: string | null
+  auto_revision_estimate: string | null
 }
 export type RegressionStatus = 'unchanged' | 'changed' | 'regressed'
 export type RegressionCaseStatus = 'unchanged' | 'improved' | 'regressed' | 'added' | 'removed'

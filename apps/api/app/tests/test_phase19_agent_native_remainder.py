@@ -272,3 +272,38 @@ def test_auto_revise_is_blocked_up_front_when_workspace_budget_is_exhausted(cont
         assert plan is not None
         assert plan.auto_revision_at is None
         assert plan.auto_revision_estimate is None
+
+
+def test_director_brief_response_has_no_project_and_link_points_to_director_list(content_ctx) -> None:
+    c = content_ctx
+    r = c["client"].post(
+        f"/api/v1/workspaces/{c['ws']}/director/proposals",
+        json={"action": "director_brief", "objective": "列出下一步动作"},
+        headers=c["h"],
+    )
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["project_id"] is None
+    assert body["auto_revision_at"] is None
+    assert body["auto_revision_estimate"] is None
+    assert body["detail_url"] == f"/api/v1/workspaces/{c['ws']}/director/plans/{body['plan_id']}"
+
+
+def test_auto_revise_is_rejected_before_any_budget_or_plan_lookup(content_ctx) -> None:
+    c = content_ctx
+    content_id = _content_with_script(c)
+    r = c["client"].post(
+        f"/api/v1/workspaces/{c['ws']}/director/proposals",
+        json={
+            "action": "visual",
+            "objective": "生成分镜",
+            "project_id": c["pid"],
+            "content_id": content_id,
+            "auto_revise": True,
+        },
+        headers=c["h"],
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["error"]["code"] == "VALIDATION_ERROR"
+    with SessionLocal() as db:
+        assert db.scalar(select(AgentTaskPlan).where(AgentTaskPlan.workspace_id == uuid.UUID(c["ws"]))) is None

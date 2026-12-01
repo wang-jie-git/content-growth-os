@@ -28,7 +28,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/workspaces/{id}/ai-tasks` | 创建任务；`Idempotency-Key` 头去重；`editor+` |
-| GET | `/workspaces/{id}/ai-tasks?status=&agent_key=&limit=&offset=` | 任务列表（`total` 为筛选后真实条数） |
+| GET | `/workspaces/{id}/ai-tasks?status=&agent_key=&task_type=&limit=&offset=` | 任务列表（`agent_key`、`task_type`、`status` 可组合筛选；`total` 为筛选后真实条数） |
 | GET | `/workspaces/{id}/ai-tasks/stats` | 按状态计数 |
 | GET | `/workspaces/{id}/ai-tasks/{task_id}` | 任务详情 |
 | GET | `/workspaces/{id}/ai-tasks/{task_id}/runs` | 尝试记录（含上下文快照） |
@@ -119,10 +119,12 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 
 - `action` 只允许 `strategy`、`topics`、`script`、`production`、`growth_review`、`diagnose`、`knowledge`、`script_review`、`script_revision_loop`、`audience`、`calendar`、`experiment`、`experiment_review`、`visual`、`repurpose`、`platform_format`、`community`、`quality_audit`、`trend_research`、`competitor_analysis`、`director_brief`、`strategy_quality_review`（共 22 个）；非法值返回 `422`，`details.allowed_actions` 列出可用动作。
 - 除 `director_brief` 外均要求 `project_id`；不属于当前工作区返回 `404`，已归档项目返回 `409`。`director_brief` 是工作区级下一步建议，不需要项目。
+- 成功响应含 `plan_id`、`status`、`workflow_key`、模板版本与 SHA、`detail_url`、`project_id`、`auto_revision_at`、`auto_revision_estimate`。`detail_url` 指向该计划在 `/director/plans` 分页列表中的条目（目录本身也是检查计划的入口）；`project_id` 为 `null` 时没有项目页可跳转。
 - `auto_revise=true` 仅接受 `script_revision_loop`，否则 `422`。创建时会先按 `script_writer` 的工作区预算预检一次写入调用；不足返回 `409 AI_BUDGET_EXCEEDED` 且不生成计划。计划响应 `plan.auto_revision_at` 是审批证明：节点上的 `auto_approved` 标记单独无效，且审批时才刷新该时间。
 - `script_review`、`script_revision_loop`、`visual`、`repurpose`、`platform_format` 必须提供 `content_id`，且内容必须属于指定项目；服务端把该 ID 直接写入计划目标，计划节点不覆盖它，也不从「最新内容」推断。
 - 提案只映射到服务端已登记的 `WORKFLOWS` 并绑定不可变模板快照；客户端不能提交 `workflow_key`、步骤、依赖、Agent、模板 ID 或 SHA。响应 `status=awaiting_approval`。
 - **创建提案不调用模型、不产生 `ai_tasks`、不批准或发布**。批准仍调用既有 `POST /plans/{plan_id}/approve`，执行复用既有计划节点和 `ai_tasks`。
+- Command Center 的内容动作从所选项目的真实内容列表中选择，切换项目会清空内容选择；空选择不会提交 `content_id`，也不会偷偷绑定最新内容。运行态自检卡片只展示真实的成功 `runtime_probe` 任务；编辑者可在卡片中显式发起一次真实 provider 调用，该调用会计量与受预算闸门约束，不会在 API 启动时自动执行。
 - 这是受控提案入口，不是 Director 动态规划或 Workflow H；任意任务图、无人值守多轮返修与跨项目日程编排仍属 V1.1+ 后续范围。唯一的自动返修是上文所述的显式 opt-in 单轮、强制复查、人工抽查。
 
 ## 工作台（Phase 10）

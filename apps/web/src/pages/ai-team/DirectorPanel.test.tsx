@@ -41,7 +41,7 @@ describe('Director command center helpers', () => {
     expect(
       proposalError({ message: '不支持的动作', details: { allowed_actions: ['script', 'topics'] } }),
     ).toBe('不支持的动作；可用动作：script、topics')
-    expect(isAwaitingApproval({ plan_id: 'x', status: 'awaiting_approval', workflow_key: 'write_script', workflow_template_version: 1, workflow_template_sha256: '', detail_url: '' })).toBe(true)
+    expect(isAwaitingApproval({ plan_id: 'x', status: 'awaiting_approval', workflow_key: 'write_script', workflow_template_version: 1, workflow_template_sha256: '', detail_url: '', project_id: null, auto_revision_at: null, auto_revision_estimate: null })).toBe(true)
     expect(isAwaitingApproval(undefined)).toBe(false)
   })
 
@@ -57,5 +57,14 @@ describe('Director command center helpers', () => {
     )
     expect(html).toContain('受控计划提案，不是自主执行')
     expect(html).not.toContain('生成计划提案</button>')
+  })
+})
+
+describe('Director command center submission guards', () => {
+  it('omits project_id for workspace-level briefs and never invents a content target', () => {
+    const brief = proposalBody('director_brief', '列出下一步动作', '', undefined)
+    expect(brief).toEqual({ action: 'director_brief', objective: '列出下一步动作' })
+    expect(brief).not.toHaveProperty('content_id')
+    expect(proposalBody('script_review', '审核脚本', 'p-1', '', true)).not.toHaveProperty('content_id')
   })
 })

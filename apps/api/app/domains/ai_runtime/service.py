@@ -159,6 +159,7 @@ def list_tasks(
     workspace_id: uuid.UUID,
     status: str | None = None,
     agent_key: str | None = None,
+    task_type: str | None = None,
     limit: int = 20,
     offset: int = 0,
 ) -> tuple[list[AgentTask], int]:
@@ -170,6 +171,9 @@ def list_tasks(
     if agent_key:
         stmt = stmt.where(AgentTask.agent_key == agent_key)
         count_stmt = count_stmt.where(AgentTask.agent_key == agent_key)
+    if task_type:
+        stmt = stmt.where(AgentTask.task_type == task_type)
+        count_stmt = count_stmt.where(AgentTask.task_type == task_type)
     total = db.scalar(count_stmt) or 0
     items = list(db.scalars(stmt.order_by(AgentTask.created_at.desc()).limit(limit).offset(offset)))
     return items, int(total)

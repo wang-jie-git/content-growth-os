@@ -213,3 +213,30 @@ def test_retry_flow_and_attempt_bound(db) -> None:
     from app.workflows.engine import can_transition
 
     assert can_transition("task", "succeeded", "queued") is False
+
+
+def test_task_list_filters_by_task_type_and_status(client: TestClient, unique_email: str) -> None:
+    tokens = _register(client, unique_email)
+    ws = _first_workspace(client, tokens["access_token"])
+    h = _headers(tokens["access_token"], ws)
+    created = client.post(
+        f"/api/v1/workspaces/{ws}/ai-tasks",
+        json={"task_type": "runtime_probe", "input": {"instruction": "主题词：筛选"}},
+        headers=h,
+    )
+    assert created.status_code == 202, created.text
+
+    hit = client.get(
+        f"/api/v1/workspaces/{ws}/ai-tasks",
+        params={"agent_key": "runtime_probe", "task_type": "runtime_probe", "status": "succeeded"},
+        headers=h,
+    ).json()
+    assert hit["total"] == 1
+    assert [item["id"] for item in hit["items"]] == [created.json()["task_id"]]
+
+    miss = client.get(
+        f"/api/v1/workspaces/{ws}/ai-tasks",
+        params={"task_type": "brand_dna_generate"},
+        headers=h,
+    ).json()
+    assert miss["total"] == 0 and miss["items"] == []
