@@ -1,5 +1,7 @@
 /** Content Studio types — mirrors apps/api/app/domains/content/schemas.py */
 
+import type { Page } from './api-client'
+
 export type ScriptSection = {
   beat: string
   seconds: number
@@ -143,4 +145,43 @@ export const EMPTY_CONTENT: ContentJson = {
   cta: '',
   notes: '',
   target_duration_seconds: 0,
+}
+
+/** Review records are always bound to one content version; `null` version is legacy data. */
+export type ReviewDecision = 'approved' | 'needs_revision' | 'rejected'
+export type ReviewType = 'brand' | 'quality' | 'factuality' | 'safety' | 'user'
+
+export type ReviewFinding = {
+  kind?: 'finding' | 'revision_priority' | 'blocking_issue' | 'scores' | 'strengths'
+  text?: string
+  scores?: Record<string, number>
+  items?: string[]
+}
+
+export type Review = {
+  id: string
+  content_id: string
+  version_id: string | null
+  reviewer_user_id: string | null
+  review_type: ReviewType | string
+  score: number | null
+  findings: ReviewFinding[]
+  decision: ReviewDecision | string
+  notes: string | null
+  created_at: string
+}
+
+export type ReviewSummary = {
+  current_version_id: string | null
+  latest: Review | null
+  approval_ready: boolean
+  approval_blockers: string[]
+}
+
+export type ReviewList = Page<Review> & { summary: ReviewSummary }
+
+export const REVIEW_DECISION_LABELS: Record<string, string> = {
+  approved: '通过',
+  needs_revision: '需修改',
+  rejected: '拒绝',
 }

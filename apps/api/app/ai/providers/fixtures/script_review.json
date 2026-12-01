@@ -1,0 +1,21 @@
+{
+  "scores": {
+    "钩子": 4,
+    "受众相关性": 4,
+    "价值密度": 4,
+    "结构": 4,
+    "品牌一致性": 5,
+    "事实完整性": 4,
+    "CTA": 4,
+    "可执行性": 4
+  },
+  "verdict": "pass",
+  "findings": [],
+  "revision_priorities": [],
+  "blocking_issues": [],
+  "strengths": ["开场直接给出量体动作，符合品牌不出镜约束"],
+  "summary": "脚本结构完整，事实与品牌边界一致。",
+  "assumptions": [],
+  "missing_information": [],
+  "warnings": []
+}

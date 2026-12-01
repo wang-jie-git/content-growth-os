@@ -19,6 +19,7 @@ from app.ai.schemas.agent_outputs import (
     ResearchBriefDraft,
     RuntimeProbeOutput,
     ScriptDraft,
+    ScriptReviewDraft,
     ScriptVariantsDraft,
     StrategyReviewDraft,
     TopicBatchDraft,
@@ -193,11 +194,13 @@ AGENTS: dict[str, AgentSpec] = {
         name="内容审计 Agent",
         description="按可见 rubric 评估产出的质量与合规性；只能给建议，不能审批或发布。",
         category="creative",
-        task_types=("strategy_review",),
+        task_types=("strategy_review", "script_review"),
+        # The task runner selects the per-task-type schema below; this is the default contract.
         output_schema=StrategyReviewDraft,
         artifact_type="audit_report",
         allowed_tools=("read_brand_context",),
-        context_profile={"sections": ["workspace", "brand", "project"]},
+        # Script review must read the exact version it evaluates, so it also gets content_script.
+        context_profile={"sections": ["workspace", "brand", "project", "content_script"]},
         max_tokens=2000,
         human_review_policy="L0",
     ),
@@ -231,6 +234,8 @@ def schema_for_task_type(task_type: str) -> tuple[AgentSpec, type] | None:
                 schema = BrandInterviewTurn
             elif task_type == "script_variants":
                 schema = ScriptVariantsDraft
+            elif task_type == "script_review":
+                schema = ScriptReviewDraft
             else:
                 schema = spec.output_schema
             return spec, schema

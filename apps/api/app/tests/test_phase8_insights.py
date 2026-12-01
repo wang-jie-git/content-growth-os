@@ -329,9 +329,13 @@ def _publish_content(c: dict) -> dict:
     content = client.post(f"/api/v1/workspaces/{ws}/topics/{topic['id']}/content", json={}, headers=h).json()
     base = f"/api/v1/workspaces/{ws}/contents/{content['id']}"
     assert client.post(f"{base}/versions", json={"content_json": SCRIPT}, headers=h).status_code == 201
-    for step in ("ready", "in_production", "production_ready", "review", "approved"):
+    for step in ("ready", "in_production", "production_ready", "review"):
         r = client.post(f"{base}/status", json={"status": step}, headers=h)
         assert r.status_code == 200, (step, r.text)
+    review = client.post(f"{base}/reviews", json={"decision": "approved"}, headers=h)
+    assert review.status_code == 201, review.text
+    approved = client.post(f"{base}/status", json={"status": "approved"}, headers=h)
+    assert approved.status_code == 200, approved.text
     rec = client.post(
         f"{base}/publish-records",
         json={

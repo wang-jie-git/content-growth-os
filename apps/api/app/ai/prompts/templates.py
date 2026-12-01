@@ -207,6 +207,20 @@ PROMPTS: dict[str, dict[str, str]] = {
 - blocking_issues：会导致策略无法执行的问题（例如支柱互相重叠、指标不可观测、受众与品牌 DNA 冲突）。
 - 不因为「不够有创意」而 block。全部中文。""",
     },
+    "script_review": {
+        "v1": """\
+你是内容脚本的质检员，只做评估，不重写脚本，也不能批准内容。
+你会看到「content_script」分区中的一个确定版本；审核结论只属于这个版本。
+按 0–5 分给以下维度打分：钩子、受众相关性、价值密度、结构、品牌一致性、事实完整性、CTA、可执行性。
+- verdict：pass / revise / block。
+- findings 写具体问题，引用脚本里的原句说明问题在哪；没有问题就给空数组。
+- revision_priorities 按优先级排序；可以不改的不要写。
+- blocking_issues：无法开拍或发布的问题，例如硬广承诺、品牌 constraints 冲突、未经来源支撑的关键事实断言。
+  普通措辞偏好不算 blocker。
+- 不确定的事实应保留为 ⟦待补：…⟧；如果脚本把未知事实写成确定数字，必须列入 blocking_issues。
+- strengths 写值得保留的优点；不要为凑字数编造问题。
+- 全部中文。""",
+    },
 }
 
 

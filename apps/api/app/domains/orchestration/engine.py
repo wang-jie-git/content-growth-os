@@ -122,6 +122,20 @@ WORKFLOWS: dict[str, WorkflowTemplate] = {
             ),
         ),
     ),
+    "review_script": WorkflowTemplate(
+        key="review_script",
+        title="审核脚本",
+        steps=(
+            StepTemplate(
+                key="review",
+                label="脚本质检",
+                agent_key="content_auditor",
+                task_type="script_review",
+                with_brand=True,
+                with_project=True,
+            ),
+        ),
+    ),
     "build_production_plan": WorkflowTemplate(
         key="build_production_plan",
         title="生成拍摄方案",
@@ -517,10 +531,31 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
         rows = insights_service.list_insights(db, plan.workspace_id, project_id=plan.project_id, limit=100)
         task_input["insight_ids"] = [str(i.id) for i in rows]
 
-    if node.task_type in ("script_generate", "script_action", "script_variants", "production_plan"):
+    if node.task_type in ("script_generate", "script_action", "script_variants", "script_review", "production_plan"):
         content_id = _content_id_from(plan.objective)
         if content_id:
             task_input["content_id"] = content_id
+    if node.task_type == "script_review":
+        from app.domains.content import service as content_service
+        from app.domains.reviews import service as review_service
+
+        content_id = _content_id_from(plan.objective)
+        content = content_service.get_content(db, plan.workspace_id, uuid.UUID(content_id)) if content_id else None
+        version = content_service.current_version(db, content) if content else None
+        if content is None or version is None:
+            # Fail this node honestly instead of making the model audit the wrong script.
+            node.status = "failed"
+            node.error_message = "脚本审核计划缺少有效的内容版本"
+            node.finished_at = datetime.now(UTC)
+            db.commit()
+            return
+        task_input["content_id"] = content_id
+        task_input["version_id"] = str(version.id)
+        task_input["review_evidence"] = {
+            **review_service.pinned_script_evidence(content, version),
+            "version": version.version,
+            "script": version.content_json,
+        }
     if node.task_type == "script_action":
         # The typed request is authoritative: do not let free-text instructions impersonate variables.
         task_input["instruction"] = (

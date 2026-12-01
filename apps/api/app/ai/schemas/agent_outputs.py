@@ -101,6 +101,19 @@ class StrategyReviewDraft(AgentOutput):
     strengths: list[str] = Field(default_factory=list, description="值得保留的优点，避免改稿时把对的也改掉")
 
 
+class ScriptReviewDraft(AgentOutput):
+    """A script quality proposal, not an approval. It is attached to one exact version."""
+
+    scores: dict[str, int] = Field(
+        description="维度评分 0–5：钩子、受众相关性、价值密度、结构、品牌一致性、事实完整性、CTA、可执行性"
+    )
+    verdict: Literal["pass", "revise", "block"] = Field(description="pass / revise / block")
+    findings: list[str] = Field(description="发现的具体问题；引用脚本原句说明问题在哪")
+    revision_priorities: list[str] = Field(description="按优先级排序的修改建议")
+    blocking_issues: list[str] = Field(description="必须解决才能生产/发布的问题；没有则为空数组")
+    strengths: list[str] = Field(default_factory=list, description="值得保留的优点，避免改稿时把对的也改掉")
+
+
 class TopicScores(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -396,6 +396,41 @@ class TaskRunner:
         self._event(task, "task.artifact_persisted", {"artifact_type": spec.artifact_type})
         self.db.commit()
 
+        # A script audit is a review artifact, not a workflow script version. It is
+        # attached only after the ordinary artifact sink has finished.
+        if task.task_type == "script_review":
+            self._persist_script_review(task, output)
+            self.db.commit()
+
+    def _persist_script_review(self, task: AgentTask, output: dict[str, Any]) -> None:
+        """Attach an AI audit to its exact version, only if that version is still current.
+
+        A review of an old script must never unlock approval of a newer edit. The task
+        still succeeds and keeps its audit artifact; the API reports that no review was
+        recorded, and the human must re-run it against the current version.
+        """
+        from app.domains.content import service as content_service
+        from app.domains.reviews import service as review_service
+
+        raw_content = task.input_json.get("content_id")
+        raw_version = task.input_json.get("version_id")
+        if not raw_content or not raw_version:
+            task.warnings = [*task.warnings, "脚本质检缺少内容/版本绑定，未生成审核记录"]
+            return
+        content = content_service.get_content(self.db, task.workspace_id, uuid.UUID(str(raw_content)))
+        if str(content.current_version_id) != str(raw_version):
+            task.warnings = [*task.warnings, "审核期间脚本已更新；本次审核仅对旧版本有效，未记录为当前版本审核"]
+            return
+        review_service.create_ai_review(
+            self.db,
+            workspace_id=task.workspace_id,
+            content_id=content.id,
+            version_id=uuid.UUID(str(raw_version)),
+            task_id=task.id,
+            output=output,
+            evidence=task.input_json.get("review_evidence") or {},
+        )
+
     def _cancel_probe(self, task: AgentTask) -> Callable[[], bool]:
         """Read ``cancel_requested`` from the database, not from the in-memory object.
 

@@ -94,8 +94,10 @@ def test_dashboard_counts_only_post_level_metrics_for_recent_content() -> None:
     c = _content(client, ws, h, pid, "通勤裤")
     base = f"/api/v1/workspaces/{ws}/contents/{c['id']}"
     client.post(f"{base}/versions", json={"content_json": SCRIPT}, headers=h)
-    for step in ("ready", "in_production", "production_ready", "review", "approved"):
+    for step in ("ready", "in_production", "production_ready", "review"):
         assert client.post(f"{base}/status", json={"status": step}, headers=h).status_code == 200
+    assert client.post(f"{base}/reviews", json={"decision": "approved"}, headers=h).status_code == 201
+    assert client.post(f"{base}/status", json={"status": "approved"}, headers=h).status_code == 200
     rec = client.post(
         f"{base}/publish-records",
         json={"platform": "douyin", "published_at": datetime.now(UTC).isoformat(), "post_url": "https://example.com/p"},

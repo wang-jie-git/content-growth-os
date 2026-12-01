@@ -12,7 +12,7 @@ import {
 } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
-import { useWorkspaceId } from '../../lib/auth'
+import { useAuth, useWorkspaceId } from '../../lib/auth'
 import {
   CONTENT_STATUS_LABELS,
   CONTENT_STATUS_TONE,
@@ -22,8 +22,13 @@ import {
   type ContentDetail,
   type ContentJson,
   type ContentVersion,
+  type Review,
+  type ReviewDecision,
+  type ReviewList,
+  type ReviewType,
   type ScriptDiffItem,
   type ScriptVariant,
+  REVIEW_DECISION_LABELS,
 } from '../../lib/content-types'
 import type { PlanDetail } from '../../lib/project-types'
 import { ScriptEditor } from './ScriptEditor'
@@ -34,6 +39,7 @@ const TABS = [
   { key: 'script', label: '脚本' },
   { key: 'production', label: '拍摄方案' },
   { key: 'publish', label: '发布' },
+  { key: 'reviews', label: '审核' },
   { key: 'versions', label: '版本' },
 ] as const
 
@@ -47,6 +53,8 @@ export function useContent(ws: string, id: string | undefined) {
 
 export function ContentDetailPage({ contentId }: { contentId: string }) {
   const ws = useWorkspaceId()
+  const { workspace } = useAuth()
+  const canEdit = Boolean(workspace && workspace.role !== 'viewer')
   const qc = useQueryClient()
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('script')
   const [draft, setDraft] = useState(EMPTY_CONTENT)
@@ -54,9 +62,15 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
   const [summary, setSummary] = useState('')
   // Every AI edit is a proposal: the plan (and, for variants, its output) stays here
   // until the operator approves it. The editor draft never shows unapproved output.
-  const [proposal, setProposal] = useState<{ kind: 'script' | 'action' | 'variants'; id: string; title: string } | null>(null)
+  const [proposal, setProposal] = useState<ProposalState | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [variantError, setVariantError] = useState<string | null>(null)
+
+  const reviews = useQuery({
+    queryKey: ['reviews', ws, contentId],
+    queryFn: () => request<ReviewList>(`/api/v1/workspaces/${ws}/contents/${contentId}/reviews?limit=100`),
+    enabled: Boolean(contentId),
+  })
 
   const detail = useContent(ws, contentId)
   const versions = useQuery({
@@ -80,6 +94,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
       setSummary('')
       void qc.invalidateQueries({ queryKey: ['content', ws, contentId] })
       void qc.invalidateQueries({ queryKey: ['content-versions', ws, contentId] })
+      void qc.invalidateQueries({ queryKey: ['reviews', ws, contentId] })
     },
   })
 
@@ -94,6 +109,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['content', ws, contentId] })
       void qc.invalidateQueries({ queryKey: ['content-versions', ws, contentId] })
+      void qc.invalidateQueries({ queryKey: ['reviews', ws, contentId] })
     },
   })
 
@@ -120,7 +136,10 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
   const setStatus = useMutation({
     mutationFn: (status: string) =>
       request<unknown>(`/api/v1/workspaces/${ws}/contents/${contentId}/status`, { method: 'POST', body: { status } }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['content', ws, contentId] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['content', ws, contentId] })
+      void qc.invalidateQueries({ queryKey: ['reviews', ws, contentId] })
+    },
   })
 
   if (detail.isLoading) return <div className="mx-auto max-w-5xl px-8 py-10"><Skeleton className="h-72" /></div>
@@ -130,6 +149,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
   const c = d.content
   const next = NEXT_STATUS[c.status] ?? []
   const locked = ['published', 'analyzed', 'archived'].includes(c.status)
+  const approvalReady = Boolean(reviews.data?.summary.approval_ready)
 
   return (
     <div className="mx-auto max-w-5xl px-8 py-10">
@@ -146,17 +166,36 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
         </div>
         <div className="flex items-center gap-2">
           <StatusPill status={CONTENT_STATUS_TONE[c.status] ?? 'queued'} label={CONTENT_STATUS_LABELS[c.status] ?? c.status} />
-          {next.map((n) => (
-            <Button key={n.to} size="sm" onClick={() => setStatus.mutate(n.to)} loading={setStatus.isPending}>
-              {n.label}
-            </Button>
-          ))}
+          {next.map((n) => {
+            const approvalBlocked = n.to === 'approved' && !approvalReady
+            return (
+              <Button
+                key={n.to}
+                size="sm"
+                variant={n.to === 'approved' ? 'outline' : 'primary'}
+                onClick={() => {
+                  if (n.to === 'approved') setTab('reviews')
+                  setStatus.mutate(n.to)
+                }}
+                loading={setStatus.isPending}
+                disabled={approvalBlocked}
+                title={approvalBlocked ? reviews.data?.summary.approval_blockers[0] ?? '正在读取审核状态' : undefined}
+              >
+                {n.label}
+              </Button>
+            )
+          })}
         </div>
       </header>
 
       {setStatus.isError ? (
         <p className="mb-3 rounded border border-ember-500/30 bg-ember-500/5 p-2 text-[12px] text-ember-400">
           {(setStatus.error as Error).message}
+        </p>
+      ) : null}
+      {c.status === 'review' && !approvalReady ? (
+        <p className="mb-3 rounded border border-gold-400/25 bg-gold-400/5 p-2 text-[12px] text-gold-400">
+          批准按钮已锁定：{reviews.data?.summary.approval_blockers[0] ?? '正在读取当前版本审核状态…'}。请在「审核」标签处理。
         </p>
       ) : null}
 
@@ -199,6 +238,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
           onApprove={() => approvePlan.mutate(proposal.id)}
           onDismiss={() => setProposal(null)}
           locked={locked}
+          onReviewsSettled={() => void qc.invalidateQueries({ queryKey: ['reviews', ws, contentId] })}
         />
       ) : null}
 
@@ -242,6 +282,23 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
         <ProductionPanel contentId={contentId} canGenerate={!locked} />
       ) : tab === 'publish' ? (
         <PublishPanel contentId={contentId} />
+      ) : tab === 'reviews' ? (
+        <ReviewPanel
+          ws={ws}
+          contentId={contentId}
+          currentVersion={d.current_version}
+          reviews={reviews.data}
+          loading={reviews.isLoading}
+          error={reviews.isError ? (reviews.error as Error) : null}
+          canEdit={canEdit && !locked}
+          proposal={proposal?.kind === 'audit' ? proposal : null}
+          onProposal={(p) => setProposal(p)}
+          onDismissProposal={() => setProposal(null)}
+          onApprovePlan={(id) => approvePlan.mutate(id)}
+          approvingPlan={approvePlan.isPending}
+          planApproved={approvePlan.isSuccess}
+          planError={approvePlan.isError ? (approvePlan.error as Error).message : null}
+        />
       ) : (
         <VersionsPanel
           ws={ws}
@@ -396,6 +453,286 @@ function VersionsPanel({
   )
 }
 
+function ReviewPanel({
+  ws,
+  contentId,
+  currentVersion,
+  reviews,
+  loading,
+  error,
+  canEdit,
+  proposal,
+  onProposal,
+  onDismissProposal,
+  onApprovePlan,
+  approvingPlan,
+  planApproved,
+  planError,
+}: {
+  ws: string
+  contentId: string
+  currentVersion: ContentVersion | null
+  reviews: ReviewList | undefined
+  loading: boolean
+  error: Error | null
+  canEdit: boolean
+  proposal: ProposalState | null
+  onProposal: (p: ProposalState) => void
+  onDismissProposal: () => void
+  onApprovePlan: (id: string) => void
+  approvingPlan: boolean
+  planApproved: boolean
+  planError: string | null
+}) {
+  const qc = useQueryClient()
+  const [decision, setDecision] = useState<ReviewDecision>('approved')
+  const [reviewType, setReviewType] = useState<ReviewType>('quality')
+  const [score, setScore] = useState('')
+  const [findings, setFindings] = useState('')
+  const [notes, setNotes] = useState('')
+  const [formError, setFormError] = useState<string | null>(null)
+  const [auditError, setAuditError] = useState<string | null>(null)
+
+  const invalidateReviews = () => {
+    void qc.invalidateQueries({ queryKey: ['reviews', ws, contentId] })
+    void qc.invalidateQueries({ queryKey: ['content', ws, contentId] })
+  }
+  const record = useMutation({
+    mutationFn: () => {
+      if (!currentVersion) throw new Error('内容还没有脚本版本，无法记录审核')
+      const numericScore = score === '' ? null : Number(score)
+      if (numericScore !== null && (!Number.isFinite(numericScore) || numericScore < 0 || numericScore > 5))
+        throw new Error('评分必须在 0–5 之间')
+      return request<Review>(`/api/v1/workspaces/${ws}/contents/${contentId}/reviews`, {
+        method: 'POST',
+        body: {
+          decision,
+          review_type: reviewType,
+          version_id: currentVersion.id,
+          score: numericScore,
+          findings: findings
+            .split('\n')
+            .map((x) => x.trim())
+            .filter(Boolean),
+          notes: notes.trim() || null,
+        },
+      })
+    },
+    onSuccess: () => {
+      setFormError(null)
+      setFindings('')
+      setNotes('')
+      setScore('')
+      invalidateReviews()
+    },
+    onError: (e) => setFormError((e as Error).message),
+  })
+  const requestAudit = useMutation({
+    mutationFn: () =>
+      request<PlanDetail>(`/api/v1/workspaces/${ws}/contents/${contentId}/script-review`, { method: 'POST' }),
+    onSuccess: (d) => {
+      setAuditError(null)
+      onProposal({ kind: 'audit', id: d.plan.id, title: '脚本质检提案' })
+    },
+    onError: (e) => setAuditError((e as Error).message),
+  })
+
+  if (loading) return <Skeleton className="h-48" />
+  if (error) return <ErrorState error={error} />
+  if (!reviews) return <Card className="p-4 text-[12.5px] text-fg-muted">还没有读取到审核记录。</Card>
+
+  const summary = reviews.summary
+  const latest = summary.latest
+  const currentReviews = reviews.items.filter((r) => r.version_id === summary.current_version_id)
+  const olderReviews = reviews.items.filter((r) => r.version_id !== summary.current_version_id)
+
+  return (
+    <div className="space-y-3">
+      <Card className={cx('p-4', summary.approval_ready ? 'border-moss-400/25 bg-moss-400/5' : 'border-gold-400/25 bg-gold-400/5')}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className={cx('text-[13px]', summary.approval_ready ? 'text-moss-400' : 'text-gold-400')}>
+              {summary.approval_ready ? '当前版本审核通过，可以人工批准' : '当前版本还不能批准'}
+            </p>
+            <p className="mt-1 text-[12px] text-fg-muted">
+              审核只对当前脚本版本有效；保存新版本后，以前通过的审核不会自动继承。
+            </p>
+          </div>
+          {canEdit ? (
+            <Button
+              size="sm"
+              variant="outline"
+              loading={requestAudit.isPending}
+              disabled={!currentVersion}
+              onClick={() => requestAudit.mutate()}
+            >
+              提交 AI 审核
+            </Button>
+          ) : null}
+        </div>
+        {summary.approval_blockers.length > 0 ? (
+          <ul className="mt-3 space-y-1 text-[12px] text-ember-400">
+            {summary.approval_blockers.map((b, i) => (
+              <li key={i}>✕ {b}</li>
+            ))}
+          </ul>
+        ) : null}
+        {!currentVersion ? <p className="mt-2 text-[12px] text-gold-400">先保存脚本，才能送审。</p> : null}
+        {auditError ? <p className="mt-2 text-[12px] text-ember-400">创建审核提案失败：{auditError}</p> : null}
+      </Card>
+
+      {latest ? (
+        <Card className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[13px] text-mist-100">当前版本最新结论</p>
+            <div className="flex items-center gap-2 text-[11.5px] text-fg-muted">
+              <span className={decisionTone(latest.decision)}>{REVIEW_DECISION_LABELS[latest.decision] ?? latest.decision}</span>
+              <span>{latest.reviewer_user_id ? '人工审核' : 'AI 审核（提案）'}</span>
+              {latest.score !== null ? <span>平均 {latest.score}/5</span> : null}
+              <span>{formatTime(latest.created_at)}</span>
+            </div>
+          </div>
+          {latest.notes ? <p className="mt-2 whitespace-pre-wrap text-[12.5px] text-mist-300">{latest.notes}</p> : null}
+          <ReviewFindings findings={latest.findings} />
+        </Card>
+      ) : (
+        <Card className="p-4 text-[12.5px] text-fg-muted">
+          当前版本还没有审核结论。可以提交给内容审核 Agent，或在下方记录一次人工审核。
+        </Card>
+      )}
+
+      {proposal ? (
+        <ProposalCard
+          ws={ws}
+          contentId={contentId}
+          proposal={proposal}
+          approved={planApproved}
+          approving={approvingPlan}
+          error={planError}
+          onApprove={() => onApprovePlan(proposal.id)}
+          onDismiss={onDismissProposal}
+          locked={false}
+        />
+      ) : null}
+
+      {canEdit ? (
+        <Card className="p-4">
+          <p className="text-[13px] text-mist-100">记录人工审核</p>
+          <p className="mt-1 text-[12px] text-fg-muted">
+            记录结论不会单独改变内容状态。审核通过后，回到页面顶部点「批准」。
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            <select className={inputClass} value={decision} onChange={(e) => setDecision(e.target.value as ReviewDecision)}>
+              <option value="approved">通过</option>
+              <option value="needs_revision">需修改</option>
+              <option value="rejected">拒绝</option>
+            </select>
+            <select className={inputClass} value={reviewType} onChange={(e) => setReviewType(e.target.value as ReviewType)}>
+              <option value="quality">质量</option>
+              <option value="factuality">事实</option>
+              <option value="brand">品牌</option>
+              <option value="safety">安全</option>
+              <option value="user">用户反馈</option>
+            </select>
+            <input
+              className={inputClass}
+              value={score}
+              onChange={(e) => setScore(e.target.value)}
+              placeholder="评分 0–5（可选）"
+              inputMode="decimal"
+            />
+          </div>
+          <textarea
+            className={`${inputClass} mt-2 min-h-20`}
+            value={findings}
+            onChange={(e) => setFindings(e.target.value)}
+            placeholder="发现的问题或通过理由，每行一条（可选）"
+          />
+          <textarea
+            className={`${inputClass} mt-2 min-h-16`}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="审核备注（可选）"
+          />
+          <div className="mt-2">
+            <Button size="sm" loading={record.isPending} disabled={!currentVersion} onClick={() => record.mutate()}>
+              记录 {REVIEW_DECISION_LABELS[decision]}
+            </Button>
+          </div>
+          {formError ? <p className="mt-2 text-[12px] text-ember-400">记录失败：{formError}</p> : null}
+          {record.isSuccess ? <p className="mt-2 text-[12px] text-moss-400">审核结论已记录在当前版本。</p> : null}
+        </Card>
+      ) : null}
+
+      <Card className="p-4">
+        <p className="text-[13px] text-mist-100">审核历史</p>
+        {currentReviews.length > 0 ? (
+          <div className="mt-3 space-y-2">
+            {currentReviews.map((r) => (
+              <ReviewRow key={r.id} review={r} />
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2 text-[12.5px] text-fg-muted">当前版本没有审核记录。</p>
+        )}
+        {olderReviews.length > 0 ? (
+          <>
+            <p className="mt-4 text-[12px] text-fg-muted">旧版本审核（仅留档，不能放行当前版本）</p>
+            <div className="mt-2 space-y-2 opacity-70">
+              {olderReviews.map((r) => (
+                <ReviewRow key={r.id} review={r} />
+              ))}
+            </div>
+          </>
+        ) : null}
+      </Card>
+    </div>
+  )
+}
+
+function ReviewRow({ review }: { review: Review }) {
+  return (
+    <div className="rounded border border-ink-700 p-2.5 text-[12px]">
+      <div className="flex flex-wrap items-center gap-2 text-fg-muted">
+        <span className={decisionTone(review.decision)}>{REVIEW_DECISION_LABELS[review.decision] ?? review.decision}</span>
+        <span>{review.reviewer_user_id ? '人工' : 'AI 提案'}</span>
+        {review.score !== null ? <span>{review.score}/5</span> : null}
+        <span>{formatTime(review.created_at)}</span>
+      </div>
+      {review.notes ? <p className="mt-1 whitespace-pre-wrap text-mist-300">{review.notes}</p> : null}
+      <ReviewFindings findings={review.findings} />
+    </div>
+  )
+}
+
+function ReviewFindings({ findings }: { findings: Review['findings'] }) {
+  if (findings.length === 0) return null
+  return (
+    <div className="mt-2 space-y-1 text-[12px]">
+      {findings.map((f, i) => (
+        <div key={i} className="text-fg-muted">
+          {f.kind === 'scores' && f.scores ? (
+            <span>评分：{Object.entries(f.scores).map(([k, v]) => `${k} ${v}`).join(' · ')}</span>
+          ) : f.kind === 'strengths' && f.items ? (
+            <span className="text-moss-400">保留：{f.items.join('；')}</span>
+          ) : f.text ? (
+            <span className={f.kind === 'blocking_issue' ? 'text-ember-400' : f.kind === 'revision_priority' ? 'text-gold-400' : ''}>
+              {f.kind === 'blocking_issue' ? '阻断：' : f.kind === 'revision_priority' ? '建议：' : ''}
+              {f.text}
+            </span>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function decisionTone(decision: string): string {
+  if (decision === 'approved') return 'text-moss-400'
+  if (decision === 'rejected') return 'text-ember-400'
+  return 'text-gold-400'
+}
+
 function renderValue(v: unknown): string {
   if (v === null || v === undefined) return '（空）'
   if (typeof v === 'string') return v || '（空）'
@@ -415,7 +752,7 @@ function renderValue(v: unknown): string {
   return JSON.stringify(v).slice(0, 200)
 }
 
-type ProposalState = { kind: 'script' | 'action' | 'variants'; id: string; title: string }
+type ProposalState = { kind: 'script' | 'action' | 'variants' | 'audit'; id: string; title: string }
 
 function ProposalCard({
   ws,
@@ -427,6 +764,7 @@ function ProposalCard({
   onApprove,
   onDismiss,
   locked,
+  onReviewsSettled,
 }: {
   ws: string
   contentId: string
@@ -437,6 +775,7 @@ function ProposalCard({
   onApprove: () => void
   onDismiss: () => void
   locked: boolean
+  onReviewsSettled?: () => void
 }) {
   // Approval is the only trigger that calls the model; before that, nothing has run.
   const detail = useQuery({
@@ -450,6 +789,12 @@ function ProposalCard({
   const node = detail.data?.nodes[0] ?? null
   const variants = proposal.kind === 'variants' ? extractVariants(node?.output_json ?? null) : []
   const isVariants = proposal.kind === 'variants'
+  // Every review-list invalidation observes the same (eventually consistent) task status;
+  // guard it so polling does not continuously refetch the review list.
+  const settledStatus = approved && node ? node.status : null
+  useEffect(() => {
+    if (settledStatus && ['succeeded', 'failed', 'skipped', 'cancelled'].includes(settledStatus)) onReviewsSettled?.()
+  }, [settledStatus, onReviewsSettled])
 
   return (
     <Card className="mb-4 space-y-3 p-4 text-[12.5px]">
@@ -486,7 +831,12 @@ function ProposalCard({
       {approved && node && ['running', 'queued'].includes(node.status) ? (
         <p className="text-gold-400">模型正在运行，完成后自动刷新。</p>
       ) : null}
-      {approved && node?.status === 'succeeded' && !isVariants ? (
+      {approved && node?.status === 'succeeded' && proposal.kind === 'audit' ? (
+        <p className="text-moss-400">
+          审核结论已记录在当前版本；它不会自动批准内容。请确认结论后在「审核」标签做人工决定。
+        </p>
+      ) : null}
+      {approved && node?.status === 'succeeded' && !isVariants && proposal.kind !== 'audit' ? (
         <p className="text-moss-400">已生成新版本，当前脚本和版本列表已更新。</p>
       ) : null}
       {approved && isVariants && node?.status === 'succeeded' ? (

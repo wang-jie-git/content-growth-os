@@ -54,6 +54,7 @@ def _fixture_for(system: str, json_schema: dict[str, Any] | None = None) -> dict
         "topic_generate.json": {"topics", "summary"},
         "script_generate.json": {"title", "hook", "script_sections", "voiceover", "cta"},
         "script_variants.json": {"variants", "summary"},
+        "script_review.json": {"scores", "verdict", "blocking_issues"},
         "production_plan.json": {"shot_list", "summary"},
         "growth_review.json": {"facts", "hypotheses", "recommendations", "data_sufficiency"},
     }

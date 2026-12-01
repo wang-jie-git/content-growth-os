@@ -274,6 +274,17 @@ def change_status(db: Session, *, workspace_id: uuid.UUID, content_id: uuid.UUID
         report = script_logic.completeness(version.content_json)
         if report["blockers"]:
             raise Conflict("脚本还不完整，无法进入下一步", details={"blockers": report["blockers"]})
+    if target == "approved":
+        # Approval is a human status decision, but it can only follow a recorded
+        # pass for the exact version that is about to become approved.
+        from app.domains.reviews.service import approval_check
+
+        check = approval_check(db, workspace_id, content)
+        if not check["approval_ready"]:
+            raise Conflict(
+                check["approval_blockers"][0],
+                details={"blockers": check["approval_blockers"], "version_id": str(version.id) if version else None},
+            )
 
     transition(
         db,

@@ -56,6 +56,29 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 `rewrite_section` 必须带 `target_section_index`（0 基，针对当前版本分段）。
 `generate-variants` 请求体：`{"count": 3, "instruction": "可选，最多 800 字"}`，`count` 取 2–4。
 
+## 内容审核闭环（§6.6 / §7.19）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/workspaces/{id}/contents/{content_id}/reviews?decision=&version_id=&limit=&offset=` | 审核记录，按创建时间倒序；`total` 为筛选后真实条数；响应额外含 `summary` |
+| POST | `/workspaces/{id}/contents/{content_id}/reviews` | 记录人工审核（`201`，`editor+`）；请求缺省 `version_id` 时绑定当前版本；不会自行改变内容状态 |
+| POST | `/workspaces/{id}/contents/{content_id}/script-review` | 为当前版本创建 `content_auditor` 审核提案（`201` 返回 PlanDetail，`awaiting_approval`）；批准计划后才调用模型，`editor+` |
+
+`summary` 字段：`current_version_id`、`latest`（当前版本最新一条审核或 `null`）、`approval_ready`、`approval_blockers[]`。
+
+审核边界：
+- 每条审核都绑定一个内容版本；只取**当前版本**的最新结论判断是否可批准。保存任何新版本都会重新打开审核，旧版本审核不能放行新版本。
+- `POST …/status {"status":"approved"}` 要求当前版本最新审核的 `decision=approved`，否则 `409`，`error.details.blockers` 给出具体原因。
+- `latest` 是 `needs_revision` 或 `rejected` 时禁止批准；记录人工审核本身不会把内容推进到 `approved`。
+- AI 审核由 `content_auditor` 的 `script_review` 任务完成：任务输入在运行前固定 `content_id`、`version_id`、脚本 SHA-256；若模型运行期间脚本已更新，结论仍留在任务里，但不会挂到当前版本，也不会放行批准。
+- AI 输出 `pass/revise/block` 映射为审核记录 `approved/needs_revision/rejected`；最终批准仍必须由人调用内容状态接口。
+
+人工审核请求体：
+```json
+{"decision": "approved", "review_type": "quality", "version_id": "<可选，缺省为当前版本>", "score": 4.2, "findings": ["钩子清楚"], "notes": "人工确认"}
+```
+`decision` 允许值：`approved` `needs_revision` `rejected`；`review_type` 允许值：`brand` `quality` `factuality` `safety` `user`；`score` 为 `0–5`（可选）；`findings` 最多 50 条字符串。
+
 ## 工作台（Phase 10）
 | 方法 | 路径 | 说明 |
 |---|---|---|

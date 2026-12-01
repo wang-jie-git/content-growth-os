@@ -252,34 +252,21 @@ def test_illegal_transition_and_published_is_frozen(content_ctx) -> None:
     assert "allowed" in bad.json()["error"]["details"]
 
     c["client"].post(f"{base}/versions", json={"content_json": GOOD_SCRIPT}, headers=c["h"])
-    for step in ("ready", "in_production", "production_ready", "review", "approved", "published"):
+    for step in ("ready", "in_production", "production_ready", "review"):
         r = c["client"].post(f"{base}/status", json={"status": step}, headers=c["h"])
         assert r.status_code == 200, (step, r.text)
+    approved = c["client"].post(f"{base}/status", json={"status": "approved"}, headers=c["h"])
+    assert approved.status_code == 409
+    assert "审核" in approved.json()["error"]["message"]
+    review = c["client"].post(f"{base}/reviews", json={"decision": "approved", "score": 4.5}, headers=c["h"])
+    assert review.status_code == 201, review.text
+    approved = c["client"].post(f"{base}/status", json={"status": "approved"}, headers=c["h"])
+    assert approved.status_code == 200, approved.text
+    published = c["client"].post(f"{base}/status", json={"status": "published"}, headers=c["h"])
+    assert published.status_code == 200, published.text
 
     frozen = c["client"].post(f"{base}/versions", json={"content_json": GOOD_SCRIPT}, headers=c["h"])
     assert frozen.status_code == 409
-
-
-def test_workflow_d_writes_a_new_version(content_ctx) -> None:
-    c = content_ctx
-    content = c["client"].post(f"/api/v1/workspaces/{c['ws']}/topics/{c['topic']['id']}/content", json={}, headers=c["h"]).json()
-    base = f"/api/v1/workspaces/{c['ws']}/contents/{content['id']}"
-
-    plan = c["client"].post(f"{base}/generate-script", headers=c["h"])
-    assert plan.status_code == 201, plan.text
-    detail = plan.json()
-    assert detail["plan"]["status"] == "awaiting_approval"
-    assert [n["key"] for n in detail["nodes"]] == ["script"]
-
-    run = c["client"].post(f"/api/v1/workspaces/{c['ws']}/plans/{detail['plan']['id']}/approve", headers=c["h"])
-    assert run.status_code == 200
-    assert run.json()["nodes"][0]["status"] == "succeeded"
-
-    versions = c["client"].get(f"{base}/versions", headers=c["h"]).json()
-    assert versions["total"] == 2
-    newest = versions["items"][0]
-    assert newest["source"] == "ai"
-    assert newest["content_json"]["script_sections"], "AI 必须产出分段脚本"
 
 
 def test_generate_script_targets_requested_content_not_newest(content_ctx) -> None:

@@ -59,12 +59,21 @@ def ctx() -> dict:
     return {"client": client, "ws": ws, "h": h, "content": content, "pid": pid, "bid": bid}
 
 
+def _to_review(c: dict) -> None:
+    base = f"/api/v1/workspaces/{c['ws']}/contents/{c['content']['id']}"
+    for step in ("ready", "in_production", "production_ready", "review"):
+        r = c["client"].post(f"{base}/status", json={"status": step}, headers=c["h"])
+        assert r.status_code == 200, (step, r.text)
+
+
 def _approve_content(c: dict) -> None:
     base = f"/api/v1/workspaces/{c['ws']}/contents/{c['content']['id']}"
     c["client"].post(f"{base}/versions", json={"content_json": SCRIPT}, headers=c["h"])
-    for step in ("ready", "in_production", "production_ready", "review", "approved"):
-        r = c["client"].post(f"{base}/status", json={"status": step}, headers=c["h"])
-        assert r.status_code == 200, (step, r.text)
+    _to_review(c)
+    review = c["client"].post(f"{base}/reviews", json={"decision": "approved"}, headers=c["h"])
+    assert review.status_code == 201, review.text
+    approved = c["client"].post(f"{base}/status", json={"status": "approved"}, headers=c["h"])
+    assert approved.status_code == 200, approved.text
 
 
 # ------------------------------------------------------------------ storage safety
@@ -166,8 +175,11 @@ def test_placeholder_in_script_blocks_publishing(ctx) -> None:
     script = dict(SCRIPT)
     script["caption"] = "在⟦待补：门店地址⟧等你"
     c["client"].post(f"{base}/versions", json={"content_json": script}, headers=c["h"])
-    for step in ("ready", "in_production", "production_ready", "review", "approved"):
-        c["client"].post(f"{base}/status", json={"status": step}, headers=c["h"])
+    _to_review(c)
+    review = c["client"].post(f"{base}/reviews", json={"decision": "approved"}, headers=c["h"])
+    assert review.status_code == 201, review.text
+    approved = c["client"].post(f"{base}/status", json={"status": "approved"}, headers=c["h"])
+    assert approved.status_code == 200, approved.text
     r = c["client"].get(f"{base}/readiness", headers=c["h"]).json()
     assert any("占位符" in b for b in r["blockers"])
 
