@@ -147,8 +147,41 @@ def complete_upload(db: Session, *, workspace_id: uuid.UUID, asset_id: uuid.UUID
     return asset
 
 
+def _resolve_asset_links(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    project_id: uuid.UUID | None,
+    content_id: uuid.UUID | None,
+) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+    """Keep an asset's project/content link inside its workspace and mutually consistent."""
+    if content_id is not None:
+        content = content_service.get_content(db, workspace_id, content_id)
+        if project_id is not None and project_id != content.project_id:
+            raise ValidationFailed("素材关联的内容不属于指定项目")
+        return content.project_id, content.id
+    if project_id is not None:
+        from app.domains.projects import service as project_service
+
+        project_service.get_project(db, workspace_id, project_id)
+        return project_id, None
+    return None, None
+
+
 def patch_asset(db: Session, *, workspace_id: uuid.UUID, asset_id: uuid.UUID, user_id: uuid.UUID, patch: dict[str, Any]) -> Asset:
     asset = get_asset(db, workspace_id, asset_id)
+    if "content_id" in patch or "project_id" in patch:
+        project_id, content_id = _resolve_asset_links(
+            db,
+            workspace_id,
+            project_id=patch.get("project_id"),
+            content_id=patch.get("content_id"),
+        )
+        if project_id is None and patch.get("project_id") is None:
+            # Unlinking a content should not leave a stale project link behind.
+            patch = {**patch, "project_id": None, "content_id": None}
+        else:
+            patch = {**patch, "project_id": project_id, "content_id": content_id}
     for field in ("tags", "source", "usage_rights_notes", "content_id", "project_id"):
         if field in patch:
             setattr(asset, field, patch[field])

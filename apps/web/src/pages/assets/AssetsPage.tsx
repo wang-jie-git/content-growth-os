@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Button, Card, EmptyState, ErrorState, Field, Skeleton, inputClass } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
+import type { Content } from '../../lib/content-types'
 import { ASSET_TYPE_LABELS, formatBytes, type Asset } from '../../lib/publishing-types'
 
 const FILTERS = ['all', 'image', 'video', 'audio', 'document'] as const
@@ -17,7 +19,21 @@ export function AssetsPage() {
   const [file, setFile] = useState<File | null>(null)
   const [tags, setTags] = useState('')
   const [rights, setRights] = useState('')
+  const [contentId, setContentId] = useState('')
+  const [editing, setEditing] = useState<string | null>(null)
+  const [editTags, setEditTags] = useState('')
+  const [editRights, setEditRights] = useState('')
+  const [editContentId, setEditContentId] = useState('')
   const pageSize = 20
+
+  const contents = useQuery({
+    queryKey: ['assets-content-options', ws],
+    queryFn: () => request<Page<Content>>(`/api/v1/workspaces/${ws}/contents`, { params: { limit: 100 } }),
+  })
+  const contentTitle = (id: string | null) => {
+    if (!id) return null
+    return contents.data?.items.find((content) => content.id === id)?.title ?? '已关联内容'
+  }
 
   const assets = useQuery({
     queryKey: ['assets', ws, filter, offset],
@@ -43,6 +59,7 @@ export function AssetsPage() {
               .map((tag) => tag.trim())
               .filter(Boolean),
             usage_rights_notes: rights.trim() || null,
+            content_id: contentId || null,
           },
         },
       )
@@ -56,12 +73,43 @@ export function AssetsPage() {
       setFile(null)
       setTags('')
       setRights('')
+      setContentId('')
       if (fileRef.current) fileRef.current.value = ''
       setOffset(0)
       void qc.invalidateQueries({ queryKey: ['assets', ws] })
     },
     onError: (e) => setStatus(`上传失败：${(e as Error).message}`),
   })
+
+  const edit = useMutation({
+    mutationFn: async (assetId: string) => {
+      return request<Asset>(`/api/v1/workspaces/${ws}/assets/${assetId}`, {
+        method: 'PATCH',
+        body: {
+          tags: editTags
+            .split(/[,，]/)
+            .map((tag) => tag.trim())
+            .filter(Boolean),
+          usage_rights_notes: editRights.trim() || null,
+          content_id: editContentId || null,
+        },
+      })
+    },
+    onSuccess: (asset) => {
+      setStatus(`已更新：${asset.filename}`)
+      setEditing(null)
+      void qc.invalidateQueries({ queryKey: ['assets', ws] })
+      void qc.invalidateQueries({ queryKey: ['readiness'] })
+    },
+    onError: (e) => setStatus(`更新失败：${(e as Error).message}`),
+  })
+
+  const beginEdit = (asset: Asset) => {
+    setEditing(asset.id)
+    setEditTags(asset.tags.join(', '))
+    setEditRights(asset.usage_rights_notes ?? '')
+    setEditContentId(asset.content_id ?? '')
+  }
 
   return (
     <div className="mx-auto max-w-5xl px-8 py-10">
@@ -91,6 +139,14 @@ export function AssetsPage() {
             </Field>
             <Field label="使用权/备注" hint="例如：自有拍摄，可商用；或模特授权期限">
               <input className={inputClass} value={rights} onChange={(e) => setRights(e.target.value)} placeholder="自有拍摄，可商用" />
+            </Field>
+            <Field label="关联内容（可选）" hint="关联后，这条素材会出现在该内容的发布检查里">
+              <select className={inputClass} value={contentId} onChange={(e) => setContentId(e.target.value)}>
+                <option value="">不关联</option>
+                {(contents.data?.items ?? []).map((content) => (
+                  <option key={content.id} value={content.id}>{content.title}</option>
+                ))}
+              </select>
             </Field>
           </div>
           <div className="mt-3 flex items-center gap-3">
@@ -137,6 +193,50 @@ export function AssetsPage() {
                 {new Date(a.created_at).toLocaleDateString('zh-CN')}
               </p>
               {a.tags.length > 0 ? <p className="mt-1 text-[11.5px] text-fg-faint">{a.tags.join(' / ')}</p> : null}
+              {a.content_id ? (
+                <p className="mt-1 truncate text-[11.5px] text-fg-faint">
+                  内容：
+                  <Link className="underline underline-offset-2 hover:text-mist-300" to={`/contents/${a.content_id}`}>
+                    {contentTitle(a.content_id)}
+                  </Link>
+                </p>
+              ) : null}
+              {a.usage_rights_notes ? <p className="mt-1 text-[11.5px] text-fg-faint">使用权：{a.usage_rights_notes}</p> : null}
+              {editing === a.id ? (
+                <div className="mt-3 space-y-2 border-t border-ink-700 pt-3">
+                  <input
+                    aria-label="编辑标签"
+                    className={inputClass}
+                    value={editTags}
+                    onChange={(e) => setEditTags(e.target.value)}
+                    placeholder="标签，逗号分隔"
+                  />
+                  <input
+                    aria-label="编辑使用权"
+                    className={inputClass}
+                    value={editRights}
+                    onChange={(e) => setEditRights(e.target.value)}
+                    placeholder="使用权/备注"
+                  />
+                  <select
+                    aria-label="编辑关联内容"
+                    className={inputClass}
+                    value={editContentId}
+                    onChange={(e) => setEditContentId(e.target.value)}
+                  >
+                    <option value="">不关联内容</option>
+                    {(contents.data?.items ?? []).map((content) => (
+                      <option key={content.id} value={content.id}>{content.title}</option>
+                    ))}
+                  </select>
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={() => edit.mutate(a.id)} loading={edit.isPending}>保存</Button>
+                    <Button size="sm" variant="outline" onClick={() => setEditing(null)}>取消</Button>
+                  </div>
+                </div>
+              ) : (
+                <Button className="mt-2" size="sm" variant="outline" onClick={() => beginEdit(a)}>编辑信息</Button>
+              )}
             </Card>
           ))}
         </div>

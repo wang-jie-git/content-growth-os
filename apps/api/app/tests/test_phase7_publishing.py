@@ -149,6 +149,72 @@ def test_asset_upload_roundtrip(ctx) -> None:
     assert c["client"].get(f"{base}/assets?content_id={c['content']['id']}", headers=c["h"]).json()["total"] == 0
 
 
+def test_asset_link_is_scoped_to_workspace(ctx) -> None:
+    c = ctx
+    other = TestClient(shared_app)
+    other_email = f"b{uuid.uuid4().hex[:10]}@example.com"
+    token = other.post(
+        "/api/v1/auth/register",
+        json={"email": other_email, "password": "correct-horse-1", "display_name": "他人", "workspace_name": "别家"},
+    ).json()["access_token"]
+    other_ws = other.get("/api/v1/workspaces", headers={"Authorization": f"Bearer {token}"}).json()["items"][0]["workspace"]["id"]
+    other_h = {"Authorization": f"Bearer {token}", "X-Workspace-Id": other_ws}
+    other_bid = other.post(f"/api/v1/workspaces/{other_ws}/brands", json={"name": "别家"}, headers=other_h).json()["id"]
+    other_dna = {"positioning": "别家", "audience": "客户", "value_proposition": "别家", "brand_voice": ["短句"]}
+    profile = other.post(
+        f"/api/v1/workspaces/{other_ws}/brands/{other_bid}/profiles",
+        json={"profile_json": {"dna": other_dna, "meta": {}}},
+        headers=other_h,
+    ).json()
+    other.post(f"/api/v1/workspaces/{other_ws}/brands/{other_bid}/profiles/{profile['id']}/approve", json={}, headers=other_h)
+    other_pid = other.post(
+        f"/api/v1/workspaces/{other_ws}/projects",
+        json={"brand_id": other_bid, "name": "别家项目", "objective": "leads", "primary_platform": "xiaohongshu"},
+        headers=other_h,
+    ).json()["id"]
+    other_topic = other.post(
+        f"/api/v1/workspaces/{other_ws}/projects/{other_pid}/topics",
+        json={"title": "别家选题", "premise": "别家"},
+        headers=other_h,
+    ).json()
+    other.post(f"/api/v1/workspaces/{other_ws}/topics/{other_topic['id']}/status", json={"status": "selected"}, headers=other_h)
+    other_content = other.post(
+        f"/api/v1/workspaces/{other_ws}/topics/{other_topic['id']}/content", json={}, headers=other_h
+    ).json()
+
+    base = f"/api/v1/workspaces/{c['ws']}"
+    created = c["client"].post(
+        f"{base}/assets/upload-url",
+        json={"filename": "own.png", "mime_type": "image/png", "size_bytes": 4},
+        headers=c["h"],
+    )
+    assert created.status_code == 201, created.text
+    asset_id = created.json()["asset"]["id"]
+
+    for payload in (
+        {"content_id": other_content["id"]},
+        {"project_id": other_pid},
+        {"content_id": c["content"]["id"], "project_id": other_pid},
+    ):
+        r = c["client"].patch(f"{base}/assets/{asset_id}", json=payload, headers=c["h"])
+        assert r.status_code in (404, 422), (payload, r.text)
+
+    linked = c["client"].patch(
+        f"{base}/assets/{asset_id}",
+        json={"content_id": c["content"]["id"], "tags": ["裁切"]},
+        headers=c["h"],
+    )
+    assert linked.status_code == 200, linked.text
+    assert linked.json()["content_id"] == c["content"]["id"]
+    assert linked.json()["project_id"] == c["pid"]
+    assert linked.json()["tags"] == ["裁切"]
+
+    unlinked = c["client"].patch(f"{base}/assets/{asset_id}", json={"content_id": None}, headers=c["h"])
+    assert unlinked.status_code == 200, unlinked.text
+    assert unlinked.json()["content_id"] is None
+    assert unlinked.json()["project_id"] is None
+
+
 def test_upload_signature_is_checked(ctx) -> None:
     r = ctx["client"].put("/api/v1/storage/upload?key=ws/x/a.png&expires=1&sig=bad", content=b"data")
     assert r.status_code == 422
