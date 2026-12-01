@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import uuid
+from datetime import UTC, datetime
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel
 
 from app.api.envelopes import Page
@@ -58,6 +61,23 @@ def patch_workspace(payload: WorkspacePatch, db: DbSession, ctx: WsCtx) -> Works
         timezone=payload.timezone,
     )
     return WorkspaceOut.model_validate(workspace)
+
+
+@router.get("/{workspace_id}/export")
+def export_workspace(db: DbSession, ctx: WsCtx) -> Response:
+    """Download this workspace's business data. Never includes credentials or file bytes."""
+    ctx.require("admin")
+    from app.domains.export.service import build_workspace_export
+
+    payload, counts = build_workspace_export(db, workspace=ctx.workspace, user_id=ctx.user.id)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    filename = f"content-growth-os-export-{ctx.workspace.slug}-{stamp}.json"
+    disposition = f"attachment; filename=\"{filename}\"; filename*=UTF-8''{quote(filename)}"
+    return Response(
+        content=json.dumps(payload, ensure_ascii=False, indent=2),
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": disposition, "X-Export-Counts": json.dumps(counts, separators=(",", ":"))},
+    )
 
 
 @router.get("/{workspace_id}/members", response_model=Page[MemberOut])

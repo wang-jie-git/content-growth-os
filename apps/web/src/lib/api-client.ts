@@ -317,3 +317,27 @@ export type RegressionComparison = {
   average_score_delta: number | null
   cases: RegressionCase[]
 }
+
+/** Download an authenticated binary endpoint as a Blob without exposing tokens in a URL. */
+export async function downloadFile(path: string, fallbackName: string, workspaceId = getWorkspaceId()): Promise<void> {
+  const h: Record<string, string> = {}
+  const tokens = getTokens()
+  if (tokens?.access_token) h.Authorization = `Bearer ${tokens.access_token}`
+  if (workspaceId) h['X-Workspace-Id'] = workspaceId
+  let res = await fetch(path, { headers: h })
+  if (res.status === 401 && tokens?.refresh_token && (await tryRefresh())) {
+    const refreshed = getTokens()
+    if (refreshed) h.Authorization = `Bearer ${refreshed.access_token}`
+    res = await fetch(path, { headers: h })
+  }
+  if (!res.ok) throw await toError(res)
+  const disposition = res.headers.get('Content-Disposition') ?? ''
+  const match = /filename="?([^";]+)"?/.exec(disposition)
+  const name = match?.[1] ?? fallbackName
+  const url = URL.createObjectURL(await res.blob())
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = name
+  anchor.click()
+  URL.revokeObjectURL(url)
+}

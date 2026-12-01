@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Button, Card, EmptyState, ErrorState, Field, Skeleton, formatTime, inputClass } from '../../components/ui/primitives'
-import { request, type Page } from '../../lib/api-client'
+import { downloadFile, request, type Page } from '../../lib/api-client'
 import { useAuth, useWorkspaceId } from '../../lib/auth'
 import { providerLabel, roleLabel } from '../../lib/labels'
 
@@ -52,6 +52,9 @@ export function SettingsPage() {
       void qc.invalidateQueries({ queryKey: ['ws', ws] })
       void refreshMe()
     },
+  })
+  const exportData = useMutation({
+    mutationFn: () => downloadFile(`/api/v1/workspaces/${ws}/export`, `content-growth-os-export-${ws}.json`, ws),
   })
 
   return (
@@ -143,6 +146,24 @@ export function SettingsPage() {
       </Card>
 
       {workspace && ['owner', 'admin'].includes(workspace.role) ? <AuditTrail ws={ws} /> : null}
+
+      {workspace && ['owner', 'admin'].includes(workspace.role) ? (
+        <Card className="p-6">
+          <h2 className="font-display text-lg text-mist-100">数据导出</h2>
+          <p className="mt-2 text-[12.5px] leading-relaxed text-fg-muted">
+            下载当前工作区的业务数据 JSON 快照：品牌与 DNA、项目、选题、内容与版本、拍摄、素材元数据、发布记录、指标、洞察、审核与知识库。不含凭据、成员邮箱、AI 任务快照或素材文件本体；每次导出写入审计日志。
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button variant="outline" disabled={exportData.isPending} onClick={() => exportData.mutate()}>
+              {exportData.isPending ? '正在生成…' : '导出工作区数据（JSON）'}
+            </Button>
+            <span className="text-[12px] text-fg-muted">
+              {exportData.isSuccess ? '导出已生成' : exportData.isError ? '导出失败，请重试' : '仅 owner / admin 可导出'}
+            </span>
+          </div>
+          <p className="mt-3 text-[12px] text-fg-muted">此导出用于带走业务数据，不能替代 PostgreSQL 整库备份与恢复演练。</p>
+        </Card>
+      ) : null}
 
       <Card className="p-6">
         <h2 className="font-display text-lg text-mist-100">已可使用</h2>
