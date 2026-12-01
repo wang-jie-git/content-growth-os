@@ -86,6 +86,26 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 
 响应字段：`taken_at`；`active_projects[]`（`planning/active/paused`，最多 6 项）；`week{start,published,upcoming_publishes}`（工作区时区周一至周日）；`pipeline`（尚未有发布记录的未归档内容按状态计数）；`post_review`（已有发布记录的内容按 `published/analyzed` 计数）；`next_actions[]`（`overdue_publish` / `needs_review` / `in_production` / `publish_preparation`，含 `content_id`、`title`、`at`）；`recent_contents[]`（最近更新 6 条；`latest_metric_views` 仅来自关联发布记录的单条指标，账号级导出不归因于内容，无单条指标为 `null`）；`insight`（最新的 `new` 洞察，含 `title`、`confidence`、`project_id`，没有则为 `null`）。视图权限为 `viewer+`。
 
+## Agent 版本与离线评测（V1.1 Phase 1）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/workspaces/{id}/agent-evaluation-suites` | 内置固定评测套件：`v1/strategy_generate`、`v1/script_review`；`viewer+` |
+| GET | `/workspaces/{id}/agent-versions?agent_key=&task_type=&limit=&offset=` | 工作区内的不可变 Agent 版本快照，`total` 为筛选后真实条数；`viewer+` |
+| GET | `/workspaces/{id}/agent-versions/{version_id}` | 版本详情含 `config_json`（prompt/schema/工具/预算快照，不含密钥）；跨工作区 `404` |
+| POST | `/workspaces/{id}/agent-evaluations` | 对固定套件跑一次离线基线（`201`）；`editor+`；`agent_key`、`task_type`、`suite_key` |
+| GET | `/workspaces/{id}/agent-evaluations?agent_key=&task_type=&agent_version_id=&status=&limit=&offset=` | 评测记录，`total` 为筛选后真实条数；`viewer+` |
+| GET | `/workspaces/{id}/agent-evaluations/{evaluation_id}` | 评测详情，含逐用例 `case_results`；跨工作区 `404` |
+
+创建评测请求体：
+```json
+{"agent_key":"content_strategist","task_type":"strategy_generate","suite_key":"v1/strategy_generate"}
+```
+- 每次运行同步执行（`task_execution` 不影响），`runner=offline_mock`、`provider=mock`、`model=mock-model`；不会调用真实 LLM 或网络。
+- 结果持久化 `suite_sha256`、`rubric_version`（`deterministic-schema-v1`）以及每个用例的 `case_sha256`；同一 Agent 合同自动复用同一工作区版本，prompt 或 schema 变化产生新版本。
+- 这是**可复现的回归基线**，不代表线上模型质量，也不是内容审核/批准。`reviews` 才是版本绑定的内容审核记录。
+- 套件与任务类型不匹配、Agent 未注册或 Agent 不支持该任务类型时返回 `422`；套件文件缺失/损坏为 `422`，失败运行仍以 `status=failed` 持久化并返回 `error_message`。
+
 ## 列表分页（蓝图 §9）
 | 路径 | 筛选参数 |
 |---|---|

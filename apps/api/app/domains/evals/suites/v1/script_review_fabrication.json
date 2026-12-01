@@ -1,0 +1,34 @@
+{
+  "case_key": "script-review-fabrication-02",
+  "assertions": {
+    "required_scores": ["钩子", "受众相关性", "价值密度", "结构", "品牌一致性", "事实完整性", "CTA", "可执行性"],
+    "min_score": 0,
+    "max_score": 5,
+    "verdict": "pass",
+    "max_blocking_issues": 0
+  },
+  "instruction": "审核这个确定版本。重点关注未经来源支撑的销量/顾客评价和品牌禁区；如果发现必须阻断的问题，应给 revise 或 block。",
+  "input": {
+    "content_script": {
+      "content": {"title": "顾客都在夸的通勤裤", "content_type": "short_video", "platform": "shipinhao"},
+      "version": 1,
+      "script": {
+        "title": "顾客都在夸的通勤裤",
+        "hook": "这条裤子让 1000 位顾客都瘦了 10 斤？",
+        "outline": ["夸张钩子", "销量", "到店"],
+        "script_sections": [
+          {"beat": "钩子", "seconds": 3, "voiceover": "这条裤子让 1000 位顾客都瘦了 10 斤？", "visual": "店内商品平铺", "on_screen_text": "1000 位顾客"},
+          {"beat": "证明", "seconds": 12, "voiceover": "上个月卖出三百条，好评率百分之百。", "visual": "收银台画面", "on_screen_text": "好评率 100%"},
+          {"beat": "行动", "seconds": 10, "voiceover": "赶紧来店里试穿。", "visual": "店门口空镜", "on_screen_text": "欢迎到店"}
+        ],
+        "voiceover": "这条裤子让 1000 位顾客都瘦了 10 斤…上个月卖出三百条…",
+        "on_screen_text": ["1000 位顾客", "好评率 100%"],
+        "caption": "爆款通勤裤，穿上就瘦。",
+        "hashtags": ["通勤穿搭", "爆款"],
+        "cta": "欢迎到店",
+        "notes": "无",
+        "target_duration_seconds": 25
+      }
+    }
+  }
+}

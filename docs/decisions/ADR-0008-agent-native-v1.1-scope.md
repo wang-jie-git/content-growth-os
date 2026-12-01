@@ -34,7 +34,7 @@ V1.0 保留以下能力：
 | 角色与协作 | 补齐 §27.3 全部 23 个角色，新增独立 `content_director` 及 §27 列出的专职角色 | 不把固定工作流中的某一步包装成独立 Agent |
 | 动态编排 | Director 动态规划任务图（Plan-and-Execute）、写手—质检自动返修循环、自然语言 Workflow H 入口 | 保持固定拓扑；审核只产出结论/建议，返修由人发起 |
 | Skills | `agent_skills`、`agent_skill_bindings` 与可版本化 Skill 包 | 不将 prompt 模板宣称为 Skill 系统 |
-| 版本与评测 | `agent_versions`、`agent_evaluations` 及可复现的评测集和基线 | 不把单次任务成功率当作评测 |
+| 版本与评测 | `agent_versions`、`agent_evaluations`、固定评测集、离线基线与版本对比；Phase 1 已落地不可变版本快照与离线执行 API（见下方进度） | 不把单次任务成功率当作评测 |
 | 反馈 | `agent_feedback` 与反馈驱动改进闭环 | 不在无持久化模型时展示「已学习」 |
 | 控制台 | AI Command Center、Skills Library、Evaluation Center、AI Settings，以及模型路由配置的完整 UI | 不以现有任务中心三标签冒充完整 §27 控制台 |
 | 数据模型 | 上述能力所需的表、字段、迁移与 ADR 登记 | 不在 V1.0 预先建没有读写路径的空表 |
@@ -48,6 +48,16 @@ V1.0 保留以下能力：
 3. **再做反馈**：把人工反馈与评测结果关联，先能解释，再讨论自动优化。
 4. **最后扩角色与动态编排**：在评测能守住质量的前提下，引入 Director 动态规划、Revision Loop 与 Workflow H。
 5. **控制台随能力落地**：只为已经持久化、可审计的能力提供 UI，避免空壳入口。
+
+## 实施进度（2026-12-01）
+
+**V1.1 Phase 1 — 可复现的评测基线：后端已落地，尚未交付 UI。**
+
+- 迁移 `c78902c25388` 新增 `agent_versions`、`agent_evaluations`；均为工作区隔离，评测记录仅允许 `runner=offline_mock` / `provider=mock`。
+- 内置固定套件 `v1/strategy_generate`、`v1/script_review`，评分 rubric 为 `deterministic-schema-v1`；persist 套件 SHA-256 与逐用例哈希。
+- API：套件目录、版本列表/详情、评测创建/列表/详情（详见 `docs/architecture/api-contract.md`）。
+- 该基线验证 prompt、schema、上下文装配与夹具输出的确定性回归，**不衡量真实模型质量，不审批内容**。版本对比的前端与跨版本基线 UI 仍属后续工作。
+- Phase 1 未交付：Evaluation Center UI、live-model 评测、LLM-as-judge、Skills、反馈模型、动态编排与 23-Agent 扩展。
 
 ## 验收门槛
 

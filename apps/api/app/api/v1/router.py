@@ -9,6 +9,7 @@ from app.api.v1.endpoints import (
     auth,
     brands,
     content,
+    evals,
     insights,
     knowledge,
     production,
@@ -28,6 +29,7 @@ api_router.include_router(brands.router)
 api_router.include_router(projects.router)
 api_router.include_router(topics.router)
 api_router.include_router(content.router)
+api_router.include_router(evals.router)
 api_router.include_router(reviews.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(production.router)

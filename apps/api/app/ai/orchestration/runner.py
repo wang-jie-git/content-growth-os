@@ -201,82 +201,7 @@ class TaskRunner:
 
         # Domain sections are loaded here, workspace-scoped, so agents get the same
         # bounded view of approved data regardless of who called them.
-        if "project" in spec.context_profile.get("sections", ()):
-            from app.ai.orchestration.sections import load_project_section
-
-            project_id_raw = task.input_json.get("project_id") or (str(task.project_id) if task.project_id else None)
-            if project_id_raw:
-                section = load_project_section(self.db, task.workspace_id, uuid.UUID(str(project_id_raw)))
-                if section is not None:
-                    extra.setdefault("project", section)
-                    extra.setdefault("project_brief", section.get("project"))
-                extra["project_id"] = str(project_id_raw)
-
-        if "brand" in spec.context_profile.get("sections", ()):
-            from app.ai.orchestration.sections import load_brand_section
-
-            brand_id_raw = task.input_json.get("brand_id")
-            section = None
-            if brand_id_raw:
-                section = load_brand_section(self.db, task.workspace_id, uuid.UUID(str(brand_id_raw)))
-            extra.pop("brand_id", None)
-            if brand_id_raw:
-                extra["brand_id"] = brand_id_raw
-            if section is not None:
-                extra.setdefault("brand", section)
-                extra.setdefault("brand_brief", {"dna": section.get("current_dna"), "name": section.get("brand", {}).get("name")})
-
-        if "knowledge" in spec.context_profile.get("sections", ()):
-            # Only APPROVED, unexpired, in-scope knowledge may reach the model (ADR-0005).
-            from app.domains.knowledge import service as knowledge_service
-
-            brand_raw = task.input_json.get("brand_id")
-            project_raw = task.input_json.get("project_id") or (str(task.project_id) if task.project_id else None)
-            extra.setdefault(
-                "knowledge",
-                knowledge_service.active_knowledge(
-                    self.db,
-                    task.workspace_id,
-                    brand_id=uuid.UUID(str(brand_raw)) if brand_raw else None,
-                    project_id=uuid.UUID(str(project_raw)) if project_raw else None,
-                ),
-            )
-
-        if "metrics" in spec.context_profile.get("sections", ()):
-            # The analyst must see the same sufficiency verdict the API computes, so it
-            # cannot "discover" a trend in 15 views.
-            from app.domains.insights import service as insights_service
-
-            project_id_raw = task.input_json.get("project_id")
-            data = insights_service.analytics(
-                self.db, task.workspace_id, project_id=uuid.UUID(str(project_id_raw)) if project_id_raw else None
-            )
-            extra.setdefault(
-                "metrics",
-                {
-                    "series": data["series"],
-                    "totals": data["totals"],
-                    "sufficiency": data["sufficiency"],
-                },
-            )
-
-        if "content_script" in spec.context_profile.get("sections", ()):
-            # Production planning must read the approved script; without it the model
-            # (correctly) refuses to invent shots and the whole step is wasted.
-            content_id_raw = task.input_json.get("content_id")
-            if content_id_raw:
-                from app.domains.content import service as content_service
-
-                content = content_service.get_content(self.db, task.workspace_id, uuid.UUID(str(content_id_raw)))
-                version = content_service.current_version(self.db, content)
-                extra.setdefault(
-                    "content_script",
-                    {
-                        "content": {"title": content.title, "content_type": content.content_type, "platform": content.platform},
-                        "version": version.version if version else None,
-                        "script": version.content_json if version else None,
-                    },
-                )
+        extra = self._load_domain_context(task, spec, extra)
 
         if extra_tools:
             extra = {**extra, **extra_tools}
@@ -401,6 +326,91 @@ class TaskRunner:
         if task.task_type == "script_review":
             self._persist_script_review(task, output)
             self.db.commit()
+
+    def _load_domain_context(self, task: AgentTask, spec: Any, extra: dict[str, Any]) -> dict[str, Any]:
+        """Load approved, workspace-scoped sections for a production task.
+
+        The evaluator reuses this so offline cases exercise the same context
+        assembly. Only sections declared by the Agent contract are loaded.
+        """
+        if "project" in spec.context_profile.get("sections", ()):
+            from app.ai.orchestration.sections import load_project_section
+
+            project_id_raw = task.input_json.get("project_id") or (str(task.project_id) if task.project_id else None)
+            if project_id_raw:
+                section = load_project_section(self.db, task.workspace_id, uuid.UUID(str(project_id_raw)))
+                if section is not None:
+                    extra.setdefault("project", section)
+                    extra.setdefault("project_brief", section.get("project"))
+                extra["project_id"] = str(project_id_raw)
+
+        if "brand" in spec.context_profile.get("sections", ()):
+            from app.ai.orchestration.sections import load_brand_section
+
+            brand_id_raw = task.input_json.get("brand_id")
+            section = None
+            if brand_id_raw:
+                section = load_brand_section(self.db, task.workspace_id, uuid.UUID(str(brand_id_raw)))
+            extra.pop("brand_id", None)
+            if brand_id_raw:
+                extra["brand_id"] = brand_id_raw
+            if section is not None:
+                extra.setdefault("brand", section)
+                extra.setdefault("brand_brief", {"dna": section.get("current_dna"), "name": section.get("brand", {}).get("name")})
+
+        if "knowledge" in spec.context_profile.get("sections", ()):
+            # Only APPROVED, unexpired, in-scope knowledge may reach the model (ADR-0005).
+            from app.domains.knowledge import service as knowledge_service
+
+            brand_raw = task.input_json.get("brand_id")
+            project_raw = task.input_json.get("project_id") or (str(task.project_id) if task.project_id else None)
+            extra.setdefault(
+                "knowledge",
+                knowledge_service.active_knowledge(
+                    self.db,
+                    task.workspace_id,
+                    brand_id=uuid.UUID(str(brand_raw)) if brand_raw else None,
+                    project_id=uuid.UUID(str(project_raw)) if project_raw else None,
+                ),
+            )
+
+        if "metrics" in spec.context_profile.get("sections", ()):
+            # The analyst must see the same sufficiency verdict the API computes, so it
+            # cannot "discover" a trend in 15 views.
+            from app.domains.insights import service as insights_service
+
+            project_id_raw = task.input_json.get("project_id")
+            data = insights_service.analytics(
+                self.db, task.workspace_id, project_id=uuid.UUID(str(project_id_raw)) if project_id_raw else None
+            )
+            extra.setdefault(
+                "metrics",
+                {
+                    "series": data["series"],
+                    "totals": data["totals"],
+                    "sufficiency": data["sufficiency"],
+                },
+            )
+
+        if "content_script" in spec.context_profile.get("sections", ()):
+            # Production planning must read the approved script; without it the model
+            # (correctly) refuses to invent shots and the whole step is wasted.
+            content_id_raw = task.input_json.get("content_id")
+            if content_id_raw:
+                from app.domains.content import service as content_service
+
+                content = content_service.get_content(self.db, task.workspace_id, uuid.UUID(str(content_id_raw)))
+                version = content_service.current_version(self.db, content)
+                extra.setdefault(
+                    "content_script",
+                    {
+                        "content": {"title": content.title, "content_type": content.content_type, "platform": content.platform},
+                        "version": version.version if version else None,
+                        "script": version.content_json if version else None,
+                    },
+                )
+
+        return extra
 
     def _persist_script_review(self, task: AgentTask, output: dict[str, Any]) -> None:
         """Attach an AI audit to its exact version, only if that version is still current.

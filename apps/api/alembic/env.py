@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from alembic import context
 from app.core.config import get_settings
 from app.db.base import Base
 
@@ -14,13 +14,14 @@ from app.db.base import Base
 from app.domains.ai_runtime import models as _ai_models  # noqa: F401
 from app.domains.brands import models as _brand_models  # noqa: F401
 from app.domains.content import models as _content_models  # noqa: F401
-from app.domains.production import models as _production_models  # noqa: F401
-from app.domains.publishing import models as _publishing_models  # noqa: F401
+from app.domains.evals import models as _eval_models  # noqa: F401
 from app.domains.identity import models as _identity_models  # noqa: F401
 from app.domains.insights import models as _insights_models  # noqa: F401
 from app.domains.knowledge import models as _knowledge_models  # noqa: F401
 from app.domains.orchestration import models as _orch_models  # noqa: F401
+from app.domains.production import models as _production_models  # noqa: F401
 from app.domains.projects import models as _project_models  # noqa: F401
+from app.domains.publishing import models as _publishing_models  # noqa: F401
 from app.domains.topics import models as _topic_models  # noqa: F401
 
 config = context.config

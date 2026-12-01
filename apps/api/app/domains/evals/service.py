@@ -1,0 +1,426 @@
+"""Agent version snapshots + reproducible offline evaluation execution.
+
+Phase 1 intentionally has no model routing overrides, no live provider call and no
+LLM-as-judge. Results are a deterministic regression baseline for prompts, schemas and
+context assembly; they are not a measure of live model quality.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.ai.agent_registry import AgentSpec, schema_for_task_type
+from app.ai.orchestration.context_builder import PRODUCT_RULES, ContextBuilder
+from app.ai.orchestration.runner import TaskRunner, _repair_parsed
+from app.ai.prompts.templates import get_prompt
+from app.ai.providers.base import ProviderError_
+from app.ai.providers.mock import MockProvider
+from app.ai.schemas.base import to_json_schema, validate_output
+from app.core.errors import NotFound, ValidationFailed
+from app.domains import audit
+from app.domains.ai_runtime.models import AgentTask
+from app.domains.evals.models import AgentEvaluation, AgentVersion
+from app.domains.evals.suite import (
+    RUBRIC_VERSION,
+    EvalSuite,
+    assert_builtin_case,
+    list_available_suites,
+    load_suite,
+    score_output,
+)
+from app.domains.identity.models import User, Workspace, WorkspaceMember
+
+RUNNER = "offline_mock"
+PROVIDER = "mock"
+MODEL = "mock-model"
+STRATEGY_FIXTURE_NAME = "strategy_generate.json"
+
+
+def _sha256_json(value: Any) -> str:
+    raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _strategy_fixture() -> dict[str, Any] | None:
+    """Load the checked-in strategy fixture used as the offline response baseline.
+
+    ``MockProvider`` has no strategy fixture rule, so production tasks still receive
+    the provider's minimal schema-shaped response. Offline evaluation passes this
+    explicitly. If the fixture is missing or emptied, the run fails instead of
+    silently scoring an all-empty strategy as a passing baseline.
+    """
+    path = Path(__file__).resolve().parents[2] / "ai" / "providers" / "fixtures" / STRATEGY_FIXTURE_NAME
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValidationFailed(f"离线策略基线夹具不可用：{STRATEGY_FIXTURE_NAME}") from exc
+    if not isinstance(payload, dict) or not payload.get("pillars"):
+        raise ValidationFailed(f"离线策略基线夹具不完整：{STRATEGY_FIXTURE_NAME}")
+    return payload
+
+
+def _contract(task_type: str) -> tuple[AgentSpec, type, dict[str, Any], str]:
+    resolved = schema_for_task_type(task_type)
+    if resolved is None:
+        raise ValidationFailed(f"任务类型没有注册 Agent：{task_type}")
+    spec, schema = resolved
+    if task_type not in spec.task_types:
+        raise ValidationFailed(f"{spec.key} 不支持任务类型 {task_type}")
+    try:
+        prompt = get_prompt(task_type, spec.prompt_version)
+    except KeyError as exc:
+        raise ValidationFailed(f"缺少 prompt：{task_type}@{spec.prompt_version}") from exc
+    return spec, schema, to_json_schema(schema), prompt
+
+
+def get_or_create_version(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    agent_key: str,
+    task_type: str,
+    created_by: uuid.UUID | None,
+) -> AgentVersion:
+    spec, schema, json_schema, prompt = _contract(task_type)
+    if spec.key != agent_key:
+        raise ValidationFailed(f"Agent {agent_key} 不支持任务类型 {task_type}；应为 {spec.key}")
+    prompt_sha = hashlib.sha256(prompt.encode()).hexdigest()
+    schema_sha = _sha256_json(json_schema)
+    config = {
+        "agent_key": spec.key,
+        "task_type": task_type,
+        "version": spec.version,
+        "prompt_version": spec.prompt_version,
+        "prompt_sha256": prompt_sha,
+        "output_schema_name": f"{schema.__module__}.{schema.__qualname__}",
+        "output_schema_sha256": schema_sha,
+        "allowed_tools": list(spec.allowed_tools),
+        "context_profile": spec.context_profile,
+        "max_retries": spec.max_retries,
+        "timeout_seconds": spec.timeout_seconds,
+        "max_tokens": spec.max_tokens,
+        "human_review_policy": spec.human_review_policy,
+        "prohibited_actions": list(spec.prohibited_actions),
+    }
+    config_sha = _sha256_json(config)
+    fingerprint = _sha256_json(
+        {"agent_key": spec.key, "task_type": task_type, "version": spec.version, "config_sha256": config_sha}
+    )
+    existing = db.scalar(
+        select(AgentVersion).where(
+            AgentVersion.workspace_id == workspace_id,
+            AgentVersion.fingerprint == fingerprint,
+        )
+    )
+    if existing is not None:
+        return existing
+    version = AgentVersion(
+        workspace_id=workspace_id,
+        agent_key=spec.key,
+        task_type=task_type,
+        version_label=f"{spec.version}/{spec.prompt_version}",
+        prompt_version=spec.prompt_version,
+        prompt_sha256=prompt_sha,
+        output_schema_name=config["output_schema_name"],
+        output_schema_sha256=schema_sha,
+        config_sha256=config_sha,
+        fingerprint=fingerprint,
+        config_json={"contract": config, "prompt": prompt},
+        created_by=created_by,
+    )
+    db.add(version)
+    db.flush()
+    return version
+
+
+def execute_evaluation(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    user_id: uuid.UUID,
+    agent_key: str,
+    task_type: str,
+    suite_key: str,
+) -> AgentEvaluation:
+    suite = load_suite(suite_key)
+    if suite.task_type != task_type:
+        raise ValidationFailed(f"套件 {suite_key} 只适用于任务类型 {suite.task_type}")
+    version = get_or_create_version(
+        db,
+        workspace_id=workspace_id,
+        agent_key=agent_key,
+        task_type=task_type,
+        created_by=user_id,
+    )
+    workspace = db.get(Workspace, workspace_id)
+    user = db.get(User, user_id)
+    if workspace is None or user is None:
+        raise NotFound("工作区或用户不存在")
+
+    run_key = uuid.uuid4().hex
+    evaluation = AgentEvaluation(
+        workspace_id=workspace_id,
+        agent_version_id=version.id,
+        agent_key=version.agent_key,
+        task_type=version.task_type,
+        suite_key=suite.key,
+        suite_sha256=suite.sha256,
+        rubric_version=RUBRIC_VERSION,
+        runner=RUNNER,
+        provider=PROVIDER,
+        model=MODEL,
+        status="running",
+        run_key=run_key,
+        started_at=datetime.now(UTC),
+        created_by=user_id,
+    )
+    db.add(evaluation)
+    audit.record(
+        db,
+        workspace_id=workspace_id,
+        action="agent.evaluation.started",
+        entity_type="agent_evaluation",
+        entity_id=evaluation.id,
+        actor_user_id=user_id,
+        metadata={
+            "agent_key": agent_key,
+            "task_type": task_type,
+            "agent_version_id": str(version.id),
+            "suite_key": suite.key,
+            "suite_sha256": suite.sha256,
+            "runner": RUNNER,
+        },
+    )
+    db.commit()
+
+    try:
+        results = _run_cases(db, workspace, user, evaluation, version, suite)
+        passed = sum(1 for result in results if result["passed"])
+        evaluation.case_results = results
+        evaluation.case_count = len(results)
+        evaluation.passed_count = passed
+        evaluation.failed_count = len(results) - passed
+        evaluation.average_score = Decimal(str(round(sum(r["score"] for r in results) / len(results), 2)))
+        evaluation.status = "succeeded"
+    except Exception as exc:
+        evaluation.status = "failed"
+        evaluation.error_message = f"{type(exc).__name__}: {str(exc)[:500]}"
+        evaluation.case_count = len(evaluation.case_results or [])
+        evaluation.passed_count = sum(1 for r in evaluation.case_results or [] if r.get("passed"))
+        evaluation.failed_count = evaluation.case_count - evaluation.passed_count
+    evaluation.finished_at = datetime.now(UTC)
+    audit.record(
+        db,
+        workspace_id=workspace_id,
+        action="agent.evaluation.finished",
+        entity_type="agent_evaluation",
+        entity_id=evaluation.id,
+        actor_user_id=user_id,
+        metadata={
+            "status": evaluation.status,
+            "passed": evaluation.passed_count,
+            "failed": evaluation.failed_count,
+            "case_count": evaluation.case_count,
+            "error": evaluation.error_message,
+        },
+    )
+    db.commit()
+    return evaluation
+
+
+def _run_cases(
+    db: Session,
+    workspace: Workspace,
+    user: User,
+    evaluation: AgentEvaluation,
+    version: AgentVersion,
+    suite: EvalSuite,
+) -> list[dict[str, Any]]:
+    try:
+        spec, schema, _, prompt = _contract(version.task_type)
+        if hashlib.sha256(prompt.encode()).hexdigest() != version.prompt_sha256:
+            raise ValidationFailed("版本快照的 prompt 已与当前注册表不一致，请用新版本重新评测")
+        json_schema = to_json_schema(schema)
+        if _sha256_json(json_schema) != version.output_schema_sha256:
+            raise ValidationFailed("版本快照的 schema 已与当前注册表不一致，请用新版本重新评测")
+        canned = None
+        if version.task_type == "strategy_generate":
+            fixture = _strategy_fixture()
+            if fixture is None:
+                raise ValidationFailed(f"离线策略基线夹具不可用：{STRATEGY_FIXTURE_NAME}")
+            canned = {key: value for key, value in fixture.items() if key != "schema_version"}
+        provider = MockProvider(canned=canned, default_model=MODEL)
+    except Exception as exc:
+        raise ValidationFailed(f"无法准备 Agent 版本快照：{type(exc).__name__}: {str(exc)[:500]}") from exc
+    member = WorkspaceMember(workspace_id=workspace.id, user_id=user.id, role="owner")
+    results: list[dict[str, Any]] = []
+    for case in suite.cases:
+        assert_builtin_case(case)
+        started = datetime.now(UTC)
+        try:
+            task = AgentTask(
+                workspace_id=evaluation.workspace_id,
+                project_id=None,
+                task_type=evaluation.task_type,
+                agent_key=spec.key,
+                agent_version=spec.version,
+                prompt_version=spec.prompt_version,
+                input_json=case.input,
+                created_by=evaluation.created_by,
+            )
+            extra = {k: v for k, v in case.input.items() if k != "instruction"}
+            extra = TaskRunner(db, provider=provider)._load_domain_context(task, spec, extra)
+            ctx = ContextBuilder(db).build(
+                workspace=workspace,
+                member=member,
+                user=user,
+                agent_key=spec.key,
+                task_type=evaluation.task_type,
+                instruction=case.instruction,
+                extra=extra,
+                include=tuple(spec.context_profile.get("sections", ("workspace",))),
+            )
+            user_prompt = ctx.render_user_prompt(case.instruction)
+            result = provider.generate_structured(
+                system=PRODUCT_RULES + "\n\n" + prompt,
+                user=user_prompt,
+                json_schema=json_schema,
+                model=MODEL,
+                max_tokens=spec.max_tokens,
+                timeout=float(spec.timeout_seconds),
+            )
+            if result.provider != PROVIDER:
+                raise ProviderError_("EVAL_PROVIDER_DRIFT", f"离线评测只能使用 mock，实际为 {result.provider}")
+            parsed = _repair_parsed(result)
+            validated = validate_output(schema, parsed)
+            output = validated.model_dump()
+            scoring = score_output(case, output)
+            results.append(
+                {
+                    "case_key": case.case_key,
+                    "case_sha256": case.sha256,
+                    "passed": scoring["passed"],
+                    "score": scoring["score"],
+                    "checks": scoring["checks"],
+                    "output": output,
+                    "raw_output": result.text[:12000],
+                    "context_snapshot": ctx.to_snapshot(),
+                    "started_at": started.isoformat(),
+                    "finished_at": datetime.now(UTC).isoformat(),
+                }
+            )
+        except Exception as exc:
+            results.append(
+                {
+                    "case_key": case.case_key,
+                    "case_sha256": case.sha256,
+                    "passed": False,
+                    "score": 0.0,
+                    "checks": [],
+                    "output": None,
+                    "raw_output": None,
+                    "error": f"{type(exc).__name__}: {str(exc)[:500]}",
+                    "started_at": started.isoformat(),
+                    "finished_at": datetime.now(UTC).isoformat(),
+                }
+            )
+    return results
+
+
+def list_versions(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    agent_key: str | None = None,
+    task_type: str | None = None,
+    limit: int,
+    offset: int,
+) -> tuple[list[AgentVersion], int]:
+    filters = [AgentVersion.workspace_id == workspace_id]
+    if agent_key:
+        filters.append(AgentVersion.agent_key == agent_key)
+    if task_type:
+        filters.append(AgentVersion.task_type == task_type)
+    items = list(
+        db.scalars(
+            select(AgentVersion)
+            .where(*filters)
+            .order_by(AgentVersion.created_at.desc(), AgentVersion.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    )
+    total = int(db.scalar(select(func.count()).select_from(AgentVersion).where(*filters)) or 0)
+    return items, total
+
+
+def get_version(db: Session, workspace_id: uuid.UUID, version_id: uuid.UUID) -> AgentVersion:
+    version = db.scalar(select(AgentVersion).where(AgentVersion.workspace_id == workspace_id, AgentVersion.id == version_id))
+    if version is None:
+        raise NotFound("Agent 版本不存在")
+    return version
+
+
+def list_evaluations(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    agent_key: str | None = None,
+    task_type: str | None = None,
+    agent_version_id: uuid.UUID | None = None,
+    status: str | None = None,
+    limit: int,
+    offset: int,
+) -> tuple[list[AgentEvaluation], int]:
+    filters = [AgentEvaluation.workspace_id == workspace_id]
+    if agent_key:
+        filters.append(AgentEvaluation.agent_key == agent_key)
+    if task_type:
+        filters.append(AgentEvaluation.task_type == task_type)
+    if agent_version_id:
+        filters.append(AgentEvaluation.agent_version_id == agent_version_id)
+    if status:
+        filters.append(AgentEvaluation.status == status)
+    items = list(
+        db.scalars(
+            select(AgentEvaluation)
+            .where(*filters)
+            .order_by(AgentEvaluation.created_at.desc(), AgentEvaluation.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    )
+    total = int(db.scalar(select(func.count()).select_from(AgentEvaluation).where(*filters)) or 0)
+    return items, total
+
+
+def get_evaluation(db: Session, workspace_id: uuid.UUID, evaluation_id: uuid.UUID) -> AgentEvaluation:
+    evaluation = db.scalar(
+        select(AgentEvaluation).where(
+            AgentEvaluation.workspace_id == workspace_id,
+            AgentEvaluation.id == evaluation_id,
+        )
+    )
+    if evaluation is None:
+        raise NotFound("评测记录不存在")
+    return evaluation
+
+
+__all__ = [
+    "execute_evaluation",
+    "get_evaluation",
+    "get_or_create_version",
+    "get_version",
+    "list_available_suites",
+    "list_evaluations",
+    "list_versions",
+]
