@@ -44,16 +44,11 @@
 |---|---|
 | `agent_events` `agent_usage_records` `agent_task_nodes` `agent_task_plans` | ✅ ADR-0002 |
 | `knowledge_items` | ✅ ADR-0005 |
-| `brand_interviews` | ❌ **未登记** |
-| `refresh_tokens` | ❌ **未登记** |
-| `topic_batches` | ❌ **未登记** |
-| `agent_approval_requests` | ❌ **未登记** |
-| `agent_tools` `agent_tool_runs` | ❌ **未登记** |
-| `agent_definitions` | ❌ **未登记** |
-| `agent_memories` | ❌ **未登记** |
+| `brand_interviews` `refresh_tokens` `topic_batches` `agent_approval_requests` `agent_tools` `agent_tool_runs` `agent_definitions` `agent_memories` `agent_feedback` `agent_workflow_versions` | ✅ ADR-0007 |
+| `agent_versions` `agent_evaluations` `agent_skills` `agent_skill_bindings` | ✅ ADR-0007 扩展 / ADR-0009 / ADR-0012 |
 
-**这是真实缺口**：仓库宪法 §4 要求「schema 权威是蓝图 §7，非蓝图表必须登记 ADR」。
-8 张表没有登记——不是数据错误，是**文档债务**。见下节处理。
+**文档债务已清**：仓库宪法 §4 要求非蓝图表登记 ADR；本轮复核确认
+ADR-0007 已覆盖原先未登记的 8 张表，后续评测、Skills 与反馈表也都有对应 ADR。
 
 ---
 
@@ -81,7 +76,7 @@
 **判断**：统一状态机端点是**更好的设计**——它把「合法转移」的裁决放在服务层，
 而不是靠一堆动作端点各自实现。蓝图允许这种实现方式。
 
-### 真实缺失（**6 项**）
+### 历史缺口清单（实现状态见本节顶部的复核更新）
 
 | 缺口 | 蓝图章节 | 影响 |
 |---|---|---|
@@ -150,7 +145,15 @@
 
 ---
 
-## 六、本轮发现并修复的缺陷
+### API 限流（ADR-0023）
+
+认证接口（注册/登录/刷新）按客户端地址、AI 任务创建按 `workspace_id:user_id`，
+通过 Redis 共享 60 秒固定窗口执行 `rate_limit_auth_per_minute` / `rate_limit_ai_per_minute`。
+超限返回 `429 RATE_LIMITED` 与 `Retry-After`；Redis 不可用时 fail closed 返回
+`503 RATE_LIMITER_UNAVAILABLE`，不会静默放行。网关仍应提供连接级/DDoS 防护；
+API 不信任用户自带的转发头，生产必须由可信代理覆盖客户端地址。
+
+## 七、本轮发现并修复的缺陷
 
 ### 分页参数完全未生效（High）
 
@@ -180,19 +183,20 @@ limit=500 → 422
 
 ---
 
-## 七、结论
+## 八、结论
 
 | 维度 | 状态 |
 |---|---|
 | 页面导航 | ✅ 完整 |
 | 状态机 | ✅ 与蓝图逐条一致 |
 | AI 不越权 | ✅ 确认 |
-| 数据 schema | ⚠️ 8 张表未登记 ADR（文档债务） |
+| 数据 schema | ✅ 非蓝图表已由 ADR-0007 及后续 ADR 登记 |
 | API 契约 | ✅ 原 6 项缺失已补齐（2026-12-01 复核） |
 | 分页 | ✅ 列表接口已分页；内容/品牌/项目/资产/任务页已接分页控件 |
 | 资产元数据 | ✅ 上传时可填写标签、使用权/备注并关联内容；素材卡片可编辑标签/使用权/关联，内容自动同步所属项目 |
 | 设置页 | ✅ 个人资料编辑 + 工作区审计日志（admin+） |
 
 **核心链路（品牌 → 策略 → 选题 → 内容 → 脚本）完整可用。**
-缺口集中在「内容编辑的精细化操作」和「分析概览」，属于**V1.1 范围**，
-不影响当前主流程。
+原审计列出的编辑器局部 AI 动作、变体、版本恢复、分析概览与 Insights 编辑
+已补齐；仍属后续的是 ADR-0008 所列动态编排、Workflow H、live-model 评测、
+S3 存储与成员邀请等 V1.1+ 能力。

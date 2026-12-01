@@ -16,6 +16,7 @@ from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.errors import AppError, Conflict
 from app.core.logging import configure_logging
+from app.core.rate_limit import retry_after_header
 from app.db.session import SessionLocal
 
 log = logging.getLogger("cgos.app")
@@ -52,7 +53,10 @@ def create_app() -> FastAPI:
         return response
 
     @app.exception_handler(AppError)
-    async def app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
+    async def app_error_handler(request: Request, exc: AppError) -> Response:
+        limited = retry_after_header(request, exc)
+        if limited is not None:
+            return limited
         return JSONResponse(status_code=exc.status_code, content=exc.to_payload())
 
     @app.exception_handler(RequestValidationError)

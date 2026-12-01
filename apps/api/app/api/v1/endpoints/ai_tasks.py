@@ -15,6 +15,7 @@ from app.ai.tool_registry import TOOLS
 from app.api.envelopes import AiTaskAccepted, Page
 from app.api.pagination import Pagination
 from app.core.dependencies import DbSession, WsCtx
+from app.core.rate_limit import get_rate_limiter, get_settings
 from app.domains.ai_runtime import service, usage_service
 
 router = APIRouter(tags=["ai"])
@@ -171,6 +172,11 @@ def create_task(
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> AiTaskAccepted:
     ctx.require("editor")
+    get_rate_limiter().hit(
+        scope="ai",
+        identity=f"{ctx.workspace.id}:{ctx.user.id}",
+        limit=get_settings().rate_limit_ai_per_minute,
+    )
     task = service.create_task(
         db,
         workspace_id=ctx.workspace.id,

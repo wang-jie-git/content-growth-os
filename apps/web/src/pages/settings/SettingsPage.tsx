@@ -179,7 +179,7 @@ export function SettingsPage() {
         <h2 className="font-display text-lg text-mist-100">已知限制</h2>
         <ul className="mt-3 space-y-1.5 text-[12.5px] text-mist-300">
           <li>· 资产存储仅支持本地磁盘；配置 S3 时服务会拒绝启动，不会静默回退</li>
-          <li>· 请求限流尚未在 API 内实现，请在网关/反向代理层配置</li>
+          <li>· 登录/注册/刷新与 AI 任务创建已由 API 按 Redis 共享窗口限流；网关层仍建议配置连接级防护</li>
           <li>· 团队成员邀请界面尚未上线；现有角色权限由后端校验</li>
           <li>· 部署级模型路由与凭据仍通过服务端 .env 管理；工作区只可切换已登记模型层级和预算，不可自建 provider 或凭据</li>
         </ul>

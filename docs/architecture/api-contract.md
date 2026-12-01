@@ -9,7 +9,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 - 长任务：`202 {"task_id","status","poll_url"}`
 
 ## 错误码
-`VALIDATION_ERROR(422)` `UNAUTHORIZED(401)` `FORBIDDEN(403)` `NOT_FOUND(404)` `CONFLICT(409)` `INVALID_STATE_TRANSITION(409)` `RATE_LIMITED(429)` `AGENT_TOOL_DENIED(403)` `PROVIDER_ERROR(502)` `INTERNAL_ERROR(500)`
+`VALIDATION_ERROR(422)` `UNAUTHORIZED(401)` `FORBIDDEN(403)` `NOT_FOUND(404)` `CONFLICT(409)` `INVALID_STATE_TRANSITION(409)` `RATE_LIMITED(429)` `AGENT_TOOL_DENIED(403)` `PROVIDER_ERROR(502)` `RATE_LIMITER_UNAVAILABLE(503)` `INTERNAL_ERROR(500)`
 
 ## 认证与工作区
 | 方法 | 路径 | 说明 |
@@ -314,3 +314,5 @@ Evaluation Center may render a read-only timeline over `GET /agent-evaluations` 
 | PUT | `/api/v1/workspaces/{workspace_id}/ai-settings/regression-gate` | owner/admin | Persists `workspaces.settings.agent_regression_gate` and writes `workspace.agent_regression_gate.updated` |
 
 `PUT` body: `{"enabled":true,"agent_key":"content_strategist","baseline_evaluation_id":"...","candidate_evaluation_id":"..."}`. Empty `agent_key` means all Agents. Enabling requires two different evaluation IDs. The gate reuses the read-only `compare_evaluations()` result and only blocks Skill binding enable operations: `regressed` or unverifiable evidence returns `409 AGENT_REGRESSION_BLOCKED`, while `unchanged`/`changed` allows the binding. It does not block content tasks, deployment, promotion, or rollback.
+
+- 按 ADR-0023，`POST /auth/register|login|refresh` 按客户端地址、`POST /workspaces/{id}/ai-tasks` 按 `workspace_id:user_id` 经 Redis 共享 60 秒固定窗口限流；超限 `429 RATE_LIMITED` 并带 `Retry-After`；Redis 故障 go fail closed `503 RATE_LIMITER_UNAVAILABLE`。配置 `0` 仅用于测试/本地调试。

@@ -76,8 +76,8 @@ class Settings(BaseSettings):
 
     # --- limits ---
     max_retries_per_task: int = 2
-    # Declared for the planned gateway/deployment layer; the API does not enforce request
-    # rate limits itself yet. Do not present these as active protection in the UI.
+    # Enforced by the API through a shared Redis fixed window (ADR-0023).
+    # 0 disables a limit explicitly; Redis errors fail closed with 503.
     rate_limit_auth_per_minute: int = 20
     rate_limit_ai_per_minute: int = 30
 
