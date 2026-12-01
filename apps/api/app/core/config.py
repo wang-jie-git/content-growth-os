@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     llm_request_timeout_seconds: float = 120.0
     llm_max_retries: int = 2
     llm_max_tokens: int = 4096
+    # Optional price table for usage *reporting*, never billing. JSON shape:
+    # {"model-name": {"input_per_million": 1.2, "output_per_million": 3.4}}
+    # Missing models are reported as "price unavailable", not cost 0.
+    llm_pricing_json: str = ""
 
     # --- external research. wigolo is a local CLI/MCP; quality is limited (see research/wigolo.py). ---
     search_provider: Literal["none", "wigolo", "tavily"] = "none"

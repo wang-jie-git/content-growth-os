@@ -272,3 +272,9 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | GET | `/api/v1/workspaces/{workspace_id}/ai-settings/capabilities` | viewer+ | Registered/enabled agent counts |
 
 `PUT` body: `{"models":{"default":"...","fast":"..."},"max_tokens":1024|null,"timeout_seconds":60|null,"provider_mode":"deployment"|"mock"}`. `null` bounds inherit deployment limits. API keys are never returned; only `provider.has_api_key` is exposed. Task creation validates `model_tier` before queueing, and `TaskRunner` records `_routing_snapshot` on every attempt.
+
+## Workspace AI usage (V1.1, ADR-0019)
+
+`GET /api/v1/workspaces/{workspace_id}/ai-usage?days=30&group_by=model|agent` (`viewer+`) returns grouped call counts, prompt/completion/total tokens, estimated input/output cost, unpriced call count and average latency. The top level returns `priced_calls` and `cost_complete`; it is `true` only when there is at least one call and every call has a configured exact-model price. Cost is operational evidence, not a supplier bill or an automatic budget gate.
+
+Usage rows expose `model_tier`, `agent_key`, `input_cost_usd` and `output_cost_usd` from `GET /ai-tasks/{task_id}/usage`. The deployment sets optional `LLM_PRICING_JSON={"model":{"input_per_million":2,"output_per_million":6}}`; unlisted models remain unpriced.

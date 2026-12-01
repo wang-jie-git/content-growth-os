@@ -94,6 +94,7 @@ class TaskRunner:
     def __init__(self, db: Session, provider: AIProvider | None = None) -> None:
         self.db = db
         self._provider = provider
+        self._usage_tier: str | None = None
 
     @property
     def provider(self) -> AIProvider:
@@ -259,6 +260,8 @@ class TaskRunner:
         model = routing.models[tier]
         task.model_provider = self.provider.name
         task.model_name = model
+        # Persist the tier *before* the provider call. ``_record_usage`` must attribute
+        # to the tier actually used, not the tier written on the next run or retry.
         task.input_json = {
             **task.input_json,
             "_routing_snapshot": {
@@ -269,6 +272,7 @@ class TaskRunner:
                 "timeout_seconds": routing.timeout_seconds,
             },
         }
+        self._usage_tier = tier
         task.prompt_version = spec.prompt_version
         self.db.commit()
 
@@ -675,19 +679,25 @@ class TaskRunner:
     def _record_usage(self, task: AgentTask, result: ProviderResult) -> None:
         task.prompt_tokens = (task.prompt_tokens or 0) + (result.prompt_tokens or 0)
         task.completion_tokens = (task.completion_tokens or 0) + (result.completion_tokens or 0)
-        self.db.add(
-            AgentUsageRecord(
-                workspace_id=task.workspace_id,
-                task_id=task.id,
-                provider=result.provider,
-                model=result.model,
-                prompt_tokens=result.prompt_tokens,
-                completion_tokens=result.completion_tokens,
-                latency_ms=result.latency_ms,
-                fallback_used=result.fallback_used,
-                request_id=result.request_id,
-            )
+        from app.domains.ai_runtime.usage import cost_for, load_prices
+
+        record = AgentUsageRecord(
+            workspace_id=task.workspace_id,
+            task_id=task.id,
+            provider=result.provider,
+            model=result.model,
+            prompt_tokens=result.prompt_tokens,
+            completion_tokens=result.completion_tokens,
+            latency_ms=result.latency_ms,
+            fallback_used=result.fallback_used,
+            request_id=result.request_id,
+            model_tier=getattr(self, "_usage_tier", None),
+            agent_key=task.agent_key,
         )
+        input_cost, output_cost = cost_for(record, load_prices(get_settings()))
+        record.input_cost_usd = input_cost
+        record.output_cost_usd = output_cost
+        self.db.add(record)
 
     def _finish(self, task: AgentTask, status: str, *, code: str | None = None, message: str | None = None) -> None:
         task.status = status

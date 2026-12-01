@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Header, Query, status
@@ -14,7 +14,7 @@ from app.ai.schemas.base import to_json_schema
 from app.ai.tool_registry import TOOLS
 from app.api.envelopes import AiTaskAccepted, Page
 from app.core.dependencies import DbSession, WsCtx
-from app.domains.ai_runtime import service
+from app.domains.ai_runtime import service, usage_service
 
 router = APIRouter(tags=["ai"])
 
@@ -80,7 +80,42 @@ class UsageOut(BaseModel):
     completion_tokens: int | None
     latency_ms: int | None
     request_id: str | None
+    model_tier: str | None = None
+    agent_key: str | None = None
+    input_cost_usd: float | None = None
+    output_cost_usd: float | None = None
     created_at: datetime
+
+
+class UsageBucketOut(BaseModel):
+    key: str
+    calls: int
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    input_cost_usd: float
+    output_cost_usd: float
+    cost_usd: float
+    unpriced_calls: int
+    avg_latency_ms: int | None
+
+
+class UsageTotalOut(BaseModel):
+    calls: int
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    cost_usd: float
+    unpriced_calls: int
+
+
+class UsageSummaryOut(BaseModel):
+    group_by: str
+    since: datetime | None
+    buckets: list[UsageBucketOut]
+    total: UsageTotalOut
+    priced_calls: int
+    cost_complete: bool
 
 
 class TaskCreateRequest(BaseModel):
@@ -160,6 +195,18 @@ def list_tasks(
 @router.get("/workspaces/{workspace_id}/ai-tasks/stats")
 def task_stats(db: DbSession, ctx: WsCtx) -> dict[str, Any]:
     return {"statuses": service.task_stats(db, ctx.workspace.id)}
+
+
+@router.get("/workspaces/{workspace_id}/ai-usage", response_model=UsageSummaryOut)
+def usage_summary(
+    db: DbSession,
+    ctx: WsCtx,
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+    group_by: Annotated[str, Query(pattern="^(model|agent)$")] = "model",
+) -> UsageSummaryOut:
+    since = datetime.now(UTC) - timedelta(days=days)
+    data = usage_service.summary(db, workspace_id=ctx.workspace.id, since=since, group_by=group_by)
+    return UsageSummaryOut.model_validate(data)
 
 
 @router.get("/workspaces/{workspace_id}/ai-tasks/{task_id}", response_model=TaskOut)

@@ -211,6 +211,11 @@ class AgentToolRun(Base):
 
 class AgentUsageRecord(Base):
     __tablename__ = "agent_usage_records"
+    __table_args__ = (
+        Index("ix_usage_ws_created", "workspace_id", "created_at"),
+        Index("ix_usage_ws_model_created", "workspace_id", "model", "created_at"),
+        Index("ix_usage_ws_agent_created", "workspace_id", "agent_key", "created_at"),
+    )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     workspace_id: Mapped[uuid.UUID] = fk("workspaces.id", ondelete="CASCADE")
@@ -222,6 +227,12 @@ class AgentUsageRecord(Base):
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     fallback_used: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     request_id: Mapped[str | None] = mapped_column(String(120))
+    # Immutable evidence captured when the call happened. Rates are nullable because
+    # "provider did not report usage" and "no price configured" are not zero.
+    model_tier: Mapped[str | None] = mapped_column(String(16))
+    agent_key: Mapped[str | None] = mapped_column(String(64))
+    input_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 8))
+    output_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 8))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
