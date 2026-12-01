@@ -181,7 +181,10 @@ def test_empty_output_is_retryable_but_bad_json_is_not() -> None:
     from app.ai.orchestration import runner as runner_mod
 
     runner_source = inspect.getsource(runner_mod.TaskRunner.execute)
-    assert "if exc.retryable and task.attempts" in runner_source, "retryable must be consumed"
+    # ADR-0026 added the fallback guard between the retry predicate and the budget check.
+    assert "if exc.retryable and not self._fallback_attempted and task.attempts <" in runner_source, (
+        "retryable must be consumed within the retry budget"
+    )
 
 
 def test_retry_is_bounded_by_max_attempts() -> None:

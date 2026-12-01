@@ -6,6 +6,7 @@ All AI execution here uses ``MockProvider``; no test reaches a live model or the
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -262,6 +263,17 @@ def test_task_runtime_loads_only_enabled_skills_and_snapshots_exact_hashes(skill
             WorkspaceMember.workspace_id == uuid.UUID(c["ws"]), WorkspaceMember.role == "owner"
         )
     )
+
+    class RecordingProvider(MockProvider):
+        def __init__(self) -> None:
+            super().__init__()
+            self.systems: list[str] = []
+
+        def generate_structured(self, **kwargs: Any):
+            self.systems.append(kwargs["system"])
+            return super().generate_structured(**kwargs)
+
+    provider = RecordingProvider()
     task = AgentTask(
         workspace_id=uuid.UUID(c["ws"]),
         task_type="script_generate",
@@ -271,16 +283,6 @@ def test_task_runtime_loads_only_enabled_skills_and_snapshots_exact_hashes(skill
     )
     db.add(task)
     db.commit()
-    class RecordingProvider(MockProvider):
-        def __init__(self) -> None:
-            super().__init__()
-            self.systems: list[str] = []
-
-        def generate_structured(self, **kwargs):
-            self.systems.append(kwargs["system"])
-            return super().generate_structured(**kwargs)
-
-    provider = RecordingProvider()
     runner = TaskRunner(db, provider=provider)
     run = AgentTaskRun(task_id=task.id, attempt=1, status="running")
     db.add(run)

@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     llm_request_timeout_seconds: float = 120.0
     llm_max_retries: int = 2
     llm_max_tokens: int = 4096
+    # ADR-0026: optional second OpenAI-compatible endpoint. Empty = an outage is final.
+    # It is deployment-owned, never workspace-editable, and tests only use mock.
+    llm_fallback_provider: Literal["", "openai_compatible", "mock", "demo_adapter"] = ""
+    llm_fallback_base_url: str = ""
+    llm_fallback_api_key: str = ""
+    llm_fallback_default_model: str = ""
     # Optional price table for usage *reporting*, never billing. JSON shape:
     # {"model-name": {"input_per_million": 1.2, "output_per_million": 3.4}}
     # Missing models are reported as "price unavailable", not cost 0.

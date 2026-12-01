@@ -138,7 +138,8 @@ V1.0 保留以下能力：
 - **V1.1 Phase 17 — 有界单轮自动返修：已落地（迁移 `b7c3e1a2d4f6`）。** 用户仅可对 `script_revision_loop` 提交 `auto_revise=true`；创建时按 `script_writer` 实际工作区预算预检并记录 `auto_revision_estimate`，不足即 `409 AI_BUDGET_EXCEEDED`，不生成计划。计划审批时刷新计划级 `auto_revision_at` 作为审批证明，节点 `auto_approved` 标记单独无效。首审 `revise` 后自动执行恰好一轮 `script_action`，强制 `re_review`，终点 `human_spot_check`；不自动批准、发布，也不进入第 2 轮。非 opt-in 循环仍逐轮人工决定。
 - **Director 控制面可用性增补：** Command Center 对需要内容引用的动作使用所选项目的内容下拉，要求明确选择，项目变更即清空选择；`director_brief` 不再伪造项目或内容绑定。成功响应的 `detail_url` 指向 Director 计划列表，响应也不再需要调用方猜测 `project_id`。运行态自检由编辑者显式发起真实 `runtime_probe`，只在成功后展示证据，并计入用量与预算；不在生命周期钩子中自动调用模型。`GET /ai-tasks` 支持 `task_type` 与 `agent_key`/`status` 组合筛选。这些均不扩张为动态规划。
 - **V1.1 Phase 21 — S3 兼容素材存储：已落地（ADR-0025）。** `STORAGE_BACKEND=local|s3` 由统一存储门面切换；S3 使用 15 分钟预签名 PUT/GET URL、`HeadObject` 完成确认与启动 `HeadBucket` fail-closed 校验，素材下载走 `download-url` 接口。
-- 仍未交付：**动态 Plan-and-Execute、超过一轮的无人值守 Revision Loop、自然语言 Workflow H、live-model 评测/LLM-as-judge、自动降级与工作区自建凭据**。23 个角色与固定工作流齐备并不等于完整动态 Agent Native；固定拓扑与人工审批仍是当前执行边界。
+- **V1.1 Phase 22 — AI Provider 有界自动降级：已落地（ADR-0026）。** 主 Provider 出现可重试故障时，可在部署级配置的备用端点上重试一次；注入 Provider、不可重试错误与取消不切换，备用失败即终态。默认关闭，工作区不可编辑凭据。
+- 仍未交付：**动态 Plan-and-Execute、超过一轮的无人值守 Revision Loop、自然语言 Workflow H、live-model 评测/LLM-as-judge、工作区自建凭据**。23 个角色与固定工作流齐备并不等于完整动态 Agent Native；固定拓扑与人工审批仍是当前执行边界。
 ## 验收门槛
 
 V1.1+ 的任一项只有在满足下列条件后才可宣称完成：

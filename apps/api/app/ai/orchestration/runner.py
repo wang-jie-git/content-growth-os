@@ -95,6 +95,11 @@ class TaskRunner:
         self.db = db
         self._provider = provider
         self._usage_tier: str | None = None
+        # An injected provider (evals) owns the whole attempt and must never be swapped.
+        self._provider_injected = provider is not None
+        self._provider_switched = False
+        # Set by ``_execute_once`` before a fallback call; a second failure is final.
+        self._fallback_attempted = False
 
     @property
     def provider(self) -> AIProvider:
@@ -143,11 +148,33 @@ class TaskRunner:
             run.error_json = {"code": exc.code, "message": exc.message, "retryable": exc.retryable}
             run.finished_at = _now()
             run.duration_ms = int((time.perf_counter() - started) * 1000)
+            # ADR-0026: a retryable provider outage may switch once to the deployment's
+            # secondary endpoint. This is not a retry of the same provider and not
+            # available for validation, budget, routing or cancellation errors.
+            if (
+                exc.retryable
+                and not self._provider_injected
+                and not self._provider_switched
+                and not self._fallback_attempted
+                and task.status == "running"
+                and not task.cancel_requested
+            ):
+                try:
+                    from app.ai.providers.registry import get_fallback_provider
+
+                    fallback = get_fallback_provider()
+                except ValueError as cfg_error:
+                    log.error("fallback provider misconfigured: %s", cfg_error)
+                    fallback = None
+                if fallback is not None:
+                    self._switch_to_fallback(task, previous=self.provider.name, fallback=fallback, exc=exc)
+                    self.db.commit()
+                    return self.execute(task.id)
             # ``retryable`` used to be recorded and then ignored: every failure ended
             # the task on the first attempt. A transient empty body (measured on Agnes)
             # succeeds on retry, so bounded retries are worth it; a deterministic parse
             # error is not, and the provider marks it non-retryable.
-            if exc.retryable and task.attempts < (task.max_attempts or 1):
+            if exc.retryable and not self._fallback_attempted and task.attempts < (task.max_attempts or 1):
                 self._event(
                     task,
                     "task.retry_scheduled",
@@ -167,6 +194,30 @@ class TaskRunner:
         return task
 
     # ----------------------------------------------------------------- private
+    def _switch_to_fallback(
+        self, task: AgentTask, *, previous: str, fallback: AIProvider, exc: ProviderError_
+    ) -> None:
+        self._provider = fallback
+        self._fallback_attempted = True
+        self._provider_switched = True
+        snapshot = dict(task.input_json.get("_routing_snapshot") or {})
+        snapshot["provider"] = fallback.name
+        snapshot["fallback"] = {
+            "used": True,
+            "from_provider": previous,
+            "to_provider": fallback.name,
+            "trigger_code": exc.code,
+            "attempt": task.attempts,
+        }
+        task.input_json = {**task.input_json, "_routing_snapshot": snapshot}
+        task.model_provider = fallback.name
+        task.warnings = [*task.warnings, f"主模型不可用（{exc.code}），已切换到备用模型"]
+        self._event(
+            task,
+            "task.fallback_switched",
+            {"from_provider": previous, "to_provider": fallback.name, "code": exc.code, "attempt": task.attempts},
+        )
+
     def _execute_once(self, task: AgentTask, run: AgentTaskRun) -> None:
         spec = get_agent(task.agent_key)
         resolved = schema_for_task_type(task.task_type)
@@ -266,22 +317,27 @@ class TaskRunner:
         if self._provider is None:
             self._provider = get_provider(provider=provider_for_routing(routing.provider_mode, get_settings()))
         model = routing.model
+        # The fallback endpoint may only serve its configured model, never a workspace
+        # model name that belongs to the primary provider.
+        if self._provider_switched:
+            model = get_settings().llm_fallback_default_model or model
         task.model_provider = self.provider.name
         task.model_name = model
         # Persist the actual tier and source *before* the provider call. ``_record_usage``
         # must attribute to the tier actually used, not the tier written on the next run.
-        task.input_json = {
-            **task.input_json,
-            "_routing_snapshot": {
-                "tier": routing.tier,
-                "model": model,
-                "source": routing.source,
-                "agent_key": routing.agent_key,
-                "provider_mode": routing.provider_mode,
-                "max_tokens": routing.max_tokens,
-                "timeout_seconds": routing.timeout_seconds,
-            },
+        snapshot = {
+            "tier": routing.tier,
+            "model": model,
+            "source": routing.source,
+            "agent_key": routing.agent_key,
+            "provider_mode": routing.provider_mode,
+            "max_tokens": routing.max_tokens,
+            "timeout_seconds": routing.timeout_seconds,
         }
+        if self._provider_switched:
+            snapshot["provider"] = task.model_provider
+            snapshot["fallback"] = dict((task.input_json.get("_routing_snapshot") or {}).get("fallback") or {})
+        task.input_json = {**task.input_json, "_routing_snapshot": snapshot}
         self._usage_tier = routing.tier
         task.prompt_version = spec.prompt_version
         self.db.commit()
@@ -297,6 +353,8 @@ class TaskRunner:
             should_cancel=self._cancel_probe(task),
         )
         run.raw_output = result.text
+        if self._provider_switched:
+            result.fallback_used = True
         self._record_usage(task, result)
 
         parsed = _repair_parsed(result)

@@ -203,3 +203,5 @@ limit=500 → 422
 已补齐；仍属后续的是 ADR-0008 所列动态编排、Workflow H、live-model 评测、
 邮件邀请/成员移除/owner 转让、动态 Plan-and-Execute、Workflow H 与 live-model 评测等 V1.1+ 能力。
 素材存储已支持本地磁盘或 S3 兼容对象存储（ADR-0025），但本机尚未对真实 S3/MinIO 做端到端验收。
+AI Provider 已支持部署级、单次、仅针对可重试故障的备用端点降级（ADR-0026），默认关闭；
+本机未做真实双 endpoint 故障演练，工作区仍不能自建 provider 凭据。
