@@ -28,12 +28,17 @@ def _build(provider: str, base_url: str, api_key: str, model: str, timeout: floa
     )
 
 
-def get_provider(settings: Settings | None = None) -> AIProvider:
+def get_provider(settings: Settings | None = None, *, provider: str | None = None) -> AIProvider:
     s = settings or get_settings()
-    if s.llm_provider == "demo_adapter" and s.app_env == "prod":
+    selected = provider or s.llm_provider
+    if selected not in ("openai_compatible", "mock", "demo_adapter"):
+        raise ValueError(f"unknown provider: {selected}")
+    if selected == "demo_adapter" and s.app_env == "prod":
         raise ValueError("LLM_PROVIDER=demo_adapter 不允许在生产环境启用（回放样例会冒充实时生成）")
+    if selected == "mock" and s.app_env == "prod":
+        raise ValueError("mock provider 不允许在生产环境启用（桩输出会冒充真实生成）")
     return _build(
-        s.llm_provider,
+        selected,
         s.llm_base_url,
         s.llm_api_key,
         s.llm_default_model,

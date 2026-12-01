@@ -70,6 +70,16 @@ def create_task(
             return existing
 
     settings = get_settings()
+    tier = input_json.get("model_tier")
+    if tier is not None:
+        from app.domains.identity.model_routing import resolve_routing
+        from app.domains.identity.models import Workspace
+
+        workspace = db.get(Workspace, workspace_id)
+        if workspace is None:
+            raise ValidationFailed("工作区不存在")
+        if str(tier) not in resolve_routing(workspace, settings).models:
+            raise ValidationFailed(f"未知的模型层级：{tier}")
     task = AgentTask(
         workspace_id=workspace_id,
         project_id=project_id,

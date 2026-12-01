@@ -10,6 +10,7 @@ import { EvaluationCenter } from './EvaluationCenter'
 import { SkillsLibrary } from './SkillsLibrary'
 import { FeedbackSummaryPanel } from './FeedbackSummaryPanel'
 import { CommandCenter } from './CommandCenter'
+import { AiSettings } from './AiSettings'
 import { agentLabel, artifactLabel, taskStatusLabel, taskTypeLabel } from '../../lib/labels'
 
 const TABS = [
@@ -20,6 +21,7 @@ const TABS = [
   { key: 'evaluations', label: '评测中心' },
   { key: 'skills', label: 'Skills 库' },
   { key: 'feedback', label: '反馈汇总' },
+  { key: 'settings', label: 'AI 设置' },
 ] as const
 
 const TAB_CONTENT: Record<(typeof TABS)[number]['key'], (ws: string) => ReactElement> = {
@@ -30,6 +32,7 @@ const TAB_CONTENT: Record<(typeof TABS)[number]['key'], (ws: string) => ReactEle
   evaluations: (ws) => <EvaluationCenter ws={ws} />,
   skills: (ws) => <SkillsLibrary ws={ws} />,
   feedback: () => <FeedbackSummaryPanel />,
+  settings: (ws) => <AiSettings ws={ws} />,
 }
 
 export function AiTeamPage() {

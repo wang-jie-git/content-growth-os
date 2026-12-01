@@ -24,8 +24,9 @@ from app.ai.agent_registry import get_agent, schema_for_task_type
 from app.ai.orchestration.context_builder import PRODUCT_RULES, ContextBuilder
 from app.ai.prompts.templates import get_prompt
 from app.ai.providers.base import AIProvider, ProviderError_, ProviderResult, TaskCancelled
-from app.ai.providers.registry import get_provider, resolve_model
+from app.ai.providers.registry import get_provider
 from app.ai.schemas.base import to_json_schema, validate_output
+from app.core.config import get_settings
 from app.core.errors import AppError, ValidationFailed
 from app.domains.ai_runtime.models import (
     AgentEvent,
@@ -245,9 +246,29 @@ class TaskRunner:
         user_prompt = ctx.render_user_prompt(instruction)
         run.prompt_text = user_prompt
 
-        model = resolve_model(str(task.input_json.get("model_tier") or "default"))
+        # Workspace routing wins over deployment defaults. The provider connection itself
+        # stays deployment-owned; a workspace can only choose among the documented tiers.
+        from app.domains.identity.model_routing import provider_for_routing, resolve_routing
+
+        routing = resolve_routing(workspace)
+        tier = str(task.input_json.get("model_tier") or "default")
+        if tier not in ("default", "fast"):
+            raise ProviderError_("MODEL_TIER_INVALID", f"未知的模型层级：{tier}")
+        if self._provider is None:
+            self._provider = get_provider(provider=provider_for_routing(routing.provider_mode, get_settings()))
+        model = routing.models[tier]
         task.model_provider = self.provider.name
         task.model_name = model
+        task.input_json = {
+            **task.input_json,
+            "_routing_snapshot": {
+                "tier": tier,
+                "model": model,
+                "provider_mode": routing.provider_mode,
+                "max_tokens": routing.max_tokens,
+                "timeout_seconds": routing.timeout_seconds,
+            },
+        }
         task.prompt_version = spec.prompt_version
         self.db.commit()
 
@@ -257,8 +278,8 @@ class TaskRunner:
             user=user_prompt,
             json_schema=json_schema,
             model=model,
-            max_tokens=spec.max_tokens,
-            timeout=float(spec.timeout_seconds),
+            max_tokens=min(spec.max_tokens, routing.max_tokens),
+            timeout=min(float(spec.timeout_seconds), routing.timeout_seconds),
             should_cancel=self._cancel_probe(task),
         )
         run.raw_output = result.text
@@ -297,8 +318,8 @@ class TaskRunner:
                 user=repair_prompt,
                 json_schema=json_schema,
                 model=model,
-                max_tokens=spec.max_tokens,
-                timeout=float(spec.timeout_seconds),
+                max_tokens=min(spec.max_tokens, routing.max_tokens),
+                timeout=min(float(spec.timeout_seconds), routing.timeout_seconds),
             )
             run.raw_output = result.text
             self._record_usage(task, result)

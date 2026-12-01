@@ -262,3 +262,13 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 
 ## 运维
 `GET /healthz` → `{status, db, provider, env, version}`
+
+## Workspace AI settings (V1.1, ADR-0018)
+
+| Method | Path | Role | Response |
+|---|---|---|---|
+| GET | `/api/v1/workspaces/{workspace_id}/ai-settings/routing` | viewer+ | Effective routing, inherited deployment models, deployment caps, provider capability |
+| PUT | `/api/v1/workspaces/{workspace_id}/ai-settings/routing` | owner/admin | Persists `workspaces.settings.ai_routing`; writes `workspace.ai_routing.updated` |
+| GET | `/api/v1/workspaces/{workspace_id}/ai-settings/capabilities` | viewer+ | Registered/enabled agent counts |
+
+`PUT` body: `{"models":{"default":"...","fast":"..."},"max_tokens":1024|null,"timeout_seconds":60|null,"provider_mode":"deployment"|"mock"}`. `null` bounds inherit deployment limits. API keys are never returned; only `provider.has_api_key` is exposed. Task creation validates `model_tier` before queueing, and `TaskRunner` records `_routing_snapshot` on every attempt.

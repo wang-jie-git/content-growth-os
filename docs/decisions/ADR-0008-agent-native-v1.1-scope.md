@@ -125,7 +125,8 @@ V1.0 保留以下能力：
 - 评测中心展示固定套件、不可变版本、运行记录与逐用例检查；`editor+` 可运行 mock 离线回归基线，明确不衡量线上模型质量。
 - Skills 库展示目录、不可变版本、rubric、示例与绑定；`admin+` 可创建版本、绑定与启停，其余角色只读。
 - 反馈汇总按 Agent 与版本展示有用率、结果与标签；值只作观察证据，不参与自动晋升。
-- 仍未交付：AI Command Center / Director 自然语言入口、AI Settings、Knowledge & Memory 管理台、跨版本趋势比较、自动回归拦截、23-Agent 团队与动态编排。
+- **V1.1 Phase 10 — Workspace 级模型路由与 AI Settings：已落地（ADR-0018）。** `TaskRunner` 实际使用工作区 `default/fast` 模型与收窄后的 token/超时上限；AI 团队页「AI 设置」可读写，密钥和 base URL 仍由部署环境独占。
+- 仍未交付：Director 自然语言入口之外的多步动态规划、工作区自建凭据/按 Agent 覆盖模型、跨版本趋势比较、自动回归拦截、23-Agent 团队与完整动态编排。
 ## 验收门槛
 
 V1.1+ 的任一项只有在满足下列条件后才可宣称完成：
