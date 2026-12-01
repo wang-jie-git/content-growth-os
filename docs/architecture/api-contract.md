@@ -23,7 +23,9 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | GET | `/workspaces` | 我的工作区列表 |
 | POST | `/workspaces` | 新建工作区 |
 | GET/PATCH | `/workspaces/{id}` | 读取 / 修改（owner·admin） |
-| GET | `/workspaces/{id}/members` | 成员列表 |
+| GET | `/workspaces/{id}/members` | 成员列表（admin+，ADR-0024） |
+| POST | `/workspaces/{id}/members` | 将已注册账号加入工作区（admin+；body `{email, role}`；201；重复 409） |
+| PATCH | `/workspaces/{id}/members/{user_id}` | 修改成员角色（admin+；body `{role}`；owner 不可变更） |
 | GET | `/workspaces/{id}/audit-events?entity_type=&action=&limit=&offset=` | 工作区审计日志（admin+） |
 | GET | `/workspaces/{id}/export` | 工作区业务数据 JSON 附件（admin+，ADR-0022）；不含凭据、成员邮箱、AI 快照或素材文件字节；写 `workspace.exported` 审计 |
 

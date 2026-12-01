@@ -33,6 +33,15 @@ class MemberOut(BaseModel):
     role: str
 
 
+class MemberCreate(BaseModel):
+    email: str
+    role: str
+
+
+class MemberPatch(BaseModel):
+    role: str
+
+
 @router.get("", response_model=Page[MembershipOut])
 def list_workspaces(db: DbSession, user: CurrentUser) -> Page[MembershipOut]:
     rows = repo.list_for_user(db, user.id)
@@ -82,9 +91,35 @@ def export_workspace(db: DbSession, ctx: WsCtx) -> Response:
 
 @router.get("/{workspace_id}/members", response_model=Page[MemberOut])
 def list_members(db: DbSession, ctx: WsCtx) -> Page[MemberOut]:
+    # Member emails are an admin surface; every other workspace member may not need them.
+    ctx.require("admin")
     rows = service.list_members(db, ctx.workspace.id)
     items = [MemberOut(user_id=u.id, email=u.email, display_name=u.display_name, role=m.role) for m, u in rows]
     return Page(items=items, total=len(items))
+
+
+@router.post("/{workspace_id}/members", response_model=MemberOut, status_code=status.HTTP_201_CREATED)
+def add_member(payload: MemberCreate, db: DbSession, ctx: WsCtx) -> MemberOut:
+    member, user = service.add_member(
+        db,
+        workspace=ctx.workspace,
+        actor=ctx.member,
+        email=payload.email,
+        role=payload.role,
+    )
+    return MemberOut(user_id=user.id, email=user.email, display_name=user.display_name, role=member.role)
+
+
+@router.patch("/{workspace_id}/members/{user_id}", response_model=MemberOut)
+def patch_member(user_id: uuid.UUID, payload: MemberPatch, db: DbSession, ctx: WsCtx) -> MemberOut:
+    member, user = service.patch_member(
+        db,
+        workspace=ctx.workspace,
+        actor=ctx.member,
+        target_user_id=user_id,
+        role=payload.role,
+    )
+    return MemberOut(user_id=user.id, email=user.email, display_name=user.display_name, role=member.role)
 
 
 @router.get("/{workspace_id}/audit-events", response_model=Page[AuditEventOut])

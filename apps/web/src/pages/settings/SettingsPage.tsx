@@ -8,6 +8,7 @@ import { providerLabel, roleLabel } from '../../lib/labels'
 type Health = { status: string; db: string; provider: string; env: string; version: string }
 type Workspace = { id: string; name: string; slug: string; timezone: string }
 type Account = { id: string; email: string; display_name: string | null }
+type Member = { user_id: string; email: string; display_name: string | null; role: string }
 type AuditEvent = {
   id: string
   actor_user_id: string | null
@@ -145,6 +146,10 @@ export function SettingsPage() {
         </p>
       </Card>
 
+      {workspace && ['owner', 'admin'].includes(workspace.role) ? (
+        <MembersPanel ws={ws} role={workspace.role} ownUserId={me?.user.id ?? null} />
+      ) : null}
+
       {workspace && ['owner', 'admin'].includes(workspace.role) ? <AuditTrail ws={ws} /> : null}
 
       {workspace && ['owner', 'admin'].includes(workspace.role) ? (
@@ -180,7 +185,7 @@ export function SettingsPage() {
         <ul className="mt-3 space-y-1.5 text-[12.5px] text-mist-300">
           <li>· 资产存储仅支持本地磁盘；配置 S3 时服务会拒绝启动，不会静默回退</li>
           <li>· 登录/注册/刷新与 AI 任务创建已由 API 按 Redis 共享窗口限流；网关层仍建议配置连接级防护</li>
-          <li>· 团队成员邀请界面尚未上线；现有角色权限由后端校验</li>
+          <li>· 团队管理仅可添加已注册账号；邮件邀请、成员移除与 owner 转让尚未实现</li>
           <li>· 部署级模型路由与凭据仍通过服务端 .env 管理；工作区只可切换已登记模型层级和预算，不可自建 provider 或凭据</li>
         </ul>
       </Card>
@@ -241,6 +246,104 @@ function AuditTrail({ ws }: { ws: string }) {
           </Button>
         </div>
       ) : null}
+    </Card>
+  )
+}
+
+
+function MembersPanel({ ws, role, ownUserId }: { ws: string; role: string; ownUserId: string | null }) {
+  const qc = useQueryClient()
+  const [email, setEmail] = useState('')
+  const [newRole, setNewRole] = useState<'editor' | 'viewer' | 'admin'>('editor')
+  const members = useQuery({
+    queryKey: ['members', ws],
+    queryFn: () => request<Page<Member>>(`/api/v1/workspaces/${ws}/members`),
+  })
+  const add = useMutation({
+    mutationFn: () =>
+      request<Member>(`/api/v1/workspaces/${ws}/members`, {
+        method: 'POST',
+        body: { email: email.trim(), role: newRole },
+      }),
+    onSuccess: () => {
+      setEmail('')
+      void qc.invalidateQueries({ queryKey: ['members', ws] })
+      void qc.invalidateQueries({ queryKey: ['audit-events', ws] })
+    },
+  })
+  const change = useMutation({
+    mutationFn: ({ userId, nextRole }: { userId: string; nextRole: string }) =>
+      request<Member>(`/api/v1/workspaces/${ws}/members/${userId}`, { method: 'PATCH', body: { role: nextRole } }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['members', ws] })
+      void qc.invalidateQueries({ queryKey: ['audit-events', ws] })
+    },
+  })
+
+  return (
+    <Card className="p-6">
+      <h2 className="font-display text-lg text-mist-100">团队与权限</h2>
+      <p className="mt-1 text-[12px] leading-relaxed text-fg-muted">
+        添加已注册的账号并分配角色。owner 可授予 admin；admin 只能管理 editor/viewer。每次变更写审计日志。
+      </p>
+      {members.isLoading ? <Skeleton className="mt-4 h-28" /> : null}
+      {members.isError ? <ErrorState error={members.error} /> : null}
+      {members.data ? (
+        <div className="mt-4 divide-y divide-ink-800">
+          {members.data.items.map((m) => {
+            const assignable = m.role !== 'owner' && !(role === 'admin' && m.role === 'admin')
+            return (
+              <div key={m.user_id} className="flex flex-wrap items-center gap-3 py-2 text-[12.5px]">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-mist-200">{m.display_name || m.email}</div>
+                  <div className="truncate text-[11.5px] text-fg-muted">
+                    {m.email}
+                    {m.user_id === ownUserId ? ' · 你' : ''}
+                  </div>
+                </div>
+                {assignable ? (
+                  <select
+                    className={inputClass}
+                    value={m.role}
+                    disabled={change.isPending}
+                    onChange={(e) => change.mutate({ userId: m.user_id, nextRole: e.target.value })}
+                  >
+                    <option value="viewer">viewer</option>
+                    <option value="editor">editor</option>
+                    {role === 'owner' ? <option value="admin">admin</option> : null}
+                  </select>
+                ) : (
+                  <span className="rounded border border-ink-700 px-2 py-1 text-[11.5px] text-fg-muted">owner</span>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      ) : null}
+      <div className="mt-5 grid gap-3 border-t border-ink-800 pt-4 sm:grid-cols-[1fr_140px_auto] sm:items-end">
+        <Field label="添加已注册账号">
+          <input
+            className={inputClass}
+            type="email"
+            value={email}
+            placeholder="member@example.com"
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </Field>
+        <Field label="角色">
+          <select className={inputClass} value={newRole} onChange={(e) => setNewRole(e.target.value as typeof newRole)}>
+            <option value="viewer">viewer</option>
+            <option value="editor">editor</option>
+            {role === 'owner' ? <option value="admin">admin</option> : null}
+          </select>
+        </Field>
+        <Button onClick={() => add.mutate()} loading={add.isPending} disabled={!email.trim()}>
+          添加成员
+        </Button>
+      </div>
+      {add.isSuccess ? <div className="mt-2 text-[12px] text-moss-400">已添加 {add.data.email}</div> : null}
+      {add.isError ? <div className="mt-2 text-[12px] text-ember-400">{(add.error as Error).message}</div> : null}
+      {change.isError ? <div className="mt-2 text-[12px] text-ember-400">{(change.error as Error).message}</div> : null}
     </Card>
   )
 }

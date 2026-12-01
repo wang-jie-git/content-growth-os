@@ -46,11 +46,14 @@ describe('settings page', () => {
     expect(html).toContain('个人资料')
     expect(html).toContain('保存资料')
     expect(html).toContain('审计日志')
+    expect(html).toContain('团队与权限')
+    expect(html).toContain('添加成员')
   })
 
   it('hides the audit trail from a viewer', () => {
     const html = render('viewer')
     expect(html).not.toContain('审计日志')
+    expect(html).not.toContain('团队与权限')
   })
 
   it('offers workspace export only to owners and admins', () => {

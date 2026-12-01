@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.errors import Conflict, Forbidden, NotFound, Unauthorized
+from app.core.errors import Conflict, Forbidden, NotFound, Unauthorized, ValidationFailed
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -228,6 +228,87 @@ def list_members(db: Session, workspace_id: uuid.UUID) -> list[tuple[WorkspaceMe
     return [(m, u) for m, u in rows]
 
 
+_ASSIGNABLE_ROLES = {"admin", "editor", "viewer"}
+
+
+def add_member(
+    db: Session, *, workspace: Workspace, actor: WorkspaceMember, email: str, role: str
+) -> tuple[WorkspaceMember, User]:
+    """Add an already-registered account. Invitations/outbound email are not implemented."""
+    if actor.role not in ("owner", "admin"):
+        raise Forbidden("需要 admin 及以上权限")
+    if role not in _ASSIGNABLE_ROLES:
+        raise ValidationFailed("可分配角色仅为 admin、editor 或 viewer", details={"allowed": sorted(_ASSIGNABLE_ROLES)})
+    if actor.role == "admin" and role == "admin":
+        raise Forbidden("仅 owner 可以授予 admin 角色")
+    email = email.strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None:
+        raise NotFound("该邮箱尚未注册，请先让成员自行注册")
+    if not user.is_active:
+        raise ValidationFailed("该账号已停用")
+    if db.scalar(
+        select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == workspace.id,
+            WorkspaceMember.user_id == user.id,
+        )
+    ):
+        raise Conflict("该用户已是工作区成员")
+    member = WorkspaceMember(workspace_id=workspace.id, user_id=user.id, role=role)
+    db.add(member)
+    db.flush()
+    record_audit(
+        db,
+        workspace_id=workspace.id,
+        action="member.added",
+        entity_type="workspace_member",
+        entity_id=member.id,
+        actor_user_id=actor.user_id,
+        metadata={"user_id": str(user.id), "email": user.email, "role": role},
+    )
+    db.commit()
+    return member, user
+
+
+def patch_member(
+    db: Session, *, workspace: Workspace, actor: WorkspaceMember, target_user_id: uuid.UUID, role: str
+) -> tuple[WorkspaceMember, User]:
+    if actor.role not in ("owner", "admin"):
+        raise Forbidden("需要 admin 及以上权限")
+    if role not in _ASSIGNABLE_ROLES:
+        raise ValidationFailed("可分配角色仅为 admin、editor 或 viewer", details={"allowed": sorted(_ASSIGNABLE_ROLES)})
+    member = db.scalar(
+        select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == workspace.id,
+            WorkspaceMember.user_id == target_user_id,
+        )
+    )
+    if member is None:
+        raise NotFound("工作区成员不存在")
+    if member.role == "owner":
+        raise Forbidden("工作区 owner 角色不能通过此接口变更")
+    if actor.role == "admin" and member.role == "admin":
+        raise Forbidden("仅 owner 可以变更 admin 角色")
+    if actor.role == "admin" and role == "admin":
+        raise Forbidden("仅 owner 可以授予 admin 角色")
+    user = db.get(User, target_user_id)
+    if user is None:
+        raise NotFound("用户不存在")
+    previous = member.role
+    member.role = role
+    record_audit(
+        db,
+        workspace_id=workspace.id,
+        action="member.role_changed",
+        entity_type="workspace_member",
+        entity_id=member.id,
+        actor_user_id=actor.user_id,
+        metadata={"user_id": str(user.id), "email": user.email, "from": previous, "to": role},
+    )
+    db.commit()
+    return member, user
+
+
 def get_workspace_or_404(db: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> tuple[Workspace, WorkspaceMember]:
     member = repo.get_membership(db, workspace_id, user_id)
     workspace = db.get(Workspace, workspace_id)
@@ -237,6 +318,7 @@ def get_workspace_or_404(db: Session, workspace_id: uuid.UUID, user_id: uuid.UUI
 
 
 __all__ = [
+    "add_member",
     "audit",
     "count_audit_events",
     "create_workspace",
@@ -246,6 +328,7 @@ __all__ = [
     "login",
     "logout",
     "me",
+    "patch_member",
     "patch_profile",
     "patch_workspace",
     "refresh",
