@@ -5,9 +5,10 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
 from app.api.envelopes import Page
+from app.api.pagination import Pagination, pagination
 from app.core.dependencies import DbSession, WsCtx
 from app.domains.brands import service as brand_service
 from app.domains.projects import service as project_service
@@ -35,16 +36,29 @@ def _topic_out(topic: Any) -> TopicOut:
 def list_topics(
     db: DbSession,
     ctx: WsCtx,
+    page: Pagination = Depends(pagination),
     project_id: uuid.UUID | None = None,
     status_filter: str | None = None,
     pillar_id: uuid.UUID | None = None,
     sort: str = "score",
     desc: bool = True,
 ) -> Page[TopicOut]:
+    # 蓝图 §9：limit 默认 20、最大 100。此前该接口忽略 limit 直接返回全量，
+    # 数据量小时看不出来，项目累积几百条选题时会一次全拉。
     items = service.list_topics(
-        db, ctx.workspace.id, project_id=project_id, status=status_filter, pillar_id=pillar_id, sort=sort, desc=desc
+        db,
+        ctx.workspace.id,
+        project_id=project_id,
+        status=status_filter,
+        pillar_id=pillar_id,
+        sort=sort,
+        desc=desc,
+        limit=page.offset + page.limit,
     )
-    return Page(items=[_topic_out(t) for t in items], total=len(items))
+    window = page.slice(items)
+    # total 必须是筛选后的真实条数，不是本页条数——否则前端分页器只显示一页。
+    total = service.count_topics(db, ctx.workspace.id, project_id=project_id, status=status_filter, pillar_id=pillar_id)
+    return Page(items=[_topic_out(t) for t in window], total=total, next_cursor=page.next_cursor(total))
 
 
 @router.post("/projects/{project_id}/topics", response_model=TopicOut, status_code=status.HTTP_201_CREATED)

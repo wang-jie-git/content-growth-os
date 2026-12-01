@@ -147,6 +147,31 @@ def list_topics(
     return list(db.scalars(stmt))
 
 
+def count_topics(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    project_id: uuid.UUID | None = None,
+    status: str | None = None,
+    pillar_id: uuid.UUID | None = None,
+) -> int:
+    """Total matching rows, ignoring pagination.
+
+    分页需要真实总数，而 list_topics 在 SQL 里就 limit 了，拿不到总数。
+    这里复用同一组筛选条件单独计数，避免把 limit 去掉再在内存里切（数据量大时更慢）。
+    """
+    from sqlalchemy import func as sa_func
+
+    stmt = select(sa_func.count()).select_from(Topic).where(Topic.workspace_id == workspace_id)
+    if project_id:
+        stmt = stmt.where(Topic.project_id == project_id)
+    if status:
+        stmt = stmt.where(Topic.status == status)
+    if pillar_id:
+        stmt = stmt.where(Topic.pillar_id == pillar_id)
+    return int(db.scalar(stmt) or 0)
+
+
 def _require_project(db: Session, workspace_id: uuid.UUID, project_id: uuid.UUID) -> ContentProject:
     project = db.scalar(
         select(ContentProject).where(ContentProject.id == project_id, ContentProject.workspace_id == workspace_id)
