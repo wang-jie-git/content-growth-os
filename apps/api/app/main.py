@@ -23,6 +23,10 @@ log = logging.getLogger("cgos.app")
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    if settings.storage_backend != "local":
+        raise RuntimeError(
+            f"storage_backend={settings.storage_backend!r} is not implemented; only the local backend is available"
+        )
     configure_logging("DEBUG" if settings.debug else "INFO")
     app = FastAPI(
         title=settings.app_name,

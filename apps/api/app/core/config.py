@@ -63,13 +63,17 @@ class Settings(BaseSettings):
     search_cache_ttl_seconds: int = 3600
     search_breaker_cooldown_seconds: int = 300
 
-    # --- storage (local disk in V1) ---
+    # --- storage (local disk only in V1; S3 is not implemented yet) ---
+    # Keep declaring future backends here, but refuse to start with one that would be
+    # silently served by the local-disk implementation.
     storage_backend: Literal["local", "s3"] = "local"
     storage_root: str = "./var/storage"
     max_upload_mb: int = 50
 
     # --- limits ---
     max_retries_per_task: int = 2
+    # Declared for the planned gateway/deployment layer; the API does not enforce request
+    # rate limits itself yet. Do not present these as active protection in the UI.
     rate_limit_auth_per_minute: int = 20
     rate_limit_ai_per_minute: int = 30
 

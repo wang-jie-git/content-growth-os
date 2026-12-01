@@ -95,12 +95,22 @@ export function SettingsPage() {
       </Card>
 
       <Card className="p-6">
-        <h2 className="font-display text-lg text-mist-100">尚未交付的配置项</h2>
+        <h2 className="font-display text-lg text-mist-100">已可使用</h2>
         <ul className="mt-3 space-y-1.5 text-[12.5px] text-mist-300">
-          <li>· 模型路由策略可视化编辑（Phase 9）</li>
-          <li>· 资产存储与上传（Phase 7）</li>
-          <li>· 数据导出与备份（Phase 9）</li>
-          <li>· 团队成员邀请与角色管理（V1.1）</li>
+          <li>· 资产上传与下载：本地存储，签名链接 15 分钟有效（资产页）</li>
+          <li>· 数据导入：平台导出预览 → 人工确认；单条内容指标可手工录入（增长分析页）</li>
+          <li>· 数据备份与恢复演练：运维脚本，见 docs/BACKUP-AND-DEPLOY.md</li>
+          <li>· 每个账号注册时自动创建独立工作区，角色权限由后端校验</li>
+        </ul>
+      </Card>
+
+      <Card className="p-6">
+        <h2 className="font-display text-lg text-mist-100">已知限制</h2>
+        <ul className="mt-3 space-y-1.5 text-[12.5px] text-mist-300">
+          <li>· 资产存储仅支持本地磁盘；配置 S3 时服务会拒绝启动，不会静默回退</li>
+          <li>· 请求限流尚未在 API 内实现，请在网关/反向代理层配置</li>
+          <li>· 团队成员邀请界面尚未上线；现有角色权限由后端校验</li>
+          <li>· 模型路由与预算通过服务端 .env 管理，尚无可视化编辑</li>
         </ul>
       </Card>
     </div>
