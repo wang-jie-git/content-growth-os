@@ -3,28 +3,141 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import Conflict, NotFound
+from app.core.errors import Conflict, NotFound, ValidationFailed
 from app.domains import audit
+from app.domains.content.models import Content
 from app.domains.insights import metrics as metrics_logic
 from app.domains.insights.models import INSIGHT_STATUSES, Insight
-from app.domains.publishing.models import ContentMetric
+from app.domains.publishing.models import ContentMetric, PublishingRecord
 
 
 def list_metrics(
-    db: Session, workspace_id: uuid.UUID, *, project_id: uuid.UUID | None = None, platform: str | None = None
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    project_id: uuid.UUID | None = None,
+    platform: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
 ) -> list[ContentMetric]:
     stmt = select(ContentMetric).where(ContentMetric.workspace_id == workspace_id)
     if project_id:
         stmt = stmt.where(ContentMetric.project_id == project_id)
     if platform:
         stmt = stmt.where(ContentMetric.platform == platform)
+    if date_from:
+        stmt = stmt.where(ContentMetric.metric_date >= date_from)
+    if date_to:
+        stmt = stmt.where(ContentMetric.metric_date <= date_to)
     return list(db.scalars(stmt.order_by(ContentMetric.metric_date.desc().nullslast())))
+
+
+def _metric_dict(metric: ContentMetric | None) -> dict[str, Any] | None:
+    if metric is None:
+        return None
+    return {
+        "id": metric.id,
+        "publishing_record_id": metric.publishing_record_id,
+        "project_id": metric.project_id,
+        "platform": metric.platform,
+        "metric_date": metric.metric_date,
+        "source": metric.source,
+        "views": metric.views,
+        "likes": metric.likes,
+        "comments": metric.comments,
+        "shares": metric.shares,
+        "followers_gained": metric.followers_gained,
+        "completion_rate": float(metric.completion_rate) if metric.completion_rate is not None else None,
+        "avg_watch_seconds": float(metric.avg_watch_seconds) if metric.avg_watch_seconds is not None else None,
+        "raw_metrics": metric.raw_metrics,
+    }
+
+
+def record_manual_metric(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    user_id: uuid.UUID,
+    publishing_record_id: uuid.UUID,
+    project_id: uuid.UUID | None,
+    platform: str,
+    metric_date: date,
+    values: dict[str, Any],
+    notes: str | None,
+    captured_at: datetime,
+) -> tuple[ContentMetric, str]:
+    """Write one post-level metric, replacing the same post/date/platform manual row.
+
+    The publishing record decides the project and is re-scoped by workspace, so a
+    caller cannot attach numbers to somebody else's post.
+    """
+    record = db.scalar(
+        select(PublishingRecord).where(
+            PublishingRecord.id == publishing_record_id,
+            PublishingRecord.workspace_id == workspace_id,
+        )
+    )
+    if record is None:
+        raise NotFound("发布记录不存在")
+    content = db.scalar(select(Content).where(Content.id == record.content_id, Content.workspace_id == workspace_id))
+    if content is None:
+        raise NotFound("发布记录对应的内容不存在")
+    if project_id is not None and project_id != content.project_id:
+        raise ValidationFailed("项目与发布记录不一致", details={"project_id": str(content.project_id)})
+    if platform != record.platform:
+        raise ValidationFailed("平台与发布记录不一致", details={"platform": record.platform})
+
+    payload = {k: v for k, v in values.items() if k in _COLUMNS and k != "raw"}
+    existing = db.scalar(
+        select(ContentMetric).where(
+            ContentMetric.workspace_id == workspace_id,
+            ContentMetric.publishing_record_id == publishing_record_id,
+            ContentMetric.metric_date == metric_date,
+            ContentMetric.platform == platform,
+            ContentMetric.source == "manual",
+        )
+    )
+    if existing is not None:
+        # A replacement must clear fields the operator removed, not retain stale numbers.
+        for column in _COLUMNS - {"raw"}:
+            setattr(existing, column, None)
+    metric = existing or ContentMetric(
+        workspace_id=workspace_id,
+        publishing_record_id=publishing_record_id,
+        platform=platform,
+        metric_date=metric_date,
+        source="manual",
+    )
+    metric.project_id = content.project_id
+    metric.captured_at = captured_at
+    metric.notes = notes
+    for key, val in payload.items():
+        setattr(metric, key, val)
+    if existing is None:
+        db.add(metric)
+    db.flush()
+    audit.record(
+        db,
+        workspace_id=workspace_id,
+        action="metrics.manual_recorded",
+        entity_type="content_metric",
+        entity_id=metric.id,
+        actor_user_id=user_id,
+        metadata={
+            "publishing_record_id": str(publishing_record_id),
+            "replaced": existing is not None,
+            "platform": platform,
+            "metric_date": metric_date.isoformat(),
+        },
+    )
+    db.commit()
+    return metric, ("updated" if existing is not None else "created")
 
 
 def import_preview(content: bytes, filename: str) -> dict[str, Any]:
@@ -155,8 +268,18 @@ _COLUMNS = {
 }
 
 
-def analytics(db: Session, workspace_id: uuid.UUID, *, project_id: uuid.UUID | None = None) -> dict[str, Any]:
-    rows = list_metrics(db, workspace_id, project_id=project_id)
+def analytics(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    project_id: uuid.UUID | None = None,
+    platform: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> dict[str, Any]:
+    if date_from and date_to and date_from > date_to:
+        raise ValidationFailed("开始日期不能晚于结束日期")
+    rows = list_metrics(db, workspace_id, project_id=project_id, platform=platform, date_from=date_from, date_to=date_to)
     parsed = [
         metrics_logic.MetricRow(
             metric_date=r.metric_date,
@@ -187,7 +310,67 @@ def analytics(db: Session, workspace_id: uuid.UUID, *, project_id: uuid.UUID | N
         "totals": totals,
         "sufficiency": metrics_logic.sufficiency(parsed),
         "metric_ids": [str(r.id) for r in rows],
+        "filters": {
+            "project_id": str(project_id) if project_id else None,
+            "platform": platform,
+            "from": date_from.isoformat() if date_from else None,
+            "to": date_to.isoformat() if date_to else None,
+        },
     }
+
+
+def published_contents(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    project_id: uuid.UUID | None = None,
+    platform: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> list[dict[str, Any]]:
+    """Published posts with their latest post-level metric (exports stay out of this list)."""
+    stmt = (
+        select(PublishingRecord, Content)
+        .join(Content, Content.id == PublishingRecord.content_id)
+        .where(PublishingRecord.workspace_id == workspace_id, Content.workspace_id == workspace_id)
+    )
+    if project_id:
+        stmt = stmt.where(Content.project_id == project_id)
+    if platform:
+        stmt = stmt.where(PublishingRecord.platform == platform)
+    if date_from:
+        stmt = stmt.where(PublishingRecord.published_at >= datetime.combine(date_from, time.min, tzinfo=UTC))
+    if date_to:
+        # Half-open next-day bound: an event exactly at midnight belongs to the next day.
+        end = datetime.combine(date_to, time.min, tzinfo=UTC) + timedelta(days=1)
+        stmt = stmt.where(PublishingRecord.published_at < end)
+    pairs = list(db.execute(stmt.order_by(PublishingRecord.published_at.desc())))
+    out: list[dict[str, Any]] = []
+    for record, content in pairs:
+        metric = db.scalar(
+            select(ContentMetric)
+            .where(
+                ContentMetric.workspace_id == workspace_id,
+                ContentMetric.publishing_record_id == record.id,
+            )
+            .order_by(ContentMetric.metric_date.desc().nullslast(), ContentMetric.captured_at.desc())
+            .limit(1)
+        )
+        out.append(
+            {
+                "publishing_record_id": record.id,
+                "content_id": content.id,
+                "project_id": content.project_id,
+                "title": content.title,
+                "content_type": content.content_type,
+                "platform": record.platform,
+                "published_at": record.published_at,
+                "post_url": record.post_url,
+                "account_name": record.account_name,
+                "latest_metric": _metric_dict(metric),
+            }
+        )
+    return out
 
 
 # ------------------------------------------------------------------ insights
@@ -224,6 +407,29 @@ def change_insight_status(
         entity_id=insight.id,
         actor_user_id=user_id,
         metadata={},
+    )
+    db.commit()
+    return insight
+
+
+def patch_insight(
+    db: Session, *, workspace_id: uuid.UUID, insight_id: uuid.UUID, user_id: uuid.UUID, patch: dict[str, Any]
+) -> Insight:
+    insight = get_insight(db, workspace_id, insight_id)
+    changed = sorted(patch)
+    if not changed:
+        raise ValidationFailed("没有可修改的字段")
+    for key in ("title", "facts", "hypotheses", "recommendations", "confidence"):
+        if key in patch:
+            setattr(insight, key, patch[key])
+    audit.record(
+        db,
+        workspace_id=workspace_id,
+        action="insight.edited",
+        entity_type="insight",
+        entity_id=insight.id,
+        actor_user_id=user_id,
+        metadata={"fields": changed},
     )
     db.commit()
     return insight

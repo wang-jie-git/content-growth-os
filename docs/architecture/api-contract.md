@@ -55,5 +55,22 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 `rewrite_section` 必须带 `target_section_index`（0 基，针对当前版本分段）。
 `generate-variants` 请求体：`{"count": 3, "instruction": "可选，最多 800 字"}`，`count` 取 2–4。
 
+## 增长分析（Phase 8）
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/workspaces/{id}/metrics/manual` | 手工录入单条内容指标（`201`）；必须关联本工作区的发布记录；平台必须与发布记录一致；同内容+日期+平台+`manual` 覆盖，遗漏字段清空；`editor+`；至少一项数值 |
+| GET | `/workspaces/{id}/analytics/overview?project_id=&platform=&date_from=&date_to=` | 指标汇总、序列、充分性 + `published_contents`（已发布内容及其最近单条指标）；日期为闭区间；开始晚于结束 `422` |
+| GET | `/workspaces/{id}/analytics?…` | 同上聚合，不含已发布内容列表；支持相同筛选参数 |
+| GET | `/workspaces/{id}/metrics?project_id=&platform=&date_from=&date_to=` | 原始指标列表 |
+| PATCH | `/workspaces/{id}/insights/{insight_id}` | 人工修订洞察：`title` `facts` `hypotheses` `recommendations` `confidence(low/medium/high)`；不含 `status`；写审计 `insight.edited`；`editor+` |
+| POST | `/workspaces/{id}/insights/{id}/status` | 接受/忽略/落地，人工状态决策 |
+
+`metrics/manual` 请求体：
+```json
+{"publishing_record_id":"…","platform":"douyin","metric_date":"2026-11-29","views":1200,"likes":35,"completion_rate":42.5,"notes":"可选"}
+```
+响应 `{"metric": MetricOut, "effect": "created" | "updated"}`。只支持单条内容口径；账号级平台导出走 `import-preview → commit`，保持不归因到单条。
+`analytics/overview` 响应除聚合字段外含 `filters` 和 `published_contents[]`（`publishing_record_id` `content_id` `project_id` `title` `platform` `published_at` `latest_metric`）。
+
 ## 运维
 `GET /healthz` → `{status, db, provider, env, version}`

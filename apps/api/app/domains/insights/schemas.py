@@ -22,6 +22,48 @@ class MetricsCommitIn(BaseModel):
     rows: list[MetricRowIn]
 
 
+class ManualMetricIn(BaseModel):
+    """One hand-entered post metric row.
+
+    ``publishing_record_id`` is required: a manual number must name the post it belongs
+    to, otherwise it would be merged with account-level exports. Same post + date +
+    platform overwrites the previous manual row (one canonical hand entry per day).
+    """
+
+    publishing_record_id: uuid.UUID
+    project_id: uuid.UUID | None = None
+    platform: str = Field(min_length=1, max_length=40)
+    metric_date: date
+    views: int | None = Field(default=None, ge=0)
+    likes: int | None = Field(default=None, ge=0)
+    comments: int | None = Field(default=None, ge=0)
+    shares: int | None = Field(default=None, ge=0)
+    followers_gained: int | None = None
+    completion_rate: float | None = Field(default=None, ge=0, le=100)
+    avg_watch_seconds: float | None = Field(default=None, ge=0)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    def has_values(self) -> bool:
+        return any(
+            v is not None
+            for v in (
+                self.views,
+                self.likes,
+                self.comments,
+                self.shares,
+                self.followers_gained,
+                self.completion_rate,
+                self.avg_watch_seconds,
+            )
+        )
+
+
+class ManualMetricOut(BaseModel):
+    metric: MetricOut
+    # "created" or "updated" so the operator knows whether a same-day entry was replaced.
+    effect: str
+
+
 class MetricOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -43,6 +85,29 @@ class MetricOut(BaseModel):
 
 class InsightIn(BaseModel):
     status: str
+
+
+class InsightPatch(BaseModel):
+    """Human corrections to an AI proposal. Status changes stay on the dedicated endpoint."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=240)
+    facts: list[dict[str, Any]] | None = None
+    hypotheses: list[dict[str, Any]] | None = None
+    recommendations: list[dict[str, Any]] | None = None
+    confidence: str | None = Field(default=None, pattern="^(low|medium|high)$")
+
+
+class PublishedContentOut(BaseModel):
+    publishing_record_id: uuid.UUID
+    content_id: uuid.UUID
+    project_id: uuid.UUID
+    title: str
+    content_type: str
+    platform: str
+    published_at: datetime
+    post_url: str | None
+    account_name: str | None
+    latest_metric: MetricOut | None = None
 
 
 class InsightOut(BaseModel):

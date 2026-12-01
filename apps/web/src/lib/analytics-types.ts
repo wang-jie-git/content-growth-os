@@ -28,6 +28,69 @@ export type Analytics = {
   totals: { views: number; likes: number; comments: number; shares: number; followers_gained: number }
   sufficiency: Sufficiency
   metric_ids: string[]
+  filters?: { project_id: string | null; platform: string | null; from: string | null; to: string | null }
+}
+
+export type Metric = {
+  id: string
+  publishing_record_id: string | null
+  project_id: string | null
+  platform: string
+  metric_date: string | null
+  source: string
+  views: number | null
+  likes: number | null
+  comments: number | null
+  shares: number | null
+  followers_gained: number | null
+  completion_rate: number | null
+  avg_watch_seconds: number | null
+  raw_metrics: Record<string, unknown> | null
+}
+
+export type PublishedContent = {
+  publishing_record_id: string
+  content_id: string
+  project_id: string
+  title: string
+  content_type: string
+  platform: string
+  published_at: string
+  post_url: string | null
+  account_name: string | null
+  latest_metric: Metric | null
+}
+
+export type AnalyticsOverview = Analytics & { published_contents: PublishedContent[] }
+
+export type ManualMetricInput = {
+  publishing_record_id: string
+  platform: string
+  metric_date: string
+  views?: number | null
+  likes?: number | null
+  comments?: number | null
+  shares?: number | null
+  followers_gained?: number | null
+  completion_rate?: number | null
+  avg_watch_seconds?: number | null
+  notes?: string | null
+}
+
+export type InsightPatch = {
+  title?: string
+  facts?: InsightItem[]
+  hypotheses?: InsightItem[]
+  recommendations?: Recommendation[]
+  confidence?: 'low' | 'medium' | 'high'
+}
+
+export type InsightDraft = {
+  title: string
+  facts: string
+  hypotheses: string
+  recommendations: string
+  confidence: 'low' | 'medium' | 'high'
 }
 
 export type InsightItem = { statement: string; metric?: string; value?: string; test?: string; confidence?: string }

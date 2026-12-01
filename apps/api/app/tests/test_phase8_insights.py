@@ -298,3 +298,198 @@ def test_prompts_avoid_glyphs_that_break_the_provider() -> None:
                 if glyph in text:
                     offenders.append(f"{task_type}@{version}:{glyph}")
     assert not offenders, offenders
+
+
+# ------------------------------------------------------------------ manual metrics / overview / insight edit
+SCRIPT = {
+    "title": "通勤裤卡胯的版型原因",
+    "hook": "量完这两个数",
+    "outline": ["痛点", "原因"],
+    "script_sections": [
+        {"beat": "钩子", "seconds": 5, "voiceover": "量完这两个数", "visual": "手部特写", "on_screen_text": "臀腰差"},
+        {"beat": "展开", "seconds": 25, "voiceover": "差 2cm 就差在这", "visual": "平铺对比", "on_screen_text": "2cm"},
+    ],
+    "voiceover": "量完这两个数，差 2cm 就差在这。",
+    "on_screen_text": ["臀腰差"],
+    "caption": "通勤裤卡胯？",
+    "hashtags": ["通勤穿搭"],
+    "cta": "私信量体",
+    "notes": "",
+    "target_duration_seconds": 30,
+}
+
+
+def _publish_content(c: dict) -> dict:
+    """Create, approve and manually record one published content, returning the record."""
+    client, ws, h, pid = c["client"], c["ws"], c["h"], c["pid"]
+    topic = client.post(
+        f"/api/v1/workspaces/{ws}/projects/{pid}/topics", json={"title": "通勤裤", "premise": "卡胯"}, headers=h
+    ).json()
+    client.post(f"/api/v1/workspaces/{ws}/topics/{topic['id']}/status", json={"status": "selected"}, headers=h)
+    content = client.post(f"/api/v1/workspaces/{ws}/topics/{topic['id']}/content", json={}, headers=h).json()
+    base = f"/api/v1/workspaces/{ws}/contents/{content['id']}"
+    assert client.post(f"{base}/versions", json={"content_json": SCRIPT}, headers=h).status_code == 201
+    for step in ("ready", "in_production", "production_ready", "review", "approved"):
+        r = client.post(f"{base}/status", json={"status": step}, headers=h)
+        assert r.status_code == 200, (step, r.text)
+    rec = client.post(
+        f"{base}/publish-records",
+        json={
+            "platform": "douyin",
+            "published_at": datetime(2026, 11, 29, 10, tzinfo=UTC).isoformat(),
+            "post_url": "https://example.com/p/1",
+        },
+        headers=h,
+    )
+    assert rec.status_code == 201, rec.text
+    return {"content": content, "record": rec.json()}
+
+
+def _manual_payload(c: dict, rec: dict, **overrides) -> dict:
+    body = {
+        "publishing_record_id": rec["record"]["id"],
+        "project_id": c["pid"],
+        "platform": "douyin",
+        "metric_date": "2026-11-29",
+        "views": 1200,
+        "likes": 35,
+        "comments": 4,
+        "shares": 7,
+        "completion_rate": 42.5,
+        "avg_watch_seconds": 18.2,
+    }
+    body.update(overrides)
+    return body
+
+
+def test_manual_metric_is_post_level_and_replaces_same_day(ctx) -> None:
+    c = ctx
+    rec = _publish_content(c)
+    base = f"/api/v1/workspaces/{c['ws']}"
+    r = c["client"].post(f"{base}/metrics/manual", json=_manual_payload(c, rec), headers=c["h"])
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["effect"] == "created"
+    assert body["metric"]["publishing_record_id"] == rec["record"]["id"]
+    assert body["metric"]["source"] == "manual"
+    assert body["metric"]["views"] == 1200
+
+    again = c["client"].post(f"{base}/metrics/manual", json=_manual_payload(c, rec, views=1300, likes=None), headers=c["h"])
+    assert again.status_code == 201
+    assert again.json()["effect"] == "updated"
+    # omitted fields are cleared: a replacement never leaves the old number behind
+    assert again.json()["metric"]["likes"] is None
+    assert c["client"].get(f"{base}/metrics", headers=c["h"]).json()["total"] == 1
+
+
+def test_manual_metric_requires_matching_workspace_post(ctx) -> None:
+    c = ctx
+    rec = _publish_content(c)
+    base = f"/api/v1/workspaces/{c['ws']}"
+    r = c["client"].post(f"{base}/metrics/manual", json=_manual_payload(c, rec, platform="shipinhao"), headers=c["h"])
+    assert r.status_code == 422
+    assert r.json()["error"]["details"]["platform"] == "douyin"
+    fake = str(uuid.uuid4())
+    r = c["client"].post(f"{base}/metrics/manual", json=_manual_payload(c, rec, publishing_record_id=fake), headers=c["h"])
+    assert r.status_code == 404
+    # cross-workspace post is not attachable
+    other = TestClient(shared_app)
+    email = f"m{uuid.uuid4().hex[:10]}@example.com"
+    tok = other.post(
+        "/api/v1/auth/register", json={"email": email, "password": "correct-horse-1", "workspace_name": "别家"}
+    ).json()["access_token"]
+    ws2 = other.get("/api/v1/workspaces", headers={"Authorization": f"Bearer {tok}"}).json()["items"][0]["workspace"]["id"]
+    h2 = {"Authorization": f"Bearer {tok}", "X-Workspace-Id": ws2}
+    r = other.post(f"/api/v1/workspaces/{ws2}/metrics/manual", json=_manual_payload(c, rec), headers=h2)
+    assert r.status_code == 404
+
+
+def test_manual_metric_rejects_invalid_and_empty_values(ctx) -> None:
+    c = ctx
+    rec = _publish_content(c)
+    base = f"/api/v1/workspaces/{c['ws']}"
+    r = c["client"].post(
+        f"{base}/metrics/manual",
+        json=_manual_payload(
+            c,
+            rec,
+            views=None,
+            likes=None,
+            comments=None,
+            shares=None,
+            completion_rate=None,
+            avg_watch_seconds=None,
+            followers_gained=None,
+        ),
+        headers=c["h"],
+    )
+    assert r.status_code == 422
+    r = c["client"].post(f"{base}/metrics/manual", json=_manual_payload(c, rec, completion_rate=120), headers=c["h"])
+    assert r.status_code == 422
+
+
+def test_analytics_overview_filters_and_lists_published_content(ctx) -> None:
+    c = ctx
+    rec = _publish_content(c)
+    base = f"/api/v1/workspaces/{c['ws']}"
+    c["client"].post(f"{base}/metrics/manual", json=_manual_payload(c, rec), headers=c["h"])
+    data = (
+        c["client"]
+        .get(
+            f"{base}/analytics/overview",
+            params={"project_id": c["pid"], "platform": "douyin", "date_from": "2026-11-29", "date_to": "2026-11-29"},
+            headers=c["h"],
+        )
+        .json()
+    )
+    assert data["totals"]["views"] == 1200
+    assert data["filters"] == {"project_id": c["pid"], "platform": "douyin", "from": "2026-11-29", "to": "2026-11-29"}
+    assert len(data["published_contents"]) == 1
+    post = data["published_contents"][0]
+    assert post["content_id"] == rec["content"]["id"]
+    assert post["latest_metric"]["views"] == 1200
+
+    empty = (
+        c["client"]
+        .get(f"{base}/analytics/overview", params={"date_from": "2026-12-01", "date_to": "2026-12-01"}, headers=c["h"])
+        .json()
+    )
+    assert empty["totals"]["views"] == 0
+    assert empty["published_contents"] == []
+    bad = c["client"].get(
+        f"{base}/analytics/overview", params={"date_from": "2026-12-02", "date_to": "2026-12-01"}, headers=c["h"]
+    )
+    assert bad.status_code == 422
+
+
+def test_insight_edit_whitelists_fields_and_audits(ctx) -> None:
+    c = ctx
+    base = f"/api/v1/workspaces/{c['ws']}"
+    preview = (
+        c["client"]
+        .post(
+            f"{base}/metrics/import-preview",
+            files={"file": ("s.csv", io.BytesIO(SHORT_CSV.encode()), "text/csv")},
+            headers=c["h"],
+        )
+        .json()
+    )
+    c["client"].post(
+        f"{base}/metrics/commit", json={"project_id": c["pid"], "platform": "douyin", "rows": preview["rows"]}, headers=c["h"]
+    )
+    detail = c["client"].post(f"{base}/projects/{c['pid']}/growth-review", headers=c["h"]).json()
+    c["client"].post(f"{base}/plans/{detail['plan']['id']}/approve", headers=c["h"])
+    ins = c["client"].get(f"{base}/insights?project_id={c['pid']}", headers=c["h"]).json()["items"][0]
+
+    r = c["client"].patch(
+        f"{base}/insights/{ins['id']}",
+        json={"title": "人工修订：卡胯问题", "facts": [{"statement": "7 天播放 15"}], "confidence": "low"},
+        headers=c["h"],
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["title"] == "人工修订：卡胯问题"
+    assert body["facts"] == [{"statement": "7 天播放 15"}]
+    # status cannot be smuggled through the edit endpoint
+    assert c["client"].patch(f"{base}/insights/{ins['id']}", json={"status": "applied"}, headers=c["h"]).status_code == 422
+    assert c["client"].patch(f"{base}/insights/{ins['id']}", json={}, headers=c["h"]).status_code == 422

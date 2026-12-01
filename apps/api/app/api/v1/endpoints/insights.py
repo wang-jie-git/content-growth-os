@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from fastapi import APIRouter, File, UploadFile, status
 
 from app.api.envelopes import Page
 from app.core.dependencies import DbSession, WsCtx
-from app.core.errors import Conflict
+from app.core.errors import Conflict, ValidationFailed
 from app.domains.insights import service
 from app.domains.insights.schemas import (
     InsightIn,
     InsightOut,
+    InsightPatch,
+    ManualMetricIn,
+    ManualMetricOut,
     MetricOut,
     MetricsCommitIn,
 )
@@ -23,9 +26,42 @@ router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["insights"])
 
 
 @router.get("/metrics", response_model=Page[MetricOut])
-def list_metrics(db: DbSession, ctx: WsCtx, project_id: uuid.UUID | None = None, platform: str | None = None) -> Page[MetricOut]:
-    items = service.list_metrics(db, ctx.workspace.id, project_id=project_id, platform=platform)
+def list_metrics(
+    db: DbSession,
+    ctx: WsCtx,
+    project_id: uuid.UUID | None = None,
+    platform: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> Page[MetricOut]:
+    items = service.list_metrics(
+        db, ctx.workspace.id, project_id=project_id, platform=platform, date_from=date_from, date_to=date_to
+    )
     return Page(items=[MetricOut.model_validate(m) for m in items], total=len(items))
+
+
+@router.post("/metrics/manual", response_model=ManualMetricOut, status_code=status.HTTP_201_CREATED)
+def record_manual_metric(payload: ManualMetricIn, db: DbSession, ctx: WsCtx) -> ManualMetricOut:
+    """One post-level hand entry. Same post + date + platform replaces the prior manual row."""
+    ctx.require("editor")
+    if not payload.has_values():
+        raise ValidationFailed("至少填写一项指标")
+    metric, effect = service.record_manual_metric(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        publishing_record_id=payload.publishing_record_id,
+        project_id=payload.project_id,
+        platform=payload.platform,
+        metric_date=payload.metric_date,
+        values=payload.model_dump(
+            include={"views", "likes", "comments", "shares", "followers_gained", "completion_rate", "avg_watch_seconds"},
+            exclude_none=True,
+        ),
+        notes=payload.notes,
+        captured_at=datetime.now(UTC),
+    )
+    return ManualMetricOut(metric=MetricOut.model_validate(metric), effect=effect)
 
 
 @router.post("/metrics/import-preview")
@@ -56,8 +92,33 @@ def commit_metrics(payload: MetricsCommitIn, db: DbSession, ctx: WsCtx) -> dict[
 
 
 @router.get("/analytics")
-def analytics(db: DbSession, ctx: WsCtx, project_id: uuid.UUID | None = None) -> dict[str, Any]:
-    return service.analytics(db, ctx.workspace.id, project_id=project_id)
+def analytics(
+    db: DbSession,
+    ctx: WsCtx,
+    project_id: uuid.UUID | None = None,
+    platform: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> dict[str, Any]:
+    return service.analytics(db, ctx.workspace.id, project_id=project_id, platform=platform, date_from=date_from, date_to=date_to)
+
+
+@router.get("/analytics/overview")
+def analytics_overview(
+    db: DbSession,
+    ctx: WsCtx,
+    project_id: uuid.UUID | None = None,
+    platform: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> dict[str, Any]:
+    """Aggregates + published posts under the same filters. No synthesised trend lines."""
+    data = service.analytics(db, ctx.workspace.id, project_id=project_id, platform=platform, date_from=date_from, date_to=date_to)
+    posts = service.published_contents(
+        db, ctx.workspace.id, project_id=project_id, platform=platform, date_from=date_from, date_to=date_to
+    )
+    data["published_contents"] = posts
+    return data
 
 
 @router.post("/projects/{project_id}/growth-review", status_code=status.HTTP_201_CREATED)
@@ -88,6 +149,20 @@ def list_insights(
 ) -> Page[InsightOut]:
     items = service.list_insights(db, ctx.workspace.id, project_id=project_id, status=status_filter)
     return Page(items=[InsightOut.model_validate(i) for i in items], total=len(items))
+
+
+@router.patch("/insights/{insight_id}", response_model=InsightOut)
+def edit_insight(insight_id: uuid.UUID, payload: InsightPatch, db: DbSession, ctx: WsCtx) -> InsightOut:
+    """Correct the proposal's wording/evidence. Status changes use the dedicated endpoint."""
+    ctx.require("editor")
+    item = service.patch_insight(
+        db,
+        workspace_id=ctx.workspace.id,
+        insight_id=insight_id,
+        user_id=ctx.user.id,
+        patch=payload.model_dump(exclude_unset=True, exclude_none=True),
+    )
+    return InsightOut.model_validate(item)
 
 
 @router.post("/insights/{insight_id}/status", response_model=InsightOut)
