@@ -57,6 +57,11 @@ class RateLimited(AppError):
     code = "RATE_LIMITED"
 
 
+class BudgetExceeded(AppError):
+    status_code = 409
+    code = "AI_BUDGET_EXCEEDED"
+
+
 class AgentToolDenied(AppError):
     status_code = 403
     code = "AGENT_TOOL_DENIED"

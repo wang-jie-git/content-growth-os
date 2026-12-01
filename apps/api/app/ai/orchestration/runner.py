@@ -254,7 +254,12 @@ class TaskRunner:
         requested_tier = task.input_json.get("model_tier")
         if requested_tier not in (None, "", "default", "fast"):
             raise ProviderError_("MODEL_TIER_INVALID", f"未知的模型层级：{requested_tier}")
+        from app.domains.identity.ai_budget import evaluate as evaluate_budget
+
         try:
+            budget = evaluate_budget(self.db, workspace, agent_key=spec.key, requested_tier=requested_tier)
+            if not budget.allowed:
+                raise ProviderError_(budget.code, budget.message)
             routing = resolve_routing(workspace).for_agent(spec.key, requested_tier)
         except ValidationFailed as exc:
             raise ProviderError_("MODEL_ROUTING_INVALID", exc.message) from exc

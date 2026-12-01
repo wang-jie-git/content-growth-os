@@ -3,6 +3,12 @@ import { useState } from 'react'
 import { Button, Card, ErrorState, Field, Skeleton, inputClass } from '../../components/ui/primitives'
 import { request, type AgentCard, type Page } from '../../lib/api-client'
 import {
+  budgetBody,
+  budgetForm,
+  budgetSummary,
+  type AiBudget,
+} from '../../lib/ai-budget'
+import {
   agentTierBody,
   routingBody,
   routingForm,
@@ -23,6 +29,10 @@ export function AiSettings({ ws }: { ws: string }) {
     queryKey: ['routing-agents', ws],
     queryFn: () => request<Page<AgentCard>>(`/api/v1/workspaces/${ws}/agents`),
   })
+  const budget = useQuery({
+    queryKey: ['ai-budget', ws],
+    queryFn: () => request<AiBudget>(`/api/v1/workspaces/${ws}/ai-settings/budget`),
+  })
   const [draft, setDraft] = useState<ReturnType<typeof routingForm>>(routingForm(undefined))
   const [loadedRevision, setLoadedRevision] = useState<string | null>(null)
   const serverRevision = routing.data ? JSON.stringify(routingForm(routing.data)) : null
@@ -33,6 +43,13 @@ export function AiSettings({ ws }: { ws: string }) {
     setDraft(routingForm(routing.data))
   }
   const { models, maxTokens, timeoutSeconds, providerMode, agentTiers } = draft
+  const [budgetDraft, setBudgetDraft] = useState<ReturnType<typeof budgetForm>>(budgetForm(undefined))
+  const [budgetRevision, setBudgetRevision] = useState<string | null>(null)
+  const budgetServerRevision = budget.data ? JSON.stringify(budgetForm(budget.data)) : null
+  if (budgetServerRevision && budgetServerRevision !== budgetRevision) {
+    setBudgetRevision(budgetServerRevision)
+    setBudgetDraft(budgetForm(budget.data))
+  }
 
   const save = useMutation({
     mutationFn: () =>
@@ -44,10 +61,26 @@ export function AiSettings({ ws }: { ws: string }) {
       void qc.invalidateQueries({ queryKey: ['ai-routing', ws] })
     },
   })
+  const saveBudget = useMutation({
+    mutationFn: () =>
+      request<AiBudget>(`/api/v1/workspaces/${ws}/ai-settings/budget`, {
+        method: 'PUT',
+        body: budgetBody(
+          budgetDraft.enabled,
+          budgetDraft.periodDays,
+          budgetDraft.maxTokens,
+          budgetDraft.maxCostUsd,
+        ),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['ai-budget', ws] })
+    },
+  })
 
-  if (routing.isLoading) return <Skeleton className="h-40" />
+  if (routing.isLoading || budget.isLoading) return <Skeleton className="h-40" />
   if (routing.isError) return <ErrorState error={routing.error} onRetry={() => void routing.refetch()} />
-  if (!routing.data) return null
+  if (budget.isError) return <ErrorState error={budget.error} onRetry={() => void budget.refetch()} />
+  if (!routing.data || !budget.data) return null
   const data = routing.data
 
   return (
@@ -196,6 +229,75 @@ export function AiSettings({ ws }: { ws: string }) {
             </table>
           </div>
         )}
+      </Card>
+
+      <Card className="p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h3 className="font-display text-[15px] text-mist-100">预算闸门</h3>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">
+              按工作区统计真实用量并预留下一次调用的 token 上限。成本是估算，不是账单；未计价模型在成本预算下会拒绝任务，不会按 $0 处理。预算拦截不是自动降级。
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full border border-ink-700 px-2.5 py-1 text-[11.5px] text-mist-300">
+            {budgetSummary(budget.data)}
+          </span>
+        </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <Field label="启用预算闸门">
+            <select
+              aria-label="启用预算闸门"
+              className={inputClass}
+              value={budgetDraft.enabled ? 'true' : 'false'}
+              onChange={(e) => setBudgetDraft({ ...budgetDraft, enabled: e.target.value === 'true' })}
+              disabled={!canEdit}
+            >
+              <option value="false">关闭</option>
+              <option value="true">启用</option>
+            </select>
+          </Field>
+          <Field label="统计周期（天）" hint="1–365 天，默认 30 天">
+            <input
+              className={inputClass}
+              inputMode="numeric"
+              value={budgetDraft.periodDays}
+              onChange={(e) => setBudgetDraft({ ...budgetDraft, periodDays: e.target.value })}
+              disabled={!canEdit}
+            />
+          </Field>
+          <Field label="最大 token" hint="留空表示不按 token 限制；启用时至少配置一项">
+            <input
+              className={inputClass}
+              inputMode="numeric"
+              value={budgetDraft.maxTokens}
+              onChange={(e) => setBudgetDraft({ ...budgetDraft, maxTokens: e.target.value })}
+              disabled={!canEdit}
+            />
+          </Field>
+          <Field label="最大估算成本（USD）" hint="需部署配置精确模型价格；未计价会失败关闭">
+            <input
+              className={inputClass}
+              inputMode="decimal"
+              value={budgetDraft.maxCostUsd}
+              onChange={(e) => setBudgetDraft({ ...budgetDraft, maxCostUsd: e.target.value })}
+              disabled={!canEdit}
+            />
+          </Field>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button
+            onClick={() => saveBudget.mutate()}
+            disabled={!canEdit || saveBudget.isPending || !budgetDraft.enabled}
+          >
+            {saveBudget.isPending ? '保存中…' : '保存预算'}
+          </Button>
+          {!canEdit ? <span className="text-[12px] text-fg-muted">只有 owner/admin 可修改</span> : null}
+          {budgetDraft.enabled && budgetDraft.maxTokens.trim() === '' && budgetDraft.maxCostUsd.trim() === '' ? (
+            <span className="text-[12px] text-ember-400">启用时至少填写 token 或成本限额</span>
+          ) : null}
+          {saveBudget.isSuccess ? <span className="text-[12.5px] text-moss-400">已保存，预算闸门将拦截新任务</span> : null}
+          {saveBudget.isError ? <span className="text-[12.5px] text-ember-400">{(saveBudget.error as Error).message}</span> : null}
+        </div>
       </Card>
 
       <Card className="p-5">

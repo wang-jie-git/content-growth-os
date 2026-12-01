@@ -70,15 +70,29 @@ def create_task(
             return existing
 
     settings = get_settings()
+    from app.domains.identity.ai_budget import evaluate as evaluate_budget
+    from app.domains.identity.models import Workspace
+
+    budget_workspace = db.get(Workspace, workspace_id)
+    if budget_workspace is None:
+        raise ValidationFailed("工作区不存在")
+    budget_decision = evaluate_budget(
+        db,
+        budget_workspace,
+        agent_key=agent.key,
+        requested_tier=input_json.get("model_tier"),
+        settings=settings,
+    )
+    if not budget_decision.allowed:
+        from app.core.errors import BudgetExceeded
+
+        raise BudgetExceeded(budget_decision.message, details=budget_decision.details)
+
     tier = input_json.get("model_tier")
     if tier is not None:
         from app.domains.identity.model_routing import resolve_routing
-        from app.domains.identity.models import Workspace
 
-        workspace = db.get(Workspace, workspace_id)
-        if workspace is None:
-            raise ValidationFailed("工作区不存在")
-        if str(tier) not in resolve_routing(workspace, settings).models:
+        if str(tier) not in resolve_routing(budget_workspace, settings).models:
             raise ValidationFailed(f"未知的模型层级：{tier}")
     task = AgentTask(
         workspace_id=workspace_id,

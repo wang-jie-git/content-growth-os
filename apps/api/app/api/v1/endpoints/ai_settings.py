@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.core.dependencies import DbSession, WsCtx
 from app.core.errors import Forbidden, NotFound, ValidationFailed
 from app.domains import audit
+from app.domains.identity.ai_budget import resolve_budget
 from app.domains.identity.model_routing import (
     MODEL_TIERS,
     default_routing,
@@ -22,6 +23,8 @@ from app.domains.identity.model_routing import (
 )
 from app.domains.identity.model_routing_schemas import (
     AgentRoutingOut,
+    AiBudgetConfig,
+    AiBudgetOut,
     AiRoutingConfig,
     AiRoutingOut,
     ProviderConnectionOut,
@@ -71,6 +74,40 @@ def _routing_out(workspace, can_edit: bool) -> AiRoutingOut:
 @router.get("/workspaces/{workspace_id}/ai-settings/routing", response_model=AiRoutingOut)
 def get_routing(ctx: WsCtx) -> AiRoutingOut:
     return _routing_out(ctx.workspace, ctx.role in ("owner", "admin"))
+
+
+@router.get("/workspaces/{workspace_id}/ai-settings/budget", response_model=AiBudgetOut)
+def get_budget(ctx: WsCtx) -> AiBudgetOut:
+    budget = resolve_budget(ctx.workspace)
+    return AiBudgetOut(
+        enabled=budget.enabled,
+        period_days=budget.period_days,
+        max_tokens=budget.max_tokens,
+        max_cost_usd=float(budget.max_cost_usd) if budget.max_cost_usd is not None else None,
+        can_edit=ctx.role in ("owner", "admin"),
+    )
+
+
+@router.put("/workspaces/{workspace_id}/ai-settings/budget", response_model=AiBudgetOut)
+def put_budget(payload: AiBudgetConfig, db: DbSession, ctx: WsCtx) -> AiBudgetOut:
+    if ctx.role not in ("owner", "admin"):
+        raise Forbidden("只有 owner/admin 可以修改 AI 预算")
+    current = dict(ctx.workspace.settings or {})
+    old = resolve_budget(ctx.workspace)
+    current["ai_budget"] = payload.model_dump()
+    ctx.workspace.settings = current
+    audit.record(
+        db,
+        workspace_id=ctx.workspace.id,
+        action="workspace.ai_budget.updated",
+        entity_type="workspace",
+        entity_id=ctx.workspace.id,
+        actor_user_id=ctx.user.id,
+        metadata={"from": old.__dict__, "to": payload.model_dump()},
+    )
+    db.commit()
+    db.refresh(ctx.workspace)
+    return get_budget(ctx)
 
 
 @router.put("/workspaces/{workspace_id}/ai-settings/routing", response_model=AiRoutingOut)
