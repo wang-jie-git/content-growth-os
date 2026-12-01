@@ -94,6 +94,19 @@ def test_plan_execution_rejects_template_drift(content_ctx) -> None:
         assert all(node.status == "pending" for node in engine.plan_nodes(db, plan_id))
 
 
+def test_plan_detail_rejects_template_binding_drift(content_ctx) -> None:
+    c = content_ctx
+    r = c["client"].post(f"/api/v1/workspaces/{c['ws']}/projects/{c['pid']}/strategy/plan", json={}, headers=c["h"])
+    plan_id = uuid.UUID(r.json()["plan"]["id"])
+    with SessionLocal() as db:
+        plan = db.get(AgentTaskPlan, plan_id)
+        assert plan is not None
+        plan.workflow_template_sha256 = "0" * 64
+        db.commit()
+    detail = c["client"].get(f"/api/v1/workspaces/{c['ws']}/plans/{plan_id}", headers=c["h"])
+    assert detail.status_code == 409, detail.text
+
+
 def _review_ctx(c: dict, monkeypatch: pytest.MonkeyPatch, *, verdict: str = "revise") -> tuple[str, str, dict]:
     content = c["client"].post(f"/api/v1/workspaces/{c['ws']}/topics/{c['topic']['id']}/content", json={}, headers=c["h"]).json()
     base = f"/api/v1/workspaces/{c['ws']}/contents/{content['id']}"

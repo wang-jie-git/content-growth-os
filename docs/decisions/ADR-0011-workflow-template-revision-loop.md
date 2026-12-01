@@ -47,7 +47,7 @@ ADR-0008 把 Director 动态规划、Revision Loop 与 Workflow H 放在 V1.1 �
 - 返修策略可声明审核节点、返修节点与最大轮次，最多 `3` 轮；模板不满足约束时创建失败。
 - 审核节点完成后，API 根据最新审核结论给出只读的 `revision_suggestion`（是否需要返修、下一轮序号、是否达到上限、原因）。这本身**不会**创建任务或修改内容。
 - 人工调用 `POST /plans/{plan_id}/revisions` 后，才为「审核结论为 `revise` 且尚可返修」的计划追加一个返修节点。该节点仍落成新的 `agent_tasks`，然后按正常计划推进；同一审核结论只允许一次返修，再次请求返回 `409`。
-- 返修节点由注册的 `script_writer` 产出 **新脚本版本**；内容保持 `draft`，且只会修改审核节点实际检查的当前版本。它不会批准、发布或跳过人工审核。
+- 返修节点由注册的 `script_writer` 产出 **新脚本版本**，且拒绝覆盖审核节点实际检查版本之后出现的任何新脚本。结果保持 `draft`；若内容已被批准、发布、分析或归档，则不会改写。它不会批准、发布或跳过人工审核。
 - **每次返修后必须重新质检新版本**。当前没有自动重跑审核：返修完成后 `revision_suggestion` 会显示「返修稿需要重新质检后才能继续返修」，下一轮只能从新审核任务开始，且在重新审核前不会计入下一轮。
 - 返修必须针对审核节点实际检查的版本；若审核后脚本已有新版本，拒绝返修并要求重新质检。
 - `block` 结论、达到轮次上限、审核结论已用于一轮返修、计划未结束或内容已批准/发布时一律拒绝创建返修。
@@ -88,5 +88,5 @@ ADR-0008 把 Director 动态规划、Revision Loop 与 Workflow H 放在 V1.1 �
 - 内置模板在首次建计划或创建脚本审核计划时按工作区登记并复用；客户端提交的模板 ID/哈希/步骤被忽略，计划始终绑定服务端快照。
 - `GET /workspaces/{id}/plans/{plan_id}` 返回绑定的模板摘要与只读 `revision_suggestion`；`POST …/plans/{plan_id}/revisions` 为 `editor+` 人工返修入口，`viewer` 被拒绝，跨工作区返回 `404`。
 - 项目页计划图展示模板版本身份、返修资格与拒绝原因；未提供拓扑编辑、自动审核重跑或自动返修。
-- 验证：后端 `265 passed`；Phase 4A 工作流测试 `11 passed`；ruff、`tsc -b`、oxlint（0 error，22 warning，均为既有规则提示）、API 类型契约与 `git diff --check` 通过。
+- 验证：后端 `266 passed`；Phase 4A 工作流测试 `12 passed`；ruff、`tsc -b`、`oxlint`（0 error，22 warning，均为既有规则提示）、API 类型契约与 `git diff --check` 通过。
 - 仍未交付：Director 动态规划、自动 Revision Loop、Workflow H、23-Agent 角色补齐及 AI Command Center / Evaluation Center 控制台。
