@@ -43,7 +43,7 @@ ADR-0005 要求每条 AI 产出的知识带出处（`source_type` + `source_ids`
 - `resolved`：在当前工作区找到对应记录；
 - `stale`（仅 insight）：记录存在但未被采纳（`new` / `dismissed`），出处仍可追溯但不再支撑结论；
 - `missing`：在当前工作区找不到，视为断链；
-- `wrong_type`：ID 不是合法 UUID，或指向了其它类型（不跨表解析，无法证实）；
+- `wrong_type`：出处类型未知，或 ID 不是合法 UUID。由于出处没有外键，无法证明一个 UUID 是否“指向其它类型”，不跨表猜测；
 - `cross_workspace`：ID 属于其它工作区。**只报告状态，不返回对方记录的任何标题或字段**，避免泄露；
 - `manual`：人工录入无外部出处。
 

@@ -11,7 +11,7 @@ from app.api.envelopes import Page
 from app.api.pagination import Pagination, pagination
 from app.core.dependencies import DbSession, WsCtx
 from app.core.errors import Conflict
-from app.domains.knowledge import service
+from app.domains.knowledge import inspection, service
 from app.domains.knowledge.schemas import KnowledgeCreateIn, KnowledgeOut, KnowledgeStatusIn, KnowledgeUpdateIn
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["knowledge"])
@@ -55,6 +55,12 @@ def list_knowledge(
 @router.get("/knowledge/{item_id}", response_model=KnowledgeOut)
 def get_knowledge(item_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> KnowledgeOut:
     return KnowledgeOut.model_validate(service.get_item(db, ctx.workspace.id, item_id))
+
+
+@router.get("/knowledge/{item_id}/inspection")
+def inspect_knowledge(item_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Any:
+    """Read-only provenance and conflict evidence (ADR-0017); never changes the item."""
+    return inspection.to_dict(inspection.inspect_item(db, ctx.workspace.id, item_id))
 
 
 @router.post("/knowledge", response_model=KnowledgeOut, status_code=status.HTTP_201_CREATED)

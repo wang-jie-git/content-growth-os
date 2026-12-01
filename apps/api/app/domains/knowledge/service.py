@@ -346,6 +346,9 @@ def active_knowledge(
             "body": r.body,
             "confidence": r.confidence,
             "source_type": r.source_type,
+            # Let the prompt tell an old-but-valid rule from a current one (ADR-0017).
+            "approved_at": r.approved_at.isoformat() if r.approved_at else None,
+            "expires_at": r.expires_at.isoformat() if r.expires_at else None,
         }
         for r in rows
     ]

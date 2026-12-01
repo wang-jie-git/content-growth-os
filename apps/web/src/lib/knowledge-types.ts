@@ -1,4 +1,4 @@
-/** Knowledge types — mirrors apps/api/app/domains/knowledge/schemas.py (ADR-0005) */
+/** Knowledge types — mirrors apps/api/app/domains/knowledge/schemas.py (ADR-0005 / ADR-0017) */
 
 export type KnowledgeItem = {
   id: string
@@ -14,6 +14,54 @@ export type KnowledgeItem = {
   expires_at: string | null
   approved_at: string | null
   created_at: string
+}
+
+export type ProvenanceStatus =
+  | 'resolved'
+  | 'stale'
+  | 'archived'
+  | 'missing'
+  | 'wrong_type'
+  | 'cross_workspace'
+  | 'manual'
+
+export type KnowledgeInspection = {
+  knowledge_id: string
+  context_eligible: boolean
+  provenance: {
+    id: string | null
+    status: ProvenanceStatus
+    title: string | null
+    detail: string | null
+  }[]
+  provenance_summary: {
+    total: number
+    resolved: number
+    broken: number
+    stale: number
+    missing_source: boolean
+  }
+  replacement: { id: string; title: string; detail: string } | null
+  conflicts: {
+    rule: 'opposing_direction'
+    severity: 'warning'
+    other_id: string
+    other_title: string
+    mine: string
+    other: string
+    detail: string
+  }[]
+  checked_at: string
+}
+
+export const PROVENANCE_LABELS: Record<ProvenanceStatus, string> = {
+  resolved: '可追溯',
+  stale: '来源已失效',
+  archived: '来源已归档',
+  missing: '断链',
+  wrong_type: 'ID 无法解析',
+  cross_workspace: '跨工作区，不解析',
+  manual: '人工录入',
 }
 
 export const SCOPE_LABELS: Record<string, string> = {

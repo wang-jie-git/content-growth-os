@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Button, Card, EmptyState, ErrorState, Skeleton, cx } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
+import { KnowledgeInspectionPanel } from './KnowledgeInspectionPanel'
 import {
   CATEGORY_LABELS,
   SCOPE_LABELS,
@@ -273,6 +274,7 @@ export function KnowledgePage() {
                       <dt className="text-fg-muted">进入上下文</dt>
                       <dd>{item.status === 'approved' && !isExpired(item) ? '是（已批准且未过期）' : '否'}</dd>
                     </dl>
+                    <KnowledgeInspectionPanel itemId={item.id} />
 
                     {editing ? (
                       <div className="mt-3 space-y-2">

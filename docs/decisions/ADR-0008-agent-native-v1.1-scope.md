@@ -110,6 +110,15 @@ V1.0 保留以下能力：
 - 经验库支持服务端分页、状态/分类筛选、「仅看当前生效」与详情编辑；"delete" 由保留出处的软归档承担，不提供物理删除。
 - 仍未交付：向量/语义检索、知识图谱、AI 自动修改或批准、Workspace 级模型路由、AI Settings、实体关系与冲突检测面板。§27.15 与完整 §27 的其余能力仍属 V1.1+ 后续阶段。
 
+**V1.1 Phase 9 — 知识引用与冲突证据：已落地，仍不是语义冲突判断。**
+
+- 按 ADR-0017 增加只读 `GET /knowledge/{id}/inspection`，不新增表或迁移；`viewer+` 可读，跨工作区 `404`，不写审计。
+- 按 `source_type` 解析出处为 `resolved / stale / archived / missing / wrong_type / cross_workspace`；跨工作区来源不返回对方标题；非 manual 且无出处明确标记。
+- 过期知识只有在其他生效知识正文中显式声明取代时才给出 `replacement`，不按创建时间推断。
+- 同作用域、同分类、双方生效的知识若对同一指标给出带数字的相反方向，标记 `opposing_direction` 提示；不自动裁决、不自动移出上下文。
+- 经验库详情展示「引用与冲突检查」，Prompt 知识项补充 `approved_at` / `expires_at`。
+- 仍未交付：向量/语义检索、LLM-as-judge 冲突判断、自动合并或归档、结构化出处外键、知识图谱、AI Settings 与 23-Agent 团队。
+
 **V1.1 Phase 4B — AI 控制台的只读/受控入口：已落地，仍不是完整 §27.15 控制台。**
 
 - 按 ADR-0012 在 AI 内容团队加入评测中心、Skills 库与反馈汇总；不新增表，不新增 API。
