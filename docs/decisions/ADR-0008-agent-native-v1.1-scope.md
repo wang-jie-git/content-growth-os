@@ -96,6 +96,13 @@ V1.0 保留以下能力：
 - 计划详情 `revision_suggestion.loop` 返回服务端阶段、轮次、上限、最近结论与停止原因；项目页只展示该状态并保留人工批准入口。
 - 仍未交付：动态 DAG、并行规划、超过 1 轮的循环、Workflow H、23-Agent 完整团队。Phase 6 不授权任何后续阶段。
 
+**V1.1 Phase 7 — 跨版本回归证据：已落地，仍不是自动回归门禁。**
+
+- 按 ADR-0015 增加只读比较接口 `GET /agent-evaluations/{baseline_id}/compare/{candidate_id}`，不新增表或迁移。只比较同 Agent、同任务类型、同套件 SHA、同 rubric、同 runner/provider/model 的两次不同不可变版本的成功评测。
+- 返回逐用例、逐检查项的 `unchanged` / `improved` / `regressed` / `added` / `removed` 证据；任何检查项从通过变为失败都明确标记退化，平均分不能掩盖它。
+- 同一版本、失败/运行中、口径漂移、套件哈希缺失或跨工作区记录均拒绝比较。比较不重新运行 provider、不改版本、不写审计，**不阻断发布/部署、不晋升 Agent、不自动回滚**。
+- 仍未交付：自动化回归拦截、live-model 评测、LLM-as-judge、模型路由、动态编排、Workflow H 与 23-Agent 团队。
+
 **V1.1 Phase 4B — AI 控制台的只读/受控入口：已落地，仍不是完整 §27.15 控制台。**
 
 - 按 ADR-0012 在 AI 内容团队加入评测中心、Skills 库与反馈汇总；不新增表，不新增 API。

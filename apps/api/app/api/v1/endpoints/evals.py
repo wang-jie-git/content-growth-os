@@ -20,6 +20,7 @@ from app.domains.evals.schemas import (
     EvaluationCreateIn,
     EvaluationDetail,
     EvaluationOut,
+    RegressionComparisonOut,
     SuiteOut,
 )
 
@@ -97,3 +98,14 @@ def list_evaluations(
 def get_evaluation(evaluation_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> EvaluationDetail:
     return EvaluationDetail.model_validate(service.get_evaluation(db, ctx.workspace.id, evaluation_id))
 
+
+
+@router.get(
+    "/agent-evaluations/{baseline_id}/compare/{candidate_id}",
+    response_model=RegressionComparisonOut,
+)
+def compare_evaluations(baseline_id: uuid.UUID, candidate_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> RegressionComparisonOut:
+    """Round 7: read-only regression evidence, not a promotion or deployment gate."""
+    return RegressionComparisonOut.model_validate(
+        service.compare_evaluations(db, ctx.workspace.id, baseline_id, candidate_id)
+    )

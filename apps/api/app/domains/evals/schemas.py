@@ -72,3 +72,52 @@ class SuiteOut(BaseModel):
     key: str
     task_type: str
     rubric_version: str
+
+
+RegressionStatus = Literal["unchanged", "changed", "regressed"]
+RegressionCaseStatus = Literal["unchanged", "improved", "regressed", "added", "removed"]
+RegressionCheckStatus = Literal["passed", "failed", "added", "removed"]
+
+
+class RegressionParticipant(BaseModel):
+    evaluation_id: uuid.UUID
+    agent_version_id: uuid.UUID
+    version_label: str
+    fingerprint: str
+    passed_count: int
+    failed_count: int
+    case_count: int
+    average_score: float | None
+    finished_at: datetime | None
+
+
+class RegressionCheckOut(BaseModel):
+    check: str
+    baseline_status: RegressionCheckStatus | None
+    candidate_status: RegressionCheckStatus | None
+
+
+class RegressionCaseOut(BaseModel):
+    case_key: str
+    status: RegressionCaseStatus
+    baseline_passed: bool | None
+    candidate_passed: bool | None
+    baseline_score: float | None
+    candidate_score: float | None
+    score_delta: float | None
+    checks: list[RegressionCheckOut]
+
+
+class RegressionComparisonOut(BaseModel):
+    agent_key: str
+    task_type: str
+    suite_key: str
+    suite_sha256: str
+    rubric_version: str
+    status: RegressionStatus
+    baseline: RegressionParticipant
+    candidate: RegressionParticipant
+    passed_delta: int
+    failed_delta: int
+    average_score_delta: float | None
+    cases: list[RegressionCaseOut]

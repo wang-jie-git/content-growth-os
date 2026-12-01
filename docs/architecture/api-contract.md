@@ -162,6 +162,13 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 - 运行时只加载 `enabled=true` 的绑定，按 `skill_key`、版本稳定排序后附在系统提示词中；实际加载的版本和哈希写入 `agent_task.input_json._skill_snapshot`。
 - `agent_versions.config_json.contract.skill_fingerprints` 记录启用 Skill 的版本与哈希；绑定启停或新的 Skill 版本会改变 Agent 版本指纹。离线评测严格使用快照中的 Skill 集合，当前绑定已漂移时返回 `422`，不会混用新绑定。
 
+### 跨版本回归比较（V1.1 Phase 7）
+
+- 比较对象必须是当前工作区内的两份 `succeeded` 评测记录，且 `case_count > 0`、`agent_version_id` 不同。同一运行、同一版本、运行中/失败、跨套件或 rubric/模型口径不一致一律 `422`，不会静默挑选最近两次。
+- 逐用例按 `case_key`、逐检查项按 `check` 对齐；状态为 `unchanged` / `improved` / `regressed` / `added` / `removed`（顶层汇总为 `unchanged` / `changed` / `regressed`）。任一检查项由通过变为失败即判该用例 `regressed`，不以平均分掩盖退化。
+- 响应包含双方不可变版本的 `fingerprint`、通过/失败差值与 `average_score_delta`，以及每个用例的检查项前后状态；用例哈希必须与固定套件一致，否则 `422`。
+- 该接口只读取已持久化结果，不重新调用 provider、不修改评测/版本、不写审计；`regressed` 是回归证据，不是部署或发布门禁。
+
 ## Agent 反馈（V1.1 Phase 3）
 
 | 方法 | 路径 | 说明 |
@@ -192,6 +199,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | POST | `/workspaces/{id}/agent-evaluations` | 对固定套件跑一次离线基线（`201`）；`editor+`；`agent_key`、`task_type`、`suite_key` |
 | GET | `/workspaces/{id}/agent-evaluations?agent_key=&task_type=&agent_version_id=&status=&limit=&offset=` | 评测记录，`total` 为筛选后真实条数；`viewer+` |
 | GET | `/workspaces/{id}/agent-evaluations/{evaluation_id}` | 评测详情，含逐用例 `case_results`；跨工作区 `404` |
+| GET | `/workspaces/{id}/agent-evaluations/{baseline_id}/compare/{candidate_id}` | V1.1 Phase 7：两次**不同 Agent 版本**、已成功、同 Agent/任务类型/套件 SHA/rubric/runner/provider/model 的离线评测比较；`viewer+`；只读，不构成晋升或部署门禁 |
 
 创建评测请求体：
 ```json

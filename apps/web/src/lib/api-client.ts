@@ -273,3 +273,41 @@ export type DirectorProposal = {
   workflow_template_sha256: string
   detail_url: string
 }
+export type RegressionStatus = 'unchanged' | 'changed' | 'regressed'
+export type RegressionCaseStatus = 'unchanged' | 'improved' | 'regressed' | 'added' | 'removed'
+export type RegressionCheckStatus = 'passed' | 'failed' | 'added' | 'removed'
+export type RegressionParticipant = {
+  evaluation_id: string
+  agent_version_id: string
+  version_label: string
+  fingerprint: string
+  passed_count: number
+  failed_count: number
+  case_count: number
+  average_score: number | null
+  finished_at: string | null
+}
+export type RegressionCase = {
+  case_key: string
+  status: RegressionCaseStatus
+  baseline_passed: boolean | null
+  candidate_passed: boolean | null
+  baseline_score: number | null
+  candidate_score: number | null
+  score_delta: number | null
+  checks: { check: string; baseline_status: RegressionCheckStatus | null; candidate_status: RegressionCheckStatus | null }[]
+}
+export type RegressionComparison = {
+  agent_key: string
+  task_type: string
+  suite_key: string
+  suite_sha256: string
+  rubric_version: string
+  status: RegressionStatus
+  baseline: RegressionParticipant
+  candidate: RegressionParticipant
+  passed_delta: number
+  failed_delta: number
+  average_score_delta: number | null
+  cases: RegressionCase[]
+}

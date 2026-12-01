@@ -441,6 +441,7 @@ def get_evaluation(db: Session, workspace_id: uuid.UUID, evaluation_id: uuid.UUI
 
 
 __all__ = [
+    "compare_evaluations",
     "execute_evaluation",
     "get_evaluation",
     "get_or_create_version",
@@ -449,3 +450,189 @@ __all__ = [
     "list_evaluations",
     "list_versions",
 ]
+
+
+_REGRESSION_IDENTITY_FIELDS = (
+    "agent_key",
+    "task_type",
+    "suite_key",
+    "suite_sha256",
+    "rubric_version",
+    "runner",
+    "provider",
+    "model",
+)
+
+
+def _check_status(passed: bool) -> str:
+    return "passed" if passed else "failed"
+
+
+def _case_status(
+    baseline: dict[str, Any] | None, candidate: dict[str, Any] | None
+) -> tuple[str, dict[str, dict[str, str | None]]]:
+    if baseline is None:
+        return "added", {
+            str(c["check"]): {"baseline": None, "candidate": _check_status(c["passed"])}
+            for c in (candidate or {}).get("checks") or []
+        }
+    if candidate is None:
+        return "removed", {
+            str(c["check"]): {"baseline": _check_status(c["passed"]), "candidate": None}
+            for c in baseline.get("checks") or []
+        }
+    base_checks = {
+        str(c["check"]): _check_status(c["passed"]) for c in baseline.get("checks") or []
+    }
+    cand_checks = {
+        str(c["check"]): _check_status(c["passed"]) for c in candidate.get("checks") or []
+    }
+    regressed = any(base_checks.get(key) == "passed" and cand_checks.get(key) == "failed" for key in base_checks)
+    improved = any(base_checks.get(key) == "failed" and cand_checks.get(key) == "passed" for key in base_checks)
+    if regressed:
+        status = "regressed"
+    elif improved:
+        status = "improved"
+    else:
+        status = "unchanged"
+    checks = {
+        key: {"baseline": base_checks.get(key), "candidate": cand_checks.get(key)}
+        for key in sorted(set(base_checks) | set(cand_checks))
+    }
+    return status, checks
+
+
+def compare_evaluations(
+    db: Session,
+    workspace_id: uuid.UUID,
+    baseline_id: uuid.UUID,
+    candidate_id: uuid.UUID,
+) -> dict[str, Any]:
+    """Return deterministic evidence for two completed runs of the same immutable suite.
+
+    This is a read-only comparison. It never changes evaluation/version state, never
+    resolves a model provider and never claims to be a deployment gate.
+    """
+    if baseline_id == candidate_id:
+        raise ValidationFailed("基线评测与对照评测必须是两次不同的运行")
+    baseline = get_evaluation(db, workspace_id, baseline_id)
+    candidate = get_evaluation(db, workspace_id, candidate_id)
+    for role, evaluation in (("baseline", baseline), ("candidate", candidate)):
+        if evaluation.status != "succeeded":
+            raise ValidationFailed(
+                f"{role} 评测不是已完成状态，不能比较",
+                details={"role": role, "evaluation_id": str(evaluation.id), "status": evaluation.status},
+            )
+        if evaluation.case_count <= 0:
+            raise ValidationFailed(
+                f"{role} 评测没有用例结果，不能比较",
+                details={"role": role, "evaluation_id": str(evaluation.id)},
+            )
+    for field in _REGRESSION_IDENTITY_FIELDS:
+        base_value = getattr(baseline, field)
+        cand_value = getattr(candidate, field)
+        if base_value != cand_value:
+            raise ValidationFailed(
+                f"两次评测的 {field} 不一致，不能比较",
+                details={"field": field, "baseline": base_value, "candidate": cand_value},
+            )
+    if baseline.agent_version_id == candidate.agent_version_id:
+        raise ValidationFailed(
+            "两次评测使用同一个不可变 Agent 版本；复现性检查不属于版本回归比较",
+            details={"agent_version_id": str(baseline.agent_version_id)},
+        )
+
+    suite = load_suite(baseline.suite_key)
+    if suite.sha256 != baseline.suite_sha256:
+        raise ValidationFailed(
+            "评测记录的套件 SHA 与当前已登记的不可变套件不一致，拒绝比较",
+            details={"recorded": baseline.suite_sha256, "current": suite.sha256},
+        )
+    expected_cases = {case.case_key: case.sha256 for case in suite.cases}
+
+    def indexed(evaluation: AgentEvaluation) -> dict[str, dict[str, Any]]:
+        indexed_cases: dict[str, dict[str, Any]] = {}
+        for result in evaluation.case_results or []:
+            case_key = result.get("case_key")
+            if not isinstance(case_key, str) or case_key in indexed_cases:
+                raise ValidationFailed(
+                    "评测记录包含缺失或重复的用例键，拒绝比较",
+                    details={"evaluation_id": str(evaluation.id), "case_key": case_key},
+                )
+            if expected_cases.get(case_key) != result.get("case_sha256"):
+                raise ValidationFailed(
+                    "评测用例哈希与固定套件不一致，拒绝比较",
+                    details={"evaluation_id": str(evaluation.id), "case_key": case_key},
+                )
+            indexed_cases[case_key] = result
+        return indexed_cases
+
+    base_cases = indexed(baseline)
+    cand_cases = indexed(candidate)
+    base_version = get_version(db, workspace_id, baseline.agent_version_id)
+    cand_version = get_version(db, workspace_id, candidate.agent_version_id)
+    case_comparisons: list[dict[str, Any]] = []
+    for case_key in sorted(set(base_cases) | set(cand_cases)):
+        base_case = base_cases.get(case_key)
+        cand_case = cand_cases.get(case_key)
+        status, checks = _case_status(base_case, cand_case)
+        base_score = base_case.get("score") if base_case is not None else None
+        cand_score = cand_case.get("score") if cand_case is not None else None
+        case_comparisons.append(
+            {
+                "case_key": case_key,
+                "status": status,
+                "baseline_passed": base_case.get("passed") if base_case is not None else None,
+                "candidate_passed": cand_case.get("passed") if cand_case is not None else None,
+                "baseline_score": base_score,
+                "candidate_score": cand_score,
+                "score_delta": (
+                    round(float(cand_score) - float(base_score), 2)
+                    if base_score is not None and cand_score is not None
+                    else None
+                ),
+                "checks": [
+                    {"check": key, "baseline_status": values["baseline"], "candidate_status": values["candidate"]}
+                    for key, values in checks.items()
+                ],
+            }
+        )
+
+    statuses = {case["status"] for case in case_comparisons}
+    overall = "regressed" if "regressed" in statuses else (
+        "changed" if statuses & {"improved", "added", "removed"} else "unchanged"
+    )
+    baseline_avg = float(baseline.average_score) if baseline.average_score is not None else None
+    candidate_avg = float(candidate.average_score) if candidate.average_score is not None else None
+
+    def participant(evaluation: AgentEvaluation, version: AgentVersion) -> dict[str, Any]:
+        return {
+            "evaluation_id": evaluation.id,
+            "agent_version_id": version.id,
+            "version_label": version.version_label,
+            "fingerprint": version.fingerprint,
+            "passed_count": evaluation.passed_count,
+            "failed_count": evaluation.failed_count,
+            "case_count": evaluation.case_count,
+            "average_score": float(evaluation.average_score) if evaluation.average_score is not None else None,
+            "finished_at": evaluation.finished_at,
+        }
+
+    return {
+        "agent_key": baseline.agent_key,
+        "task_type": baseline.task_type,
+        "suite_key": baseline.suite_key,
+        "suite_sha256": baseline.suite_sha256,
+        "rubric_version": baseline.rubric_version,
+        "status": overall,
+        "baseline": participant(baseline, base_version),
+        "candidate": participant(candidate, cand_version),
+        "passed_delta": candidate.passed_count - baseline.passed_count,
+        "failed_delta": candidate.failed_count - baseline.failed_count,
+        "average_score_delta": (
+            round(candidate_avg - baseline_avg, 2)
+            if baseline_avg is not None and candidate_avg is not None
+            else None
+        ),
+        "cases": case_comparisons,
+    }

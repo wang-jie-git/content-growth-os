@@ -36,3 +36,13 @@ describe('agent console helpers', () => {
     expect(html).not.toContain('新建 Skill 版本')
   })
 })
+
+describe('evaluation regression labels', () => {
+  it('calls the result evidence, never a deployment gate', async () => {
+    const { regressionSummaryText, regressionStatusLabel } = await import('../../lib/agent-console')
+    expect(regressionStatusLabel('regressed')).toBe('发现退化')
+    expect(regressionSummaryText({ status: 'regressed', cases: [{ status: 'regressed' }, { status: 'unchanged' }] }))
+      .toContain('不是部署门禁')
+    expect(regressionSummaryText({ status: 'unchanged', cases: [] })).toContain('不是部署门禁')
+  })
+})
