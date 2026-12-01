@@ -89,9 +89,7 @@ def test_project_strategies_and_pillars_are_paginated() -> None:
     for i in range(3):
         r = c["client"].post(f"{base}/strategies", json={"strategy_json": {"message": str(i)}}, headers=c["h"])
         assert r.status_code == 201, r.text
-        r = c["client"].post(
-            f"{base}/pillars", json={"key": f"pillar-{i}", "name": f"支柱 {i}", "priority": i}, headers=c["h"]
-        )
+        r = c["client"].post(f"{base}/pillars", json={"key": f"pillar-{i}", "name": f"支柱 {i}", "priority": i}, headers=c["h"])
         assert r.status_code == 201, r.text
 
     strategies = c["client"].get(f"{base}/strategies?limit=2&offset=0", headers=c["h"]).json()
@@ -174,3 +172,7 @@ def test_ai_tasks_accepts_offset() -> None:
     assert page.status_code == 200, page.text
     assert len(page.json()["items"]) == 1
     assert page.json()["total"] == 2
+
+    assert page.json()["next_cursor"] is None
+    second = c["client"].get(f"/api/v1/workspaces/{c['ws']}/ai-tasks?limit=1&offset=0", headers=c["h"]).json()
+    assert second["next_cursor"] == "1", "ai-tasks must advertise the next offset like every other list"

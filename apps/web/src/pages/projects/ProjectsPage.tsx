@@ -29,13 +29,16 @@ export function ProjectsPage() {
   const [objective, setObjective] = useState('leads')
   const [platform, setPlatform] = useState('shipinhao')
   const [metric, setMetric] = useState('')
+  const [offset, setOffset] = useState(0)
+  const pageSize = 20
 
   const projects = useQuery({
-    queryKey: ['projects', ws],
-    queryFn: () => request<Page<Project>>(`/api/v1/workspaces/${ws}/projects?limit=100`),
+    queryKey: ['projects', ws, offset],
+    queryFn: () => request<Page<Project>>(`/api/v1/workspaces/${ws}/projects`, { params: { limit: pageSize, offset } }),
   })
+  // The create form needs more than one page of brand options; list pagination is separate.
   const brands = useQuery({
-    queryKey: ['brands', ws],
+    queryKey: ['brands', ws, 'options'],
     queryFn: () => request<Page<BrandListItem>>(`/api/v1/workspaces/${ws}/brands?limit=100`),
   })
 
@@ -55,6 +58,7 @@ export function ProjectsPage() {
       setShowForm(false)
       setName('')
       setMetric('')
+      setOffset(0)
       void qc.invalidateQueries({ queryKey: ['projects', ws] })
     },
   })
@@ -169,6 +173,24 @@ export function ProjectsPage() {
           ))}
         </div>
       )}
+      {(projects.data?.total ?? 0) > pageSize ? (
+        <div className="mt-4 flex items-center justify-between text-[12px] text-fg-muted">
+          <span>共 {projects.data?.total} 个项目</span>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>
+              上一页
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!projects.data?.next_cursor}
+              onClick={() => setOffset(offset + pageSize)}
+            >
+              下一页
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

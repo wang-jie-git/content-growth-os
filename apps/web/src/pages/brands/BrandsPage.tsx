@@ -14,10 +14,13 @@ export function BrandsPage() {
   const [name, setName] = useState('')
   const [industry, setIndustry] = useState('')
   const [description, setDescription] = useState('')
+  const [offset, setOffset] = useState(0)
+  const pageSize = 20
 
   const brands = useQuery({
-    queryKey: ['brands', ws],
-    queryFn: () => request<Page<BrandListItem>>(`/api/v1/workspaces/${ws}/brands?limit=100`),
+    queryKey: ['brands', ws, offset],
+    queryFn: () =>
+      request<Page<BrandListItem>>(`/api/v1/workspaces/${ws}/brands`, { params: { limit: pageSize, offset } }),
   })
 
   const create = useMutation({
@@ -31,6 +34,7 @@ export function BrandsPage() {
       setName('')
       setIndustry('')
       setDescription('')
+      setOffset(0)
       void qc.invalidateQueries({ queryKey: ['brands', ws] })
     },
   })
@@ -127,6 +131,24 @@ export function BrandsPage() {
           })}
         </div>
       )}
+      {(brands.data?.total ?? 0) > pageSize ? (
+        <div className="mt-4 flex items-center justify-between text-[12px] text-fg-muted">
+          <span>共 {brands.data?.total} 个品牌</span>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>
+              上一页
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!brands.data?.next_cursor}
+              onClick={() => setOffset(offset + pageSize)}
+            >
+              下一页
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

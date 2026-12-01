@@ -13,13 +13,15 @@ export function AssetsPage() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all')
   const [status, setStatus] = useState<string | null>(null)
+  const [offset, setOffset] = useState(0)
+  const pageSize = 20
 
   const assets = useQuery({
-    queryKey: ['assets', ws, filter],
+    queryKey: ['assets', ws, filter, offset],
     queryFn: () =>
-      request<Page<Asset>>(
-        `/api/v1/workspaces/${ws}/assets?limit=100${filter === 'all' ? '' : `&asset_type=${filter}`}`,
-      ),
+      request<Page<Asset>>(`/api/v1/workspaces/${ws}/assets`, {
+        params: { limit: pageSize, offset, ...(filter === 'all' ? {} : { asset_type: filter }) },
+      }),
   })
 
   const upload = useMutation({
@@ -39,6 +41,7 @@ export function AssetsPage() {
     },
     onSuccess: (a) => {
       setStatus(`已上传：${a.filename}`)
+      setOffset(0)
       void qc.invalidateQueries({ queryKey: ['assets', ws] })
     },
     onError: (e) => setStatus(`上传失败：${(e as Error).message}`),
@@ -73,7 +76,10 @@ export function AssetsPage() {
         {FILTERS.map((f) => (
           <button
             key={f}
-            onClick={() => setFilter(f)}
+            onClick={() => {
+              setFilter(f)
+              setOffset(0)
+            }}
             className={
               filter === f
                 ? 'rounded-full border border-ember-500/50 px-3 py-1 text-mist-100'
@@ -105,6 +111,24 @@ export function AssetsPage() {
           ))}
         </div>
       )}
+      {(assets.data?.total ?? 0) > pageSize ? (
+        <div className="mt-4 flex items-center justify-between text-[12px] text-fg-muted">
+          <span>共 {assets.data?.total} 个素材</span>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>
+              上一页
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!assets.data?.next_cursor}
+              onClick={() => setOffset(offset + pageSize)}
+            >
+              下一页
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

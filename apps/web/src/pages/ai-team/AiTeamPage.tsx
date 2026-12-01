@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactElement } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
-import { Card, EmptyState, ErrorState, Skeleton, StatusPill, formatTime } from '../../components/ui/primitives'
+import { Button, Card, EmptyState, ErrorState, Skeleton, StatusPill, formatTime } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
 import { request, type AgentCard, type AiTask, type Page, type ToolCard } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
@@ -71,9 +71,14 @@ export function AiTeamPage() {
 
 function TaskList({ ws }: { ws: string }) {
   const [status, setStatus] = useState<string>('')
+  const [offset, setOffset] = useState(0)
+  const pageSize = 20
   const q = useQuery({
-    queryKey: ['tasks', ws, status],
-    queryFn: () => request<Page<AiTask>>(`/api/v1/workspaces/${ws}/ai-tasks?limit=50${status ? `&status=${status}` : ''}`),
+    queryKey: ['tasks', ws, status, offset],
+    queryFn: () =>
+      request<Page<AiTask>>(`/api/v1/workspaces/${ws}/ai-tasks`, {
+        params: { limit: pageSize, offset, ...(status ? { status } : {}) },
+      }),
     refetchInterval: (query) =>
       query.state.data?.items.some((t) => t.status === 'queued' || t.status === 'running') ? 2000 : false,
   })
@@ -84,7 +89,10 @@ function TaskList({ ws }: { ws: string }) {
         {['', 'queued', 'running', 'succeeded', 'failed', 'cancelled'].map((s) => (
           <button
             key={s || 'all'}
-            onClick={() => setStatus(s)}
+            onClick={() => {
+              setStatus(s)
+              setOffset(0)
+            }}
             className={cx('rounded-full border px-3 py-1', status === s ? 'border-ember-500/50 text-mist-100' : 'border-ink-700 text-fg-muted')}
           >
             {s ? taskStatusLabel(s) : '全部'}
@@ -135,6 +143,24 @@ function TaskList({ ws }: { ws: string }) {
           </table>
         </div>
       )}
+      {(q.data?.total ?? 0) > pageSize ? (
+        <div className="flex items-center justify-between text-[12px] text-fg-muted">
+          <span>共 {q.data?.total} 个任务</span>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>
+              上一页
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!q.data?.next_cursor}
+              onClick={() => setOffset(offset + pageSize)}
+            >
+              下一页
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

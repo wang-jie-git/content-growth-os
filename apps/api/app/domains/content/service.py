@@ -80,10 +80,20 @@ def current_version(db: Session, content: Content) -> ContentVersion | None:
     return db.get(ContentVersion, content.current_version_id)
 
 
-def list_versions(db: Session, content_id: uuid.UUID) -> list[ContentVersion]:
-    return list(
-        db.scalars(select(ContentVersion).where(ContentVersion.content_id == content_id).order_by(ContentVersion.version.desc()))
+def list_versions(db: Session, content_id: uuid.UUID, *, limit: int | None = None, offset: int = 0) -> list[ContentVersion]:
+    stmt = (
+        select(ContentVersion)
+        .where(ContentVersion.content_id == content_id)
+        .order_by(ContentVersion.version.desc())
+        .offset(offset)
     )
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    return list(db.scalars(stmt))
+
+
+def count_versions(db: Session, content_id: uuid.UUID) -> int:
+    return int(db.scalar(select(func.count()).select_from(ContentVersion).where(ContentVersion.content_id == content_id)) or 0)
 
 
 def previous_version(db: Session, content_id: uuid.UUID, version: ContentVersion) -> ContentVersion | None:

@@ -13,6 +13,7 @@ from app.ai.agent_registry import AGENTS
 from app.ai.schemas.base import to_json_schema
 from app.ai.tool_registry import TOOLS
 from app.api.envelopes import AiTaskAccepted, Page
+from app.api.pagination import Pagination
 from app.core.dependencies import DbSession, WsCtx
 from app.domains.ai_runtime import service, usage_service
 
@@ -198,7 +199,9 @@ def list_tasks(
         limit=limit,
         offset=offset,
     )
-    return Page(items=[TaskOut.model_validate(t) for t in items], total=total)
+    return Page(
+        items=[TaskOut.model_validate(t) for t in items], total=total, next_cursor=Pagination(limit, offset).next_cursor(total)
+    )
 
 
 @router.get("/workspaces/{workspace_id}/ai-tasks/stats")

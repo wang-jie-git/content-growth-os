@@ -30,6 +30,8 @@ export function AnalyticsPage() {
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [planId, setPlanId] = useState<string | null>(null)
+  const [insightOffset, setInsightOffset] = useState(0)
+  const insightPageSize = 20
 
   const projects = useQuery({
     queryKey: ['projects', ws],
@@ -49,9 +51,11 @@ export function AnalyticsPage() {
   })
 
   const insights = useQuery({
-    queryKey: ['insights', ws, projectId],
+    queryKey: ['insights', ws, projectId, insightOffset],
     queryFn: () =>
-      request<Page<Insight>>(`/api/v1/workspaces/${ws}/insights`, { params: { project_id: projectId || undefined, limit: 100 } }),
+      request<Page<Insight>>(`/api/v1/workspaces/${ws}/insights`, {
+        params: { project_id: projectId || undefined, limit: insightPageSize, offset: insightOffset },
+      }),
   })
 
   const upload = useMutation({
@@ -98,7 +102,7 @@ export function AnalyticsPage() {
   const approve = useMutation({
     mutationFn: (id: string) => request<unknown>(`/api/v1/workspaces/${ws}/plans/${id}/approve`, { method: 'POST' }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['insights', ws, projectId] })
+      void qc.invalidateQueries({ queryKey: ['insights', ws] })
       void qc.invalidateQueries({ queryKey: ['analytics', ws] })
     },
   })
@@ -108,7 +112,7 @@ export function AnalyticsPage() {
   const setStatus = useMutation({
     mutationFn: (p: { id: string; status: string }) =>
       request<Insight>(`/api/v1/workspaces/${ws}/insights/${p.id}/status`, { method: 'POST', body: { status: p.status } }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['insights', ws, projectId] }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['insights', ws] }),
   })
 
   const a = analytics.data
@@ -126,7 +130,10 @@ export function AnalyticsPage() {
       <Card className="mb-3 flex flex-wrap items-end gap-2 p-3">
         <label className="text-[12px] text-fg-muted">
           项目
-          <select className={select} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+          <select className={select} value={projectId} onChange={(e) => {
+              setProjectId(e.target.value)
+              setInsightOffset(0)
+            }}>
             <option value="">全部项目</option>
             {(projects.data?.items ?? []).map((p) => (
               <option key={p.id} value={p.id}>
@@ -355,7 +362,7 @@ export function AnalyticsPage() {
                 ws={ws}
                 insight={ins}
                 canEdit={canEdit}
-                onSaved={() => void qc.invalidateQueries({ queryKey: ['insights', ws, projectId] })}
+                onSaved={() => void qc.invalidateQueries({ queryKey: ['insights', ws] })}
                 statusButtons={['accepted', 'dismissed', 'applied'].map((status) => (
                   <button
                     key={status}
@@ -368,6 +375,29 @@ export function AnalyticsPage() {
               />
             </Card>
           ))}
+        </div>
+      ) : null}
+      {insights.data && insights.data.total > insightPageSize ? (
+        <div className="mt-4 flex items-center justify-between text-[12px] text-fg-muted">
+          <span>共 {insights.data.total} 条洞察</span>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={insightOffset === 0}
+              onClick={() => setInsightOffset(Math.max(0, insightOffset - insightPageSize))}
+            >
+              上一页
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!insights.data.next_cursor}
+              onClick={() => setInsightOffset(insightOffset + insightPageSize)}
+            >
+              下一页
+            </Button>
+          </div>
         </div>
       ) : null}
     </div>

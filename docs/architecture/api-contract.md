@@ -30,7 +30,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/workspaces/{id}/ai-tasks` | 创建任务；`Idempotency-Key` 头去重；`editor+` |
-| GET | `/workspaces/{id}/ai-tasks?status=&agent_key=&task_type=&limit=&offset=` | 任务列表（`agent_key`、`task_type`、`status` 可组合筛选；`total` 为筛选后真实条数） |
+| GET | `/workspaces/{id}/ai-tasks?status=&agent_key=&task_type=&limit=&offset=` | 任务列表（`agent_key`、`task_type`、`status` 可组合筛选；`total` 为筛选后真实条数；`next_cursor` 为下一页 offset） |
 | GET | `/workspaces/{id}/ai-tasks/stats` | 按状态计数 |
 | GET | `/workspaces/{id}/ai-tasks/{task_id}` | 任务详情 |
 | GET | `/workspaces/{id}/ai-tasks/{task_id}/runs` | 尝试记录（含上下文快照） |

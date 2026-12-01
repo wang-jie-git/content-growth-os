@@ -229,6 +229,16 @@ def test_versions_are_append_only_and_reset_review(content_ctx) -> None:
     keys = {i["key"] for i in diff["items"]}
     assert "script_sections" in keys and "voiceover" in keys
 
+    # Newest-first page: offset must be applied by the query, and total stays the
+    # full version count, not the page size.
+    first_page = c["client"].get(f"{base}/versions?limit=1&offset=0", headers=c["h"]).json()
+    assert first_page["total"] == 2
+    assert first_page["next_cursor"] == "1"
+    assert [v["version"] for v in first_page["items"]] == [2]
+    second_page = c["client"].get(f"{base}/versions?limit=1&offset=1", headers=c["h"]).json()
+    assert [v["version"] for v in second_page["items"]] == [1]
+    assert second_page["next_cursor"] is None
+
 
 def test_incomplete_script_cannot_move_to_review(content_ctx) -> None:
     c = content_ctx
@@ -275,15 +285,17 @@ def test_generate_script_targets_requested_content_not_newest(content_ctx) -> No
     base = f"/api/v1/workspaces/{c['ws']}"
 
     def _new_content(title: str) -> dict:
-        topic = c["client"].post(
-            f"{base}/projects/{c['pid']}/topics",
-            json={"title": title, "premise": title, "hook_idea": title},
-            headers=c["h"],
-        ).json()
+        topic = (
+            c["client"]
+            .post(
+                f"{base}/projects/{c['pid']}/topics",
+                json={"title": title, "premise": title, "hook_idea": title},
+                headers=c["h"],
+            )
+            .json()
+        )
         c["client"].post(f"{base}/topics/{topic['id']}/status", json={"status": "selected"}, headers=c["h"])
-        return c["client"].post(
-            f"{base}/topics/{topic['id']}/content", json={"title": title}, headers=c["h"]
-        ).json()
+        return c["client"].post(f"{base}/topics/{topic['id']}/content", json={"title": title}, headers=c["h"]).json()
 
     older = _new_content("先创建的旧内容")
     newest = _new_content("后创建的新内容")
@@ -309,11 +321,15 @@ def test_ai_action_targets_requested_content_and_creates_new_version(content_ctx
     base = f"/api/v1/workspaces/{c['ws']}"
 
     def _new_content(title: str) -> dict:
-        topic = c["client"].post(
-            f"{base}/projects/{c['pid']}/topics",
-            json={"title": title, "premise": title, "hook_idea": title},
-            headers=c["h"],
-        ).json()
+        topic = (
+            c["client"]
+            .post(
+                f"{base}/projects/{c['pid']}/topics",
+                json={"title": title, "premise": title, "hook_idea": title},
+                headers=c["h"],
+            )
+            .json()
+        )
         c["client"].post(f"{base}/topics/{topic['id']}/status", json={"status": "selected"}, headers=c["h"])
         return c["client"].post(f"{base}/topics/{topic['id']}/content", json={"title": title}, headers=c["h"]).json()
 
@@ -350,9 +366,7 @@ def test_ai_action_targets_requested_content_and_creates_new_version(content_ctx
     # The model must see the current script, not only the free-text instruction.
     assert task["input_json"]["_original_script"]["script_sections"] == GOOD_SCRIPT["script_sections"]
     runs = c["client"].get(f"{base}/ai-tasks/{task['id']}/runs", headers=c["h"]).json()["items"]
-    assert any(
-        sec["key"] == "content_script" and sec["status"] == "loaded" for sec in runs[0]["context_snapshot"]["sections"]
-    )
+    assert any(sec["key"] == "content_script" and sec["status"] == "loaded" for sec in runs[0]["context_snapshot"]["sections"])
 
     versions = c["client"].get(f"{older_base}/versions", headers=c["h"]).json()
     assert versions["total"] == 3

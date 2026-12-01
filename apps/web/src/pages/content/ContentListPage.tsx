@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Card, EmptyState, ErrorState, Skeleton, StatusPill } from '../../components/ui/primitives'
+import { Button, Card, EmptyState, ErrorState, Skeleton, StatusPill } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
@@ -13,13 +13,19 @@ const FILTERS = ['all', 'draft', 'ready', 'in_production', 'review', 'approved',
 export function ContentListPage() {
   const ws = useWorkspaceId()
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all')
+  const [offset, setOffset] = useState(0)
+  const pageSize = 20
   const contents = useQuery({
-    queryKey: ['contents', ws],
-    // 状态筛选在前端完成：先取完整列表，避免只对前 20 条做筛选。
-    queryFn: () => request<Page<Content>>(`/api/v1/workspaces/${ws}/contents?limit=100`),
+    queryKey: ['contents', ws, filter, offset],
+    // 状态过滤必须在服务端完成：前端过滤会让 total 和翻页都只覆盖当前页。
+    queryFn: () =>
+      request<Page<Content>>(`/api/v1/workspaces/${ws}/contents`, {
+        params: { limit: pageSize, offset, ...(filter === 'all' ? {} : { status: filter }) },
+      }),
   })
 
-  const items = (contents.data?.items ?? []).filter((c) => filter === 'all' || c.status === filter)
+  const items = contents.data?.items ?? []
+  const total = contents.data?.total ?? 0
 
   return (
     <div className="mx-auto max-w-5xl px-8 py-10">
@@ -70,6 +76,24 @@ export function ContentListPage() {
           ))}
         </div>
       )}
+      {total > pageSize ? (
+        <div className="mt-4 flex items-center justify-between text-[12px] text-fg-muted">
+          <span>共 {total} 条内容</span>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>
+              上一页
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!contents.data?.next_cursor}
+              onClick={() => setOffset(offset + pageSize)}
+            >
+              下一页
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

@@ -64,7 +64,7 @@ def get_content(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> ContentDeta
         content=ContentOut.model_validate(content),
         topic_title=topic.title if topic else None,
         current_version=VersionOut.model_validate(version) if version else None,
-        versions_count=len(service.list_versions(db, content.id)),
+        versions_count=service.count_versions(db, content.id),
         readiness=Readiness(**script_logic.completeness(version.content_json)) if version else None,
     )
 
@@ -92,10 +92,16 @@ def change_status(content_id: uuid.UUID, payload: ContentStatusIn, db: DbSession
 
 
 @router.get("/contents/{content_id}/versions", response_model=Page[VersionOut])
-def list_versions(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Page[VersionOut]:
+def list_versions(
+    content_id: uuid.UUID,
+    db: DbSession,
+    ctx: WsCtx,
+    page: Pagination = Depends(pagination),
+) -> Page[VersionOut]:
     service.get_content(db, ctx.workspace.id, content_id)
-    items = service.list_versions(db, content_id)
-    return Page(items=[VersionOut.model_validate(v) for v in items], total=len(items))
+    items = service.list_versions(db, content_id, limit=page.limit, offset=page.offset)
+    total = service.count_versions(db, content_id)
+    return Page(items=[VersionOut.model_validate(v) for v in items], total=total, next_cursor=page.next_cursor(total))
 
 
 @router.post("/contents/{content_id}/versions", response_model=VersionOut, status_code=status.HTTP_201_CREATED)
