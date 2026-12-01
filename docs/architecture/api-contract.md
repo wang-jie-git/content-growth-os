@@ -291,3 +291,12 @@ Usage rows expose `model_tier`, `agent_key`, `input_cost_usd` and `output_cost_u
 ### Cross-version trend timeline (V1.1 Phase 14, ADR-0015 supplement)
 
 Evaluation Center may render a read-only timeline over `GET /agent-evaluations` results, using the existing `GET /agent-evaluations/{baseline_id}/compare/{candidate_id}` endpoint for adjacent points. No new API or persistence is added. Timeline points must be limited to the workspace and the same agent/task type/suite SHA/rubric/runner/provider/model; same-version reruns are reproducibility points and are not cross-version comparisons. The timeline is offline regression evidence, not deployment gating, automatic rollback or promotion.
+
+## Workspace AI regression gate (V1.1 Phase 15, ADR-0021)
+
+| Method | Path | Role | Response |
+|---|---|---|---|
+| GET | `/api/v1/workspaces/{workspace_id}/ai-settings/regression-gate` | viewer+ | Current workspace regression-gate config, compare status/version context and `can_edit` |
+| PUT | `/api/v1/workspaces/{workspace_id}/ai-settings/regression-gate` | owner/admin | Persists `workspaces.settings.agent_regression_gate` and writes `workspace.agent_regression_gate.updated` |
+
+`PUT` body: `{"enabled":true,"agent_key":"content_strategist","baseline_evaluation_id":"...","candidate_evaluation_id":"..."}`. Empty `agent_key` means all Agents. Enabling requires two different evaluation IDs. The gate reuses the read-only `compare_evaluations()` result and only blocks Skill binding enable operations: `regressed` or unverifiable evidence returns `409 AGENT_REGRESSION_BLOCKED`, while `unchanged`/`changed` allows the binding. It does not block content tasks, deployment, promotion, or rollback.

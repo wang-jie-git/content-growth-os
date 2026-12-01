@@ -14,8 +14,9 @@ from sqlalchemy.orm import Session
 
 from app.ai.agent_registry import AGENTS, get_agent
 from app.ai.schemas.base import to_json_schema
-from app.core.errors import Conflict, NotFound, ValidationFailed
+from app.core.errors import Conflict, NotFound, RegressionBlocked, ValidationFailed
 from app.domains import audit
+from app.domains.identity.models import Workspace
 from app.domains.skills.catalog import (
     ALLOWED_OUTPUT_SCHEMAS,
     ALLOWED_SKILL_KEYS,
@@ -335,6 +336,24 @@ def create_binding(
 ) -> AgentSkillBinding:
     if agent_key not in AGENTS:
         raise ValidationFailed("未知 Agent", details={"agent_key": agent_key})
+    if enabled:
+        from app.domains.identity.agent_regression_gate import evaluate_binding_enable
+
+        workspace = db.get(Workspace, workspace_id)
+        gate = evaluate_binding_enable(
+            db,
+            workspace,
+            agent_key=agent_key,
+            actor_user_id=user_id,
+            entity_type="agent_skill_binding",
+            entity_id=None,
+            metadata={"skill_id": str(skill_id), "requested_enabled": True},
+        )
+        if not gate.allowed:
+            raise RegressionBlocked(
+                gate.reason,
+                details={"code": gate.details.get("code", "AGENT_REGRESSION_BLOCKED"), **gate.details},
+            )
     spec = get_agent(agent_key)
     skill = get_skill(db, workspace_id, skill_id)
     task_types = SKILL_COMPATIBLE_TASK_TYPES[skill.output_schema_name]
@@ -438,6 +457,24 @@ def set_binding_enabled(
     binding = get_binding(db, workspace_id, binding_id)
     if binding.enabled == enabled:
         return binding
+    if enabled:
+        from app.domains.identity.agent_regression_gate import evaluate_binding_enable
+
+        workspace = db.get(Workspace, workspace_id)
+        gate = evaluate_binding_enable(
+            db,
+            workspace,
+            agent_key=binding.agent_key,
+            actor_user_id=user_id,
+            entity_type="agent_skill_binding",
+            entity_id=binding.id,
+            metadata={"skill_id": str(binding.skill_id), "requested_enabled": True},
+        )
+        if not gate.allowed:
+            raise RegressionBlocked(
+            gate.reason,
+            details={"code": gate.details.get("code", "AGENT_REGRESSION_BLOCKED"), **gate.details},
+        )
     binding.enabled = enabled
     audit.record(
         db,

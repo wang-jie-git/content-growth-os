@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 MODEL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:/+@-]{0,119}$"
@@ -106,3 +108,33 @@ class AiRoutingOut(BaseModel):
     agent_overrides: dict[str, AgentRoutingOverride]
     agent_routing: dict[str, AgentRoutingOut]
     can_edit: bool
+
+
+class AgentRegressionGateConfig(BaseModel):
+    """Conservative enable gate for Skill bindings; no deployment or rollback authority."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    agent_key: str | None = Field(default=None, min_length=1, max_length=64)
+    baseline_evaluation_id: uuid.UUID | None = None
+    candidate_evaluation_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def _valid_when_enabled(self) -> AgentRegressionGateConfig:
+        if self.enabled and (self.baseline_evaluation_id is None or self.candidate_evaluation_id is None):
+            raise ValueError("启用自动回归拦截时必须配置基线与对照评测")
+        if (
+            self.baseline_evaluation_id is not None
+            and self.candidate_evaluation_id is not None
+            and self.baseline_evaluation_id == self.candidate_evaluation_id
+        ):
+            raise ValueError("基线与对照评测必须不同")
+        return self
+
+
+class AgentRegressionGateOut(AgentRegressionGateConfig):
+    can_edit: bool
+    baseline_version_id: uuid.UUID | None = None
+    candidate_version_id: uuid.UUID | None = None
+    last_status: str | None = None

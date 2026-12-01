@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.core.dependencies import DbSession, WsCtx
 from app.core.errors import Forbidden, NotFound, ValidationFailed
 from app.domains import audit
+from app.domains.identity.agent_regression_gate import describe_gate, resolve_gate
 from app.domains.identity.ai_budget import resolve_budget
 from app.domains.identity.model_routing import (
     MODEL_TIERS,
@@ -22,6 +23,8 @@ from app.domains.identity.model_routing import (
     resolve_routing,
 )
 from app.domains.identity.model_routing_schemas import (
+    AgentRegressionGateConfig,
+    AgentRegressionGateOut,
     AgentRoutingOut,
     AiBudgetConfig,
     AiBudgetOut,
@@ -86,6 +89,40 @@ def get_budget(ctx: WsCtx) -> AiBudgetOut:
         max_cost_usd=float(budget.max_cost_usd) if budget.max_cost_usd is not None else None,
         can_edit=ctx.role in ("owner", "admin"),
     )
+
+
+@router.get("/workspaces/{workspace_id}/ai-settings/regression-gate", response_model=AgentRegressionGateOut)
+def get_regression_gate(db: DbSession, ctx: WsCtx) -> AgentRegressionGateOut:
+    config, last_status, baseline_version_id, candidate_version_id = describe_gate(db, ctx.workspace)
+    return AgentRegressionGateOut(
+        **config.model_dump(),
+        can_edit=ctx.role in ("owner", "admin"),
+        baseline_version_id=baseline_version_id,
+        candidate_version_id=candidate_version_id,
+        last_status=last_status,
+    )
+
+
+@router.put("/workspaces/{workspace_id}/ai-settings/regression-gate", response_model=AgentRegressionGateOut)
+def put_regression_gate(payload: AgentRegressionGateConfig, db: DbSession, ctx: WsCtx) -> AgentRegressionGateOut:
+    if ctx.role not in ("owner", "admin"):
+        raise Forbidden("只有 owner/admin 可以修改自动回归拦截策略")
+    current = dict(ctx.workspace.settings or {})
+    old = resolve_gate(ctx.workspace)
+    current["agent_regression_gate"] = payload.model_dump(mode="json")
+    ctx.workspace.settings = current
+    audit.record(
+        db,
+        workspace_id=ctx.workspace.id,
+        action="workspace.agent_regression_gate.updated",
+        entity_type="workspace",
+        entity_id=ctx.workspace.id,
+        actor_user_id=ctx.user.id,
+        metadata={"from": old.model_dump(mode="json"), "to": payload.model_dump(mode="json")},
+    )
+    db.commit()
+    db.refresh(ctx.workspace)
+    return get_regression_gate(db, ctx)
 
 
 @router.put("/workspaces/{workspace_id}/ai-settings/budget", response_model=AiBudgetOut)

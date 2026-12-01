@@ -57,13 +57,22 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def validation_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        def serializable(error: dict) -> dict:
+            cleaned = dict(error)
+            ctx = cleaned.get("ctx")
+            if isinstance(ctx, dict):
+                cleaned["ctx"] = {
+                    key: (str(value) if isinstance(value, Exception) else value) for key, value in ctx.items()
+                }
+            return cleaned
+
         return JSONResponse(
             status_code=422,
             content={
                 "error": {
                     "code": "VALIDATION_ERROR",
                     "message": "请求参数校验失败",
-                    "details": {"errors": exc.errors()[:10]},
+                    "details": {"errors": [serializable(error) for error in exc.errors()[:10]]},
                 }
             },
         )

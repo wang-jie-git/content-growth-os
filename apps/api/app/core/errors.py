@@ -62,6 +62,11 @@ class BudgetExceeded(AppError):
     code = "AI_BUDGET_EXCEEDED"
 
 
+class RegressionBlocked(AppError):
+    status_code = 409
+    code = "AGENT_REGRESSION_BLOCKED"
+
+
 class AgentToolDenied(AppError):
     status_code = 403
     code = "AGENT_TOOL_DENIED"

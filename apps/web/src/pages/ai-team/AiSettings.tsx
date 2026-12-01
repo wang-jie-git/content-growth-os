@@ -15,6 +15,12 @@ import {
   routingSummary,
   type AiRouting,
 } from '../../lib/ai-routing'
+import {
+  regressionGateBody,
+  regressionGateForm,
+  regressionGateSummary,
+  type AiRegressionGate,
+} from '../../lib/ai-regression-gate'
 import { useAuth } from '../../lib/auth'
 
 export function AiSettings({ ws }: { ws: string }) {
@@ -33,6 +39,10 @@ export function AiSettings({ ws }: { ws: string }) {
     queryKey: ['ai-budget', ws],
     queryFn: () => request<AiBudget>(`/api/v1/workspaces/${ws}/ai-settings/budget`),
   })
+  const gate = useQuery({
+    queryKey: ['ai-regression-gate', ws],
+    queryFn: () => request<AiRegressionGate>(`/api/v1/workspaces/${ws}/ai-settings/regression-gate`),
+  })
   const [draft, setDraft] = useState<ReturnType<typeof routingForm>>(routingForm(undefined))
   const [loadedRevision, setLoadedRevision] = useState<string | null>(null)
   const serverRevision = routing.data ? JSON.stringify(routingForm(routing.data)) : null
@@ -50,6 +60,15 @@ export function AiSettings({ ws }: { ws: string }) {
     setBudgetRevision(budgetServerRevision)
     setBudgetDraft(budgetForm(budget.data))
   }
+  const [gateDraft, setGateDraft] = useState<ReturnType<typeof regressionGateForm>>(
+    regressionGateForm(undefined),
+  )
+  const [gateRevision, setGateRevision] = useState<string | null>(null)
+  const gateServerRevision = gate.data ? JSON.stringify(regressionGateForm(gate.data)) : null
+  if (gateServerRevision && gateServerRevision !== gateRevision) {
+    setGateRevision(gateServerRevision)
+    setGateDraft(regressionGateForm(gate.data))
+  }
 
   const save = useMutation({
     mutationFn: () =>
@@ -59,6 +78,16 @@ export function AiSettings({ ws }: { ws: string }) {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['ai-routing', ws] })
+    },
+  })
+  const saveGate = useMutation({
+    mutationFn: () =>
+      request<AiRegressionGate>(`/api/v1/workspaces/${ws}/ai-settings/regression-gate`, {
+        method: 'PUT',
+        body: regressionGateBody(gateDraft),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['ai-regression-gate', ws] })
     },
   })
   const saveBudget = useMutation({
@@ -77,10 +106,11 @@ export function AiSettings({ ws }: { ws: string }) {
     },
   })
 
-  if (routing.isLoading || budget.isLoading) return <Skeleton className="h-40" />
+  if (routing.isLoading || budget.isLoading || gate.isLoading) return <Skeleton className="h-40" />
   if (routing.isError) return <ErrorState error={routing.error} onRetry={() => void routing.refetch()} />
   if (budget.isError) return <ErrorState error={budget.error} onRetry={() => void budget.refetch()} />
-  if (!routing.data || !budget.data) return null
+  if (gate.isError) return <ErrorState error={gate.error} onRetry={() => void gate.refetch()} />
+  if (!routing.data || !budget.data || !gate.data) return null
   const data = routing.data
 
   return (
@@ -297,6 +327,105 @@ export function AiSettings({ ws }: { ws: string }) {
           ) : null}
           {saveBudget.isSuccess ? <span className="text-[12.5px] text-moss-400">已保存，预算闸门将拦截新任务</span> : null}
           {saveBudget.isError ? <span className="text-[12.5px] text-ember-400">{(saveBudget.error as Error).message}</span> : null}
+        </div>
+      </Card>
+
+      <Card className="p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h3 className="font-display text-[15px] text-mist-100">自动回归拦截</h3>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">
+              复用离线回归比较证据，只在启用 Skill 绑定时做保守拦截：regressed 或证据不可核实会拒绝启用。
+              它不拦截内容任务、不自动回滚、不自动晋升、不部署，也不是线上质量评价。
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full border border-ink-700 px-2.5 py-1 text-[11.5px] text-mist-300">
+            {regressionGateSummary(gate.data)}
+          </span>
+        </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <Field label="启用自动回归拦截">
+            <select
+              aria-label="启用自动回归拦截"
+              className={inputClass}
+              value={gateDraft.enabled ? 'true' : 'false'}
+              onChange={(e) => setGateDraft({ ...gateDraft, enabled: e.target.value === 'true' })}
+              disabled={!canEdit}
+            >
+              <option value="false">关闭</option>
+              <option value="true">启用</option>
+            </select>
+          </Field>
+          <Field label="适用 Agent" hint="留空表示所有 Agent；只影响 Skill 绑定启用">
+            <select
+              aria-label="适用 Agent"
+              className={inputClass}
+              value={gateDraft.agent_key ?? ''}
+              onChange={(e) => setGateDraft({ ...gateDraft, agent_key: e.target.value || null })}
+              disabled={!canEdit}
+            >
+              <option value="">所有 Agent</option>
+              {(agents.data?.items ?? []).map((agent) => (
+                <option key={agent.agent_key} value={agent.agent_key}>
+                  {agent.name} ({agent.agent_key})
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="基线评测 ID" hint="同一 Agent、同一任务类型与同一套件的已完成评测">
+            <input
+              className={inputClass}
+              value={gateDraft.baseline_evaluation_id ?? ''}
+              onChange={(e) =>
+                setGateDraft({ ...gateDraft, baseline_evaluation_id: e.target.value || null })
+              }
+              disabled={!canEdit}
+              placeholder="uuid"
+            />
+          </Field>
+          <Field label="对照评测 ID" hint="与基线口径一致；启用时基线和对照不能相同">
+            <input
+              className={inputClass}
+              value={gateDraft.candidate_evaluation_id ?? ''}
+              onChange={(e) =>
+                setGateDraft({ ...gateDraft, candidate_evaluation_id: e.target.value || null })
+              }
+              disabled={!canEdit}
+              placeholder="uuid"
+            />
+          </Field>
+        </div>
+        <div className="mt-3 grid gap-2 text-[12.5px] md:grid-cols-3">
+          <div className="flex justify-between border-b border-ink-800 pb-1.5">
+            <dt className="text-fg-muted">上次比较</dt>
+            <dd className="text-mist-200">{gate.data.last_status ?? '—'}</dd>
+          </div>
+          <div className="flex justify-between border-b border-ink-800 pb-1.5">
+            <dt className="text-fg-muted">基线版本</dt>
+            <dd className="max-w-[60%] truncate font-mono text-mist-200" title={gate.data.baseline_version_id ?? ''}>
+              {gate.data.baseline_version_id ?? '—'}
+            </dd>
+          </div>
+          <div className="flex justify-between border-b border-ink-800 pb-1.5">
+            <dt className="text-fg-muted">对照版本</dt>
+            <dd className="max-w-[60%] truncate font-mono text-mist-200" title={gate.data.candidate_version_id ?? ''}>
+              {gate.data.candidate_version_id ?? '—'}
+            </dd>
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button
+            onClick={() => saveGate.mutate()}
+            disabled={!canEdit || saveGate.isPending || (gateDraft.enabled && (!gateDraft.baseline_evaluation_id || !gateDraft.candidate_evaluation_id))}
+          >
+            {saveGate.isPending ? '保存中…' : '保存回归拦截'}
+          </Button>
+          {!canEdit ? <span className="text-[12px] text-fg-muted">只有 owner/admin 可修改</span> : null}
+          {gateDraft.enabled && (!gateDraft.baseline_evaluation_id || !gateDraft.candidate_evaluation_id) ? (
+            <span className="text-[12px] text-ember-400">启用时必须填写基线与对照评测 ID</span>
+          ) : null}
+          {saveGate.isSuccess ? <span className="text-[12.5px] text-moss-400">已保存，新启用的匹配 Skill 绑定将受拦截</span> : null}
+          {saveGate.isError ? <span className="text-[12.5px] text-ember-400">{(saveGate.error as Error).message}</span> : null}
         </div>
       </Card>
 
