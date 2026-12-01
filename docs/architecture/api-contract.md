@@ -86,6 +86,38 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 
 响应字段：`taken_at`；`active_projects[]`（`planning/active/paused`，最多 6 项）；`week{start,published,upcoming_publishes}`（工作区时区周一至周日）；`pipeline`（尚未有发布记录的未归档内容按状态计数）；`post_review`（已有发布记录的内容按 `published/analyzed` 计数）；`next_actions[]`（`overdue_publish` / `needs_review` / `in_production` / `publish_preparation`，含 `content_id`、`title`、`at`）；`recent_contents[]`（最近更新 6 条；`latest_metric_views` 仅来自关联发布记录的单条指标，账号级导出不归因于内容，无单条指标为 `null`）；`insight`（最新的 `new` 洞察，含 `title`、`confidence`、`project_id`，没有则为 `null`）。视图权限为 `viewer+`。
 
+## 版本化 Agent Skills（V1.1 Phase 2，仅后端）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/workspaces/{id}/agent-skill-catalog` | 蓝图 §27.5 登记的全部 Skill 键（当前 25 个）；`viewer+` |
+| GET | `/workspaces/{id}/agent-skills?skill_key=&limit=&offset=` | 工作区内的 Skill 版本，按 `skill_key`、版本倒序；`viewer+` |
+| POST | `/workspaces/{id}/agent-skills` | 创建一个不可变 Skill 版本（`201`）；`admin+` |
+| GET | `/workspaces/{id}/agent-skills/{skill_id}` | Skill 完整契约（指令、schema、rubric、示例）；跨工作区 `404` |
+| GET | `/workspaces/{id}/agent-skill-bindings?agent_key=&limit=&offset=` | Agent 的 Skill 允许列表；`viewer+` |
+| POST | `/workspaces/{id}/agent-skill-bindings` | 绑定一个 Skill 版本到已注册 Agent（`201`）；`admin+` |
+| PATCH | `/workspaces/{id}/agent-skill-bindings/{binding_id}` | 只修改 `enabled`；`admin+`；跨工作区 `404` |
+
+创建 Skill 请求体示例：
+```json
+{
+  "skill_key": "hook-pattern-analysis",
+  "version": 1,
+  "title": "钩子模式分析",
+  "instruction": "先写一句可验证的钩子，再给三段方法。",
+  "output_schema_name": "script",
+  "input_schema": {"type": "object", "properties": {"topic": {"type": "string"}}},
+  "rubric": {"must": ["钩子具体", "不使用空泛口号"], "reject": ["编造数字"]},
+  "examples": [{"input": {"topic": "通勤裤"}, "note": "只示意输入"}]
+}
+```
+
+- `output_schema_name` 只能是 `content_strategy`、`topic_batch`、`script`、`script_review`，其 JSON Schema 由服务端按已注册 Pydantic 输出生成；客户端不能提供或覆盖哈希，`content_sha256` 由服务端计算。
+- 同一 `(workspace_id, skill_key, version)` 已存在时返回 `409`；修改内容必须创建新版本。未登记键、未知 schema、代码/`$ref` 扩展、HTML 注入片段或客户端 `content_sha256` 返回 `422`。
+- 绑定要求 Agent 存在，且 Skill 输出 schema 与 Agent 的任务类型兼容；不兼容或未知 Agent 返回 `422`，跨工作区 Skill 返回 `404`，重复绑定返回 `409`。绑定不会改变 Agent 的工具、上下文、预算、审批或内容状态。
+- 运行时只加载 `enabled=true` 的绑定，按 `skill_key`、版本稳定排序后附在系统提示词中；实际加载的版本和哈希写入 `agent_task.input_json._skill_snapshot`。
+- `agent_versions.config_json.contract.skill_fingerprints` 记录启用 Skill 的版本与哈希；绑定启停或新的 Skill 版本会改变 Agent 版本指纹。离线评测严格使用快照中的 Skill 集合，当前绑定已漂移时返回 `422`，不会混用新绑定。
+
 ## Agent 版本与离线评测（V1.1 Phase 1）
 
 | 方法 | 路径 | 说明 |

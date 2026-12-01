@@ -16,6 +16,7 @@ from app.api.v1.endpoints import (
     projects,
     publishing,
     reviews,
+    skills,
     topics,
     workspaces,
 )
@@ -30,6 +31,7 @@ api_router.include_router(projects.router)
 api_router.include_router(topics.router)
 api_router.include_router(content.router)
 api_router.include_router(evals.router)
+api_router.include_router(skills.router)
 api_router.include_router(reviews.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(production.router)

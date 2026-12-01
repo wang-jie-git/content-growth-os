@@ -57,7 +57,14 @@ V1.0 保留以下能力：
 - 内置固定套件 `v1/strategy_generate`、`v1/script_review`，评分 rubric 为 `deterministic-schema-v1`；persist 套件 SHA-256 与逐用例哈希。
 - API：套件目录、版本列表/详情、评测创建/列表/详情（详见 `docs/architecture/api-contract.md`）。
 - 该基线验证 prompt、schema、上下文装配与夹具输出的确定性回归，**不衡量真实模型质量，不审批内容**。版本对比的前端与跨版本基线 UI 仍属后续工作。
-- Phase 1 未交付：Evaluation Center UI、live-model 评测、LLM-as-judge、Skills、反馈模型、动态编排与 23-Agent 扩展。
+- Phase 1 未交付：Evaluation Center UI、live-model 评测、LLM-as-judge、反馈模型、动态编排与 23-Agent 扩展。
+
+**V1.1 Phase 2 — 版本化 Skills：后端已落地，尚未交付 UI。**
+
+- 按 ADR-0009 迁移 `0545aa4af170` 新增 `agent_skills`、`agent_skill_bindings`；Skill 版本不可变，哈希由服务端计算，绑定为 Agent 的 Skill 允许列表。
+- API：目录、Skill 创建/列表/详情、绑定创建/列表/启停；`admin+` 写入、`viewer+` 读取，全部工作区隔离（详见 `docs/architecture/api-contract.md`）。
+- 运行时只加载启用绑定，任务记录 `_skill_snapshot`；启用 Skill 的键、版本与哈希进入 `agent_versions` 指纹，离线评测按版本快照复核绑定。
+- 该阶段未交付 Skills Library UI、Skill 市场、任意插件/MCP、独立 live-model 评测、反馈闭环或动态编排；Skill 不授予工具或业务写入权限，不能审批/发布内容。
 
 ## 验收门槛
 

@@ -1,6 +1,6 @@
 # ADR-0009：版本化 Agent Skills 的范围与绑定模型
 
-- 状态：Accepted
+- 状态：Accepted（Phase 2 后端已实施，见实施记录）
 - 日期：2026-12-01
 - 影响范围：Agent 合同、Skill 持久化、Agent 版本指纹、离线评测、AI 任务记录
 - 相关文档：`docs/BLUEPRINT-V1.0.md` §27.5 / §27.14、`docs/decisions/ADR-0008-agent-native-v1.1-scope.md`、`docs/architecture/api-contract.md`
@@ -62,6 +62,14 @@ Phase 1 已交付不可变 `agent_versions` 和可复现的离线评测。如果
 - Agent 自主安装/扩展 Skill、动态调用其他 Agent、Plan-and-Execute、Revision Loop、Workflow H。
 - Skill 授予工具或业务写入权限、Skill 输出直接落业务实体、Skill 自动审批/发布。
 - Feedback 闭环与自动优化、23-Agent 团队扩展。
+
+## 实施记录（2026-12-01）
+
+- 迁移 `0545aa4af170` 新增 `agent_skills`、`agent_skill_bindings`；`alembic check` 无待生成变更。
+- 已实现 Skill 目录、创建/列表/详情、绑定创建/列表/启停 API；`admin+` 写、`viewer+` 读，跨工作区不可见。
+- 运行时和离线评测使用同一受控 Skill 提示装配；任务记录 `_skill_snapshot`，版本指纹记录 `skill_fingerprints`。
+- 自动化测试覆盖版本冲突、服务端哈希、权限、工作区隔离、启停、运行时快照、版本指纹和绑定漂移拒绝。
+- **尚未交付**：Skills Library UI、Skill 独立评测套件、Skill 市场、任意插件/MCP、live-model 质量结论。当前证据只证明确定性离线回归与权限边界。
 
 ## 验收门槛
 

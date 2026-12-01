@@ -217,8 +217,15 @@ class TaskRunner:
         )
         run.context_snapshot = ctx.to_snapshot()
 
+        # Skills are server-owned prompt guidance loaded only through enabled bindings.
+        # They are appended after the fixed prompt and before any user data; they cannot
+        # change tools, schemas, budgets or content state.
+        from app.domains.skills import service as skill_service
+
+        loaded_skills = skill_service.enabled_skills(self.db, task.workspace_id, spec.key)
         system_prompt = get_prompt(task.task_type, spec.prompt_version)
-        full_system = PRODUCT_RULES + "\n\n" + system_prompt
+        full_system = PRODUCT_RULES + "\n\n" + system_prompt + skill_service.skills_prompt(loaded_skills)
+        task.input_json = {**task.input_json, "_skill_snapshot": skill_service.skill_snapshot(loaded_skills)}
         user_prompt = ctx.render_user_prompt(instruction)
         run.prompt_text = user_prompt
 

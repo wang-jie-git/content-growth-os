@@ -38,6 +38,7 @@ from app.domains.evals.suite import (
     score_output,
 )
 from app.domains.identity.models import User, Workspace, WorkspaceMember
+from app.domains.skills import service as skill_service
 
 RUNNER = "offline_mock"
 PROVIDER = "mock"
@@ -93,6 +94,9 @@ def get_or_create_version(
     spec, schema, json_schema, prompt = _contract(task_type)
     if spec.key != agent_key:
         raise ValidationFailed(f"Agent {agent_key} 不支持任务类型 {task_type}；应为 {spec.key}")
+    # This column is the exact *base* prompt hash. The Skill contribution is versioned
+    # separately in ``config_json.contract.skill_fingerprints`` (and the combined system
+    # prompt is rebuilt from those immutable versions at run time).
     prompt_sha = hashlib.sha256(prompt.encode()).hexdigest()
     schema_sha = _sha256_json(json_schema)
     config = {
@@ -110,7 +114,10 @@ def get_or_create_version(
         "max_tokens": spec.max_tokens,
         "human_review_policy": spec.human_review_policy,
         "prohibited_actions": list(spec.prohibited_actions),
+        "skill_fingerprints": [],
     }
+    loaded_skills = skill_service.enabled_skills(db, workspace_id, spec.key)
+    config["skill_fingerprints"] = skill_service.fingerprint_rows(loaded_skills)
     config_sha = _sha256_json(config)
     fingerprint = _sha256_json(
         {"agent_key": spec.key, "task_type": task_type, "version": spec.version, "config_sha256": config_sha}
@@ -127,7 +134,9 @@ def get_or_create_version(
         workspace_id=workspace_id,
         agent_key=spec.key,
         task_type=task_type,
-        version_label=f"{spec.version}/{spec.prompt_version}",
+        version_label=(
+            f"{spec.version}/{spec.prompt_version}+skills" if loaded_skills else f"{spec.version}/{spec.prompt_version}"
+        ),
         prompt_version=spec.prompt_version,
         prompt_sha256=prompt_sha,
         output_schema_name=config["output_schema_name"],
@@ -249,6 +258,22 @@ def _run_cases(
         spec, schema, _, prompt = _contract(version.task_type)
         if hashlib.sha256(prompt.encode()).hexdigest() != version.prompt_sha256:
             raise ValidationFailed("版本快照的 prompt 已与当前注册表不一致，请用新版本重新评测")
+        # Evaluate exactly the Skills recorded in the snapshot, not whatever happens to be
+        # enabled now. Bindings are checked against the recorded fingerprints.
+        snapshot_rows = (version.config_json.get("contract") or {}).get("skill_fingerprints") or []
+        expected_skills = [
+            {
+                "skill_id": row["skill_id"],
+                "skill_key": row["skill_key"],
+                "version": row["version"],
+                "content_sha256": row["content_sha256"],
+            }
+            for row in snapshot_rows
+        ]
+        current_skills = [s.fingerprint() for s in skill_service.enabled_skills(db, evaluation.workspace_id, spec.key)]
+        if current_skills != expected_skills:
+            raise ValidationFailed("版本快照的 Skill 绑定已变化，请用新版本重新评测")
+        loaded_skills = skill_service.enabled_skills(db, evaluation.workspace_id, spec.key)
         json_schema = to_json_schema(schema)
         if _sha256_json(json_schema) != version.output_schema_sha256:
             raise ValidationFailed("版本快照的 schema 已与当前注册表不一致，请用新版本重新评测")
@@ -291,7 +316,7 @@ def _run_cases(
             )
             user_prompt = ctx.render_user_prompt(case.instruction)
             result = provider.generate_structured(
-                system=PRODUCT_RULES + "\n\n" + prompt,
+                system=PRODUCT_RULES + "\n\n" + prompt + skill_service.skills_prompt(loaded_skills),
                 user=user_prompt,
                 json_schema=json_schema,
                 model=MODEL,
