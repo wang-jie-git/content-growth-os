@@ -230,6 +230,10 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | `/workspaces/{id}/insights` | `project_id` `status_filter` |
 | `/workspaces/{id}/metrics` | `project_id` `platform` `date_from` `date_to` |
 
+资产 `upload-url` 可提交 `tags`、`source`、`usage_rights_notes`、`content_id`、`project_id`；
+完成确认使用 `POST /workspaces/{id}/assets/{asset_id}/complete`，前端资产中心已走通
+`upload-url → PUT → complete` 三步流。
+
 除已标注外，以上列表均接受 `limit`/`offset`。内部聚合（分析概览、增长复盘、发布就绪检查、AI 上下文）不套用页面大小，而是读取其所需的完整或明确上限集合。
 
 ## 经验库（ADR-0016）

@@ -122,12 +122,15 @@ def test_asset_upload_roundtrip(ctx) -> None:
                 "size_bytes": 4,
                 "content_id": c["content"]["id"],
                 "tags": ["cover", "封面"],
+                "usage_rights_notes": "自有拍摄，可商用",
             },
             headers=c["h"],
         )
         .json()
     )
     asset_id = created["asset"]["id"]
+    assert created["asset"]["tags"] == ["cover", "封面"]
+    assert created["asset"]["usage_rights_notes"] == "自有拍摄，可商用"
 
     # complete before upload must fail: no fabricated success
     early = c["client"].post(f"{base}/assets/{asset_id}/complete", headers=c["h"])

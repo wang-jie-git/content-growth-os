@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { Button, Card, EmptyState, ErrorState, Skeleton } from '../../components/ui/primitives'
+import { Button, Card, EmptyState, ErrorState, Field, Skeleton, inputClass } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
 import { ASSET_TYPE_LABELS, formatBytes, type Asset } from '../../lib/publishing-types'
@@ -14,6 +14,9 @@ export function AssetsPage() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all')
   const [status, setStatus] = useState<string | null>(null)
   const [offset, setOffset] = useState(0)
+  const [file, setFile] = useState<File | null>(null)
+  const [tags, setTags] = useState('')
+  const [rights, setRights] = useState('')
   const pageSize = 20
 
   const assets = useQuery({
@@ -25,22 +28,35 @@ export function AssetsPage() {
   })
 
   const upload = useMutation({
-    mutationFn: async (file: File) => {
+    mutationFn: async (selected: File) => {
       // 1) ask for a signed URL, 2) PUT the bytes, 3) confirm — same flow S3 would use.
       const created = await request<{ asset: Asset; upload_url: string; method: string }>(
         `/api/v1/workspaces/${ws}/assets/upload-url`,
         {
           method: 'POST',
-          body: { filename: file.name, mime_type: file.type, size_bytes: file.size, tags: [] },
+          body: {
+            filename: selected.name,
+            mime_type: selected.type,
+            size_bytes: selected.size,
+            tags: tags
+              .split(/[,，]/)
+              .map((tag) => tag.trim())
+              .filter(Boolean),
+            usage_rights_notes: rights.trim() || null,
+          },
         },
       )
-      const put = await fetch(created.upload_url, { method: created.method, body: file })
+      const put = await fetch(created.upload_url, { method: created.method, body: selected })
       if (!put.ok) throw new Error(`上传失败（${put.status}）`)
       await request(`/api/v1/workspaces/${ws}/assets/${created.asset.id}/complete`, { method: 'POST' })
       return created.asset
     },
     onSuccess: (a) => {
       setStatus(`已上传：${a.filename}`)
+      setFile(null)
+      setTags('')
+      setRights('')
+      if (fileRef.current) fileRef.current.value = ''
       setOffset(0)
       void qc.invalidateQueries({ queryKey: ['assets', ws] })
     },
@@ -59,18 +75,32 @@ export function AssetsPage() {
             ref={fileRef}
             type="file"
             className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) upload.mutate(f)
-            }}
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
-          <Button onClick={() => fileRef.current?.click()} loading={upload.isPending}>
-            上传素材
-          </Button>
+          <Button onClick={() => fileRef.current?.click()}>{file ? '换一个文件' : '选择文件'}</Button>
         </div>
       </header>
 
       {status ? <p className="mb-3 text-[12.5px] text-mist-300">{status}</p> : null}
+      {file ? (
+        <Card className="mb-4 p-4">
+          <p className="mb-3 truncate text-[13px] text-mist-100">待上传：{file.name}</p>
+          <div className="grid gap-3 md:grid-cols-2">
+            <Field label="标签" hint="逗号分隔，之后可以按标签检索">
+              <input className={inputClass} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="封面, 秋冬, 通勤" />
+            </Field>
+            <Field label="使用权/备注" hint="例如：自有拍摄，可商用；或模特授权期限">
+              <input className={inputClass} value={rights} onChange={(e) => setRights(e.target.value)} placeholder="自有拍摄，可商用" />
+            </Field>
+          </div>
+          <div className="mt-3 flex items-center gap-3">
+            <Button onClick={() => upload.mutate(file)} loading={upload.isPending}>
+              上传素材
+            </Button>
+            {upload.isError ? <span className="text-[12.5px] text-ember-400">{(upload.error as Error).message}</span> : null}
+          </div>
+        </Card>
+      ) : null}
 
       <div className="mb-4 flex gap-2 text-[12.5px]">
         {FILTERS.map((f) => (
