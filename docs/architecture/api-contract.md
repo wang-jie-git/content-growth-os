@@ -79,6 +79,21 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 ```
 `decision` 允许值：`approved` `needs_revision` `rejected`；`review_type` 允许值：`brand` `quality` `factuality` `safety` `user`；`score` 为 `0–5`（可选）；`findings` 最多 50 条字符串。
 
+## 工作流模板与人工返修（V1.1 Phase 4A）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/workspaces/{id}/plans/{plan_id}` | 计划详情；含 `workflow_template` 摘要与只读 `revision_suggestion`；`viewer+` |
+| POST | `/workspaces/{id}/plans/{plan_id}/revisions` | 按最新审核结论人工发起一轮返修（`200`）；`editor+`；请求体 `{"note": "可选，最多 1000 字"}`；不可返修返回 `409` |
+
+- `plan.workflow_template_id`、`plan.workflow_template_sha256` 与 `workflow_template{id,workflow_key,version,content_sha256,source}` 标识计划创建时绑定的不可变快照。模板在工作区内按内容 SHA 复用；执行前模板缺失、哈希不一致或拓扑非法时拒绝继续，不回退到最新代码模板。
+- 模板只能由服务端已登记的 `WORKFLOWS` 快照产生；客户端不能提交或覆盖模板 ID、SHA、步骤。Phase 4A 不提供模板上传、拓扑编辑或拓扑生成 API。
+- `revision_suggestion` 字段：`eligible`、`verdict`（`pass/revise/block/pending`）、`rounds_used`、`max_rounds`（当前为 `3`）、`next_round`、`reason`、`content_id`、`content_status`、`latest_revision_node`、`latest_revision_node_id`。
+- 仅当计划已 `succeeded`、最新审核结论为 `revise`、审核针对当前脚本版本、内容仍可编辑且未达上限时 `eligible=true`。`block/pass`、内容已批准/发布、审核后有新版本、上一轮返修尚未重新质检或达到上限时均为 `false`，并在 `reason` 说明原因。
+- 返修是**人工批准动作**：一次调用向已结束的计划追加一个 `script_action` 节点，并要求 `script_writer` 产出新脚本版本；计划目标和 `content_id` 不变。返修产出仍是 `draft`，不会批准、发布或跳过审核。
+- 同一审核结论只能发起一次返修；重复请求返回 `409`。当前**不会自动重跑审核**，返修后必须重新质检新版本才能进入下一轮；最多 3 轮。用户 `note` 只写入审计，不进入模型指令；模型仅接收服务端审核证据。
+- 该能力不包含 Director 动态规划、自动 Revision Loop、Workflow H 或 23-Agent 完整团队；这些仍属 V1.1+ 路线（见 ADR-0008 / ADR-0011）。
+
 ## 工作台（Phase 10）
 | 方法 | 路径 | 说明 |
 |---|---|---|
