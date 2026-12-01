@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, NotFound
@@ -38,6 +38,32 @@ def scope_filter(workspace_id: uuid.UUID, *, brand_id: uuid.UUID | None, project
     return (KnowledgeItem.workspace_id == workspace_id) & or_(*clauses)
 
 
+def _item_filters(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    brand_id: uuid.UUID | None,
+    project_id: uuid.UUID | None,
+    status: str | None,
+    category: str | None,
+    include_children: bool,
+) -> list[Any]:
+    if include_children and (brand_id or project_id):
+        brand_id = brand_id or resolve_brand(db, project_id)
+        clauses: list[Any] = [scope_filter(workspace_id, brand_id=brand_id, project_id=project_id)]
+    else:
+        clauses = [KnowledgeItem.workspace_id == workspace_id]
+        if brand_id:
+            clauses.append((KnowledgeItem.scope_type == "brand") & (KnowledgeItem.scope_id == brand_id))
+        elif project_id:
+            clauses.append((KnowledgeItem.scope_type == "project") & (KnowledgeItem.scope_id == project_id))
+    if status:
+        clauses.append(KnowledgeItem.status == status)
+    if category:
+        clauses.append(KnowledgeItem.category == category)
+    return clauses
+
+
 def list_items(
     db: Session,
     workspace_id: uuid.UUID,
@@ -47,21 +73,48 @@ def list_items(
     status: str | None = None,
     category: str | None = None,
     include_children: bool = True,
+    limit: int = 20,
+    offset: int = 0,
 ) -> list[KnowledgeItem]:
-    if include_children and (brand_id or project_id):
-        brand_id = brand_id or resolve_brand(db, project_id)
-        stmt = select(KnowledgeItem).where(scope_filter(workspace_id, brand_id=brand_id, project_id=project_id))
-    else:
-        stmt = select(KnowledgeItem).where(KnowledgeItem.workspace_id == workspace_id)
-        if brand_id:
-            stmt = stmt.where((KnowledgeItem.scope_type == "brand") & (KnowledgeItem.scope_id == brand_id))
-        elif project_id:
-            stmt = stmt.where((KnowledgeItem.scope_type == "project") & (KnowledgeItem.scope_id == project_id))
-    if status:
-        stmt = stmt.where(KnowledgeItem.status == status)
-    if category:
-        stmt = stmt.where(KnowledgeItem.category == category)
-    return list(db.scalars(stmt.order_by(KnowledgeItem.created_at.desc())))
+    filters = _item_filters(
+        db,
+        workspace_id,
+        brand_id=brand_id,
+        project_id=project_id,
+        status=status,
+        category=category,
+        include_children=include_children,
+    )
+    stmt = (
+        select(KnowledgeItem)
+        .where(*filters)
+        .order_by(KnowledgeItem.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(stmt))
+
+
+def count_items(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    brand_id: uuid.UUID | None = None,
+    project_id: uuid.UUID | None = None,
+    status: str | None = None,
+    category: str | None = None,
+    include_children: bool = True,
+) -> int:
+    filters = _item_filters(
+        db,
+        workspace_id,
+        brand_id=brand_id,
+        project_id=project_id,
+        status=status,
+        category=category,
+        include_children=include_children,
+    )
+    return int(db.scalar(select(func.count()).select_from(KnowledgeItem).where(*filters)) or 0)
 
 
 def get_item(db: Session, workspace_id: uuid.UUID, item_id: uuid.UUID) -> KnowledgeItem:

@@ -34,7 +34,7 @@ def load_project_section(db: Session, workspace_id: uuid.UUID, project_id: uuid.
         return None
     ctx = strategy_context(db, project)
     approved = current_strategy(db, project.id)
-    pillars = list_pillars(db, workspace_id, project.id)
+    pillars = list_pillars(db, workspace_id, project.id, limit=100)
     return {
         "project": ctx["project"],
         "approved_strategy": approved.strategy_json if approved else None,

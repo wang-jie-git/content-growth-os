@@ -18,7 +18,7 @@ export function AssetsPage() {
     queryKey: ['assets', ws, filter],
     queryFn: () =>
       request<Page<Asset>>(
-        `/api/v1/workspaces/${ws}/assets${filter === 'all' ? '' : `?asset_type=${filter}`}`,
+        `/api/v1/workspaces/${ws}/assets?limit=100${filter === 'all' ? '' : `&asset_type=${filter}`}`,
       ),
   })
 

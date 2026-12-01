@@ -33,7 +33,7 @@ export function AnalyticsPage() {
 
   const projects = useQuery({
     queryKey: ['projects', ws],
-    queryFn: () => request<Page<{ id: string; name: string }>>(`/api/v1/workspaces/${ws}/projects`),
+    queryFn: () => request<Page<{ id: string; name: string }>>(`/api/v1/workspaces/${ws}/projects?limit=100`),
   })
 
   const filterParams = {
@@ -51,7 +51,7 @@ export function AnalyticsPage() {
   const insights = useQuery({
     queryKey: ['insights', ws, projectId],
     queryFn: () =>
-      request<Page<Insight>>(`/api/v1/workspaces/${ws}/insights`, { params: { project_id: projectId || undefined } }),
+      request<Page<Insight>>(`/api/v1/workspaces/${ws}/insights`, { params: { project_id: projectId || undefined, limit: 100 } }),
   })
 
   const upload = useMutation({

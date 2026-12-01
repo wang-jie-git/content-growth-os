@@ -149,8 +149,11 @@ def list_tasks(
     status_filter: Annotated[str | None, Query(alias="status")] = None,
     agent_key: str | None = None,
     limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ) -> Page[TaskOut]:
-    items, total = service.list_tasks(db, workspace_id=ctx.workspace.id, status=status_filter, agent_key=agent_key, limit=limit)
+    items, total = service.list_tasks(
+        db, workspace_id=ctx.workspace.id, status=status_filter, agent_key=agent_key, limit=limit, offset=offset
+    )
     return Page(items=[TaskOut.model_validate(t) for t in items], total=total)
 
 

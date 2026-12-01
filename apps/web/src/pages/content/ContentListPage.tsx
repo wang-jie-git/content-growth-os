@@ -15,7 +15,8 @@ export function ContentListPage() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all')
   const contents = useQuery({
     queryKey: ['contents', ws],
-    queryFn: () => request<Page<Content>>(`/api/v1/workspaces/${ws}/contents`),
+    // 状态筛选在前端完成：先取完整列表，避免只对前 20 条做筛选。
+    queryFn: () => request<Page<Content>>(`/api/v1/workspaces/${ws}/contents?limit=100`),
   })
 
   const items = (contents.data?.items ?? []).filter((c) => filter === 'all' || c.status === filter)

@@ -136,6 +136,7 @@ def list_tasks(
     status: str | None = None,
     agent_key: str | None = None,
     limit: int = 20,
+    offset: int = 0,
 ) -> tuple[list[AgentTask], int]:
     stmt: Select = select(AgentTask).where(AgentTask.workspace_id == workspace_id)
     count_stmt = select(func.count()).select_from(AgentTask).where(AgentTask.workspace_id == workspace_id)
@@ -146,7 +147,7 @@ def list_tasks(
         stmt = stmt.where(AgentTask.agent_key == agent_key)
         count_stmt = count_stmt.where(AgentTask.agent_key == agent_key)
     total = db.scalar(count_stmt) or 0
-    items = list(db.scalars(stmt.order_by(AgentTask.created_at.desc()).limit(limit)))
+    items = list(db.scalars(stmt.order_by(AgentTask.created_at.desc()).limit(limit).offset(offset)))
     return items, int(total)
 
 

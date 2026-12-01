@@ -39,15 +39,39 @@ def get_content(db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID) -> 
     return content
 
 
-def list_contents(
-    db: Session, workspace_id: uuid.UUID, *, project_id: uuid.UUID | None = None, status: str | None = None
-) -> list[Content]:
-    stmt = select(Content).where(Content.workspace_id == workspace_id)
+def _content_filters(workspace_id: uuid.UUID, project_id: uuid.UUID | None, status: str | None) -> list[Any]:
+    clauses: list[Any] = [Content.workspace_id == workspace_id]
     if project_id:
-        stmt = stmt.where(Content.project_id == project_id)
+        clauses.append(Content.project_id == project_id)
     if status:
-        stmt = stmt.where(Content.status == status)
-    return list(db.scalars(stmt.order_by(Content.created_at.desc())))
+        clauses.append(Content.status == status)
+    return clauses
+
+
+def list_contents(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    project_id: uuid.UUID | None = None,
+    status: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[Content]:
+    stmt = (
+        select(Content)
+        .where(*_content_filters(workspace_id, project_id, status))
+        .order_by(Content.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(stmt))
+
+
+def count_contents(
+    db: Session, workspace_id: uuid.UUID, *, project_id: uuid.UUID | None = None, status: str | None = None
+) -> int:
+    filters = _content_filters(workspace_id, project_id, status)
+    return int(db.scalar(select(func.count()).select_from(Content).where(*filters)) or 0)
 
 
 def current_version(db: Session, content: Content) -> ContentVersion | None:

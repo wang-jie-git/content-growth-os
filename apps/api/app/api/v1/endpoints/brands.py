@@ -6,9 +6,10 @@ import json
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
 from app.api.envelopes import AiTaskAccepted, Page
+from app.api.pagination import Pagination, pagination
 from app.core.dependencies import DbSession, WsCtx
 from app.domains.ai_runtime import service as ai_service
 from app.domains.brands import dna as dna_logic
@@ -34,8 +35,14 @@ router = APIRouter(prefix="/workspaces/{workspace_id}/brands", tags=["brands"])
 
 
 @router.get("", response_model=Page[BrandListItem])
-def list_brands(db: DbSession, ctx: WsCtx, include_archived: bool = False) -> Page[BrandListItem]:
-    brands = service.list_brands(db, ctx.workspace.id, include_archived)
+def list_brands(
+    db: DbSession,
+    ctx: WsCtx,
+    page: Pagination = Depends(pagination),
+    include_archived: bool = False,
+) -> Page[BrandListItem]:
+    brands = service.list_brands(db, ctx.workspace.id, include_archived, limit=page.limit, offset=page.offset)
+    total = service.count_brands(db, ctx.workspace.id, include_archived)
     items: list[BrandListItem] = []
     for b in brands:
         current = service.current_profile(db, b.id)
@@ -50,7 +57,7 @@ def list_brands(db: DbSession, ctx: WsCtx, include_archived: bool = False) -> Pa
                 essential_missing=(source.completeness or {}).get("essential_missing", []) if source else [],
             )
         )
-    return Page(items=items, total=len(items))
+    return Page(items=items, total=total, next_cursor=page.next_cursor(total))
 
 
 @router.post("", response_model=BrandOut, status_code=status.HTTP_201_CREATED)

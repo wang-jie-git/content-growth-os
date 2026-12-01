@@ -6,13 +6,15 @@ import uuid
 from datetime import UTC, date, datetime
 from typing import Any
 
-from fastapi import APIRouter, File, UploadFile, status
+from fastapi import APIRouter, Depends, File, UploadFile, status
 
 from app.api.envelopes import Page
+from app.api.pagination import Pagination, pagination
 from app.core.dependencies import DbSession, WsCtx
 from app.core.errors import Conflict, ValidationFailed
 from app.domains.insights import service
 from app.domains.insights.schemas import (
+    InsightCreate,
     InsightIn,
     InsightOut,
     InsightPatch,
@@ -29,15 +31,16 @@ router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["insights"])
 def list_metrics(
     db: DbSession,
     ctx: WsCtx,
+    page: Pagination = Depends(pagination),
     project_id: uuid.UUID | None = None,
     platform: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> Page[MetricOut]:
-    items = service.list_metrics(
-        db, ctx.workspace.id, project_id=project_id, platform=platform, date_from=date_from, date_to=date_to
-    )
-    return Page(items=[MetricOut.model_validate(m) for m in items], total=len(items))
+    filters = {"project_id": project_id, "platform": platform, "date_from": date_from, "date_to": date_to}
+    items = service.list_metrics(db, ctx.workspace.id, **filters, limit=page.limit, offset=page.offset)
+    total = service.count_metrics(db, ctx.workspace.id, **filters)
+    return Page(items=[MetricOut.model_validate(m) for m in items], total=total, next_cursor=page.next_cursor(total))
 
 
 @router.post("/metrics/manual", response_model=ManualMetricOut, status_code=status.HTTP_201_CREATED)
@@ -145,10 +148,33 @@ def create_growth_review(project_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> An
 
 @router.get("/insights", response_model=Page[InsightOut])
 def list_insights(
-    db: DbSession, ctx: WsCtx, project_id: uuid.UUID | None = None, status_filter: str | None = None
+    db: DbSession,
+    ctx: WsCtx,
+    page: Pagination = Depends(pagination),
+    project_id: uuid.UUID | None = None,
+    status_filter: str | None = None,
 ) -> Page[InsightOut]:
-    items = service.list_insights(db, ctx.workspace.id, project_id=project_id, status=status_filter)
-    return Page(items=[InsightOut.model_validate(i) for i in items], total=len(items))
+    items = service.list_insights(
+        db, ctx.workspace.id, project_id=project_id, status=status_filter, limit=page.limit, offset=page.offset
+    )
+    total = service.count_insights(db, ctx.workspace.id, project_id=project_id, status=status_filter)
+    return Page(items=[InsightOut.model_validate(i) for i in items], total=total, next_cursor=page.next_cursor(total))
+
+
+@router.post("/insights", response_model=InsightOut, status_code=status.HTTP_201_CREATED)
+def create_insight(payload: InsightCreate, db: DbSession, ctx: WsCtx) -> InsightOut:
+    """Record an observation with its evidence. It starts as `new`; humans decide its status."""
+    ctx.require("editor")
+    item = service.save_insight(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        project_id=payload.project_id,
+        content_id=payload.content_id,
+        payload=payload.model_dump(exclude={"project_id", "content_id", "source_metrics_ids"}),
+        source_metrics_ids=payload.source_metrics_ids,
+    )
+    return InsightOut.model_validate(item)
 
 
 @router.patch("/insights/{insight_id}", response_model=InsightOut)

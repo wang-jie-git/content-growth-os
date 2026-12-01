@@ -5,9 +5,10 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
 from app.api.envelopes import Page
+from app.api.pagination import Pagination, pagination
 from app.core.dependencies import DbSession, WsCtx
 from app.core.errors import Conflict
 from app.domains.knowledge import service
@@ -20,15 +21,26 @@ router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["knowledge"])
 def list_knowledge(
     db: DbSession,
     ctx: WsCtx,
+    page: Pagination = Depends(pagination),
     brand_id: uuid.UUID | None = None,
     project_id: uuid.UUID | None = None,
     status_filter: str | None = None,
     category: str | None = None,
 ) -> Page[KnowledgeOut]:
     items = service.list_items(
+        db,
+        ctx.workspace.id,
+        brand_id=brand_id,
+        project_id=project_id,
+        status=status_filter,
+        category=category,
+        limit=page.limit,
+        offset=page.offset,
+    )
+    total = service.count_items(
         db, ctx.workspace.id, brand_id=brand_id, project_id=project_id, status=status_filter, category=category
     )
-    return Page(items=[KnowledgeOut.model_validate(i) for i in items], total=len(items))
+    return Page(items=[KnowledgeOut.model_validate(i) for i in items], total=total, next_cursor=page.next_cursor(total))
 
 
 @router.post("/knowledge", response_model=KnowledgeOut, status_code=status.HTTP_201_CREATED)
@@ -88,7 +100,7 @@ def extract_knowledge(project_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Any:
     ctx.require("editor")
     from app.domains.insights import service as insights_service
 
-    rows = insights_service.list_insights(db, ctx.workspace.id, project_id=project_id)
+    rows = insights_service.list_insights(db, ctx.workspace.id, project_id=project_id, limit=100)
     reviewable = [r for r in rows if r.status in ("accepted", "applied")]
     if not reviewable:
         raise Conflict("还没有被采纳的洞察：经验需要建立在已验证的结论上")

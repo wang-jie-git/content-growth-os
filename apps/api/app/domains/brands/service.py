@@ -41,11 +41,35 @@ def get_brand(db: Session, workspace_id: uuid.UUID, brand_id: uuid.UUID) -> Bran
     return brand
 
 
-def list_brands(db: Session, workspace_id: uuid.UUID, include_archived: bool = False) -> list[Brand]:
-    stmt = select(Brand).where(Brand.workspace_id == workspace_id)
+def _brand_filters(workspace_id: uuid.UUID, include_archived: bool) -> list[Any]:
+    clauses: list[Any] = [Brand.workspace_id == workspace_id]
     if not include_archived:
-        stmt = stmt.where(Brand.status == "active")
-    return list(db.scalars(stmt.order_by(Brand.created_at.desc())))
+        clauses.append(Brand.status == "active")
+    return clauses
+
+
+def list_brands(
+    db: Session,
+    workspace_id: uuid.UUID,
+    include_archived: bool = False,
+    *,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[Brand]:
+    stmt = (
+        select(Brand)
+        .where(*_brand_filters(workspace_id, include_archived))
+        .order_by(Brand.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(stmt))
+
+
+def count_brands(db: Session, workspace_id: uuid.UUID, include_archived: bool = False) -> int:
+    return int(
+        db.scalar(select(func.count()).select_from(Brand).where(*_brand_filters(workspace_id, include_archived))) or 0
+    )
 
 
 def create_brand(

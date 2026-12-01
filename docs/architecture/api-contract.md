@@ -4,6 +4,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 
 ## 响应约定
 - 列表：`{"items": [...], "next_cursor": null, "total": n}`
+- 分页：所有列表统一接受 `limit`（默认 20、最大 100）与 `offset`（默认 0、最小 0）；`total` 是筛选后的真实条数，`next_cursor` 是下一页的 `offset` 字符串，最后一页为 `null`。超出范围返回 `422`。前端需要完整集合做本地筛选时显式请求 `limit=100`，并在数据超过 100 条时改用服务端筛选/分页。
 - 错误：`{"error": {"code": "...", "message": "...", "details": {}}}`
 - 长任务：`202 {"task_id","status","poll_url"}`
 
@@ -27,7 +28,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/workspaces/{id}/ai-tasks` | 创建任务；`Idempotency-Key` 头去重；`editor+` |
-| GET | `/workspaces/{id}/ai-tasks?status=&agent_key=&limit=` | 任务列表 |
+| GET | `/workspaces/{id}/ai-tasks?status=&agent_key=&limit=&offset=` | 任务列表（`total` 为筛选后真实条数） |
 | GET | `/workspaces/{id}/ai-tasks/stats` | 按状态计数 |
 | GET | `/workspaces/{id}/ai-tasks/{task_id}` | 任务详情 |
 | GET | `/workspaces/{id}/ai-tasks/{task_id}/runs` | 尝试记录（含上下文快照） |
@@ -62,13 +63,31 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 
 响应字段：`taken_at`；`active_projects[]`（`planning/active/paused`，最多 6 项）；`week{start,published,upcoming_publishes}`（工作区时区周一至周日）；`pipeline`（尚未有发布记录的未归档内容按状态计数）；`post_review`（已有发布记录的内容按 `published/analyzed` 计数）；`next_actions[]`（`overdue_publish` / `needs_review` / `in_production` / `publish_preparation`，含 `content_id`、`title`、`at`）；`recent_contents[]`（最近更新 6 条；`latest_metric_views` 仅来自关联发布记录的单条指标，账号级导出不归因于内容，无单条指标为 `null`）；`insight`（最新的 `new` 洞察，含 `title`、`confidence`、`project_id`，没有则为 `null`）。视图权限为 `viewer+`。
 
+## 列表分页（蓝图 §9）
+| 路径 | 筛选参数 |
+|---|---|
+| `/workspaces/{id}/brands` | `include_archived` |
+| `/workspaces/{id}/projects` | `brand_id` |
+| `/workspaces/{id}/projects/{project_id}/strategies` | — |
+| `/workspaces/{id}/projects/{project_id}/pillars` | `include_archived` |
+| `/workspaces/{id}/contents` | `project_id` `status_filter` |
+| `/workspaces/{id}/assets` | `asset_type` `project_id` `content_id` `q` |
+| `/workspaces/{id}/publish-records` | `content_id` |
+| `/workspaces/{id}/knowledge` | `brand_id` `project_id` `status_filter` `category` |
+| `/workspaces/{id}/insights` | `project_id` `status_filter` |
+| `/workspaces/{id}/metrics` | `project_id` `platform` `date_from` `date_to` |
+
+除已标注外，以上列表均接受 `limit`/`offset`。内部聚合（分析概览、增长复盘、发布就绪检查、AI 上下文）不套用页面大小，而是读取其所需的完整或明确上限集合。
+
 ## 增长分析（Phase 8）
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/workspaces/{id}/metrics/manual` | 手工录入单条内容指标（`201`）；必须关联本工作区的发布记录；平台必须与发布记录一致；同内容+日期+平台+`manual` 覆盖，遗漏字段清空；`editor+`；至少一项数值 |
 | GET | `/workspaces/{id}/analytics/overview?project_id=&platform=&date_from=&date_to=` | 指标汇总、序列、充分性 + `published_contents`（已发布内容及其最近单条指标）；日期为闭区间；开始晚于结束 `422` |
 | GET | `/workspaces/{id}/analytics?…` | 同上聚合，不含已发布内容列表；支持相同筛选参数 |
-| GET | `/workspaces/{id}/metrics?project_id=&platform=&date_from=&date_to=` | 原始指标列表 |
+| GET | `/workspaces/{id}/metrics?project_id=&platform=&date_from=&date_to=&limit=&offset=` | 原始指标列表（分页） |
+| POST | `/workspaces/{id}/insights` | 手工记录一条带证据的洞察（`201`，初始 `new`）；`project_id`/`content_id` 可选且必须属于当前工作区；`editor+` |
+| GET | `/workspaces/{id}/insights?project_id=&status_filter=&limit=&offset=` | 洞察列表（分页，`total` 为筛选后真实条数） |
 | PATCH | `/workspaces/{id}/insights/{insight_id}` | 人工修订洞察：`title` `facts` `hypotheses` `recommendations` `confidence(low/medium/high)`；不含 `status`；写审计 `insight.edited`；`editor+` |
 | POST | `/workspaces/{id}/insights/{id}/status` | 接受/忽略/落地，人工状态决策 |
 

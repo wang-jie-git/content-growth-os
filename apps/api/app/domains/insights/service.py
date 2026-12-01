@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, NotFound, ValidationFailed
@@ -17,6 +17,26 @@ from app.domains.insights.models import INSIGHT_STATUSES, Insight
 from app.domains.publishing.models import ContentMetric, PublishingRecord
 
 
+def _metric_filters(
+    workspace_id: uuid.UUID,
+    *,
+    project_id: uuid.UUID | None,
+    platform: str | None,
+    date_from: date | None,
+    date_to: date | None,
+) -> list[Any]:
+    clauses: list[Any] = [ContentMetric.workspace_id == workspace_id]
+    if project_id:
+        clauses.append(ContentMetric.project_id == project_id)
+    if platform:
+        clauses.append(ContentMetric.platform == platform)
+    if date_from:
+        clauses.append(ContentMetric.metric_date >= date_from)
+    if date_to:
+        clauses.append(ContentMetric.metric_date <= date_to)
+    return clauses
+
+
 def list_metrics(
     db: Session,
     workspace_id: uuid.UUID,
@@ -25,17 +45,35 @@ def list_metrics(
     platform: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    limit: int = 20,
+    offset: int = 0,
 ) -> list[ContentMetric]:
-    stmt = select(ContentMetric).where(ContentMetric.workspace_id == workspace_id)
-    if project_id:
-        stmt = stmt.where(ContentMetric.project_id == project_id)
-    if platform:
-        stmt = stmt.where(ContentMetric.platform == platform)
-    if date_from:
-        stmt = stmt.where(ContentMetric.metric_date >= date_from)
-    if date_to:
-        stmt = stmt.where(ContentMetric.metric_date <= date_to)
-    return list(db.scalars(stmt.order_by(ContentMetric.metric_date.desc().nullslast())))
+    filters = _metric_filters(
+        workspace_id, project_id=project_id, platform=platform, date_from=date_from, date_to=date_to
+    )
+    stmt = (
+        select(ContentMetric)
+        .where(*filters)
+        .order_by(ContentMetric.metric_date.desc().nullslast())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(stmt))
+
+
+def count_metrics(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    project_id: uuid.UUID | None = None,
+    platform: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> int:
+    filters = _metric_filters(
+        workspace_id, project_id=project_id, platform=platform, date_from=date_from, date_to=date_to
+    )
+    return int(db.scalar(select(func.count()).select_from(ContentMetric).where(*filters)) or 0)
 
 
 def _metric_dict(metric: ContentMetric | None) -> dict[str, Any] | None:
@@ -279,7 +317,9 @@ def analytics(
 ) -> dict[str, Any]:
     if date_from and date_to and date_from > date_to:
         raise ValidationFailed("开始日期不能晚于结束日期")
-    rows = list_metrics(db, workspace_id, project_id=project_id, platform=platform, date_from=date_from, date_to=date_to)
+    rows = list_metrics(
+        db, workspace_id, project_id=project_id, platform=platform, date_from=date_from, date_to=date_to, limit=100_000
+    )
     parsed = [
         metrics_logic.MetricRow(
             metric_date=r.metric_date,
@@ -374,15 +414,43 @@ def published_contents(
 
 
 # ------------------------------------------------------------------ insights
-def list_insights(
-    db: Session, workspace_id: uuid.UUID, *, project_id: uuid.UUID | None = None, status: str | None = None
-) -> list[Insight]:
-    stmt = select(Insight).where(Insight.workspace_id == workspace_id)
+def _insight_filters(workspace_id: uuid.UUID, project_id: uuid.UUID | None, status: str | None) -> list[Any]:
+    clauses: list[Any] = [Insight.workspace_id == workspace_id]
     if project_id:
-        stmt = stmt.where(Insight.project_id == project_id)
+        clauses.append(Insight.project_id == project_id)
     if status:
-        stmt = stmt.where(Insight.status == status)
-    return list(db.scalars(stmt.order_by(Insight.created_at.desc())))
+        clauses.append(Insight.status == status)
+    return clauses
+
+
+def list_insights(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    project_id: uuid.UUID | None = None,
+    status: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[Insight]:
+    stmt = (
+        select(Insight)
+        .where(*_insight_filters(workspace_id, project_id, status))
+        .order_by(Insight.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(stmt))
+
+
+def count_insights(
+    db: Session, workspace_id: uuid.UUID, *, project_id: uuid.UUID | None = None, status: str | None = None
+) -> int:
+    return int(
+        db.scalar(
+            select(func.count()).select_from(Insight).where(*_insight_filters(workspace_id, project_id, status))
+        )
+        or 0
+    )
 
 
 def get_insight(db: Session, workspace_id: uuid.UUID, insight_id: uuid.UUID) -> Insight:

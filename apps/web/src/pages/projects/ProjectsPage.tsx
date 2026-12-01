@@ -32,11 +32,11 @@ export function ProjectsPage() {
 
   const projects = useQuery({
     queryKey: ['projects', ws],
-    queryFn: () => request<Page<Project>>(`/api/v1/workspaces/${ws}/projects`),
+    queryFn: () => request<Page<Project>>(`/api/v1/workspaces/${ws}/projects?limit=100`),
   })
   const brands = useQuery({
     queryKey: ['brands', ws],
-    queryFn: () => request<Page<BrandListItem>>(`/api/v1/workspaces/${ws}/brands`),
+    queryFn: () => request<Page<BrandListItem>>(`/api/v1/workspaces/${ws}/brands?limit=100`),
   })
 
   const create = useMutation({

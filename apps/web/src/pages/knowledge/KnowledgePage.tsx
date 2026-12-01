@@ -25,7 +25,7 @@ export function KnowledgePage() {
     queryKey: ['knowledge', ws, status],
     queryFn: () =>
       request<Page<KnowledgeItem>>(`/api/v1/workspaces/${ws}/knowledge`, {
-        params: { status_filter: status === 'all' ? undefined : status },
+        params: { status_filter: status === 'all' ? undefined : status, limit: 100 },
       }),
   })
 

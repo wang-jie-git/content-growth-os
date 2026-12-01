@@ -5,9 +5,10 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
 from app.api.envelopes import Page
+from app.api.pagination import Pagination, pagination
 from app.core.dependencies import DbSession, WsCtx
 from app.core.errors import Conflict, ValidationFailed
 from app.domains.content import script as script_logic
@@ -32,10 +33,17 @@ router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["content"])
 
 @router.get("/contents", response_model=Page[ContentOut])
 def list_contents(
-    db: DbSession, ctx: WsCtx, project_id: uuid.UUID | None = None, status_filter: str | None = None
+    db: DbSession,
+    ctx: WsCtx,
+    page: Pagination = Depends(pagination),
+    project_id: uuid.UUID | None = None,
+    status_filter: str | None = None,
 ) -> Page[ContentOut]:
-    items = service.list_contents(db, ctx.workspace.id, project_id=project_id, status=status_filter)
-    return Page(items=[ContentOut.model_validate(c) for c in items], total=len(items))
+    items = service.list_contents(
+        db, ctx.workspace.id, project_id=project_id, status=status_filter, limit=page.limit, offset=page.offset
+    )
+    total = service.count_contents(db, ctx.workspace.id, project_id=project_id, status=status_filter)
+    return Page(items=[ContentOut.model_validate(c) for c in items], total=total, next_cursor=page.next_cursor(total))
 
 
 @router.post("/topics/{topic_id}/content", response_model=ContentOut, status_code=status.HTTP_201_CREATED)

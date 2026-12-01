@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, NotFound, ValidationFailed
@@ -20,6 +20,27 @@ from app.storage import local as storage
 
 
 # ------------------------------------------------------------------ assets
+def _asset_filters(
+    workspace_id: uuid.UUID,
+    *,
+    asset_type: str | None,
+    project_id: uuid.UUID | None,
+    content_id: uuid.UUID | None,
+    query: str | None,
+) -> list[Any]:
+    clauses: list[Any] = [Asset.workspace_id == workspace_id, Asset.deleted_at.is_(None)]
+    if asset_type:
+        clauses.append(Asset.asset_type == asset_type)
+    if project_id:
+        clauses.append(Asset.project_id == project_id)
+    if content_id:
+        clauses.append(Asset.content_id == content_id)
+    if query:
+        like = f"%{query}%"
+        clauses.append(or_(Asset.filename.ilike(like), Asset.tags.cast("text").ilike(like)))
+    return clauses
+
+
 def list_assets(
     db: Session,
     workspace_id: uuid.UUID,
@@ -28,18 +49,30 @@ def list_assets(
     project_id: uuid.UUID | None = None,
     content_id: uuid.UUID | None = None,
     query: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
 ) -> list[Asset]:
-    stmt = select(Asset).where(Asset.workspace_id == workspace_id, Asset.deleted_at.is_(None))
-    if asset_type:
-        stmt = stmt.where(Asset.asset_type == asset_type)
-    if project_id:
-        stmt = stmt.where(Asset.project_id == project_id)
-    if content_id:
-        stmt = stmt.where(Asset.content_id == content_id)
-    if query:
-        like = f"%{query}%"
-        stmt = stmt.where(or_(Asset.filename.ilike(like), Asset.tags.cast("text").ilike(like)))
-    return list(db.scalars(stmt.order_by(Asset.created_at.desc())))
+    stmt = (
+        select(Asset)
+        .where(*_asset_filters(workspace_id, asset_type=asset_type, project_id=project_id, content_id=content_id, query=query))
+        .order_by(Asset.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(stmt))
+
+
+def count_assets(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    asset_type: str | None = None,
+    project_id: uuid.UUID | None = None,
+    content_id: uuid.UUID | None = None,
+    query: str | None = None,
+) -> int:
+    filters = _asset_filters(workspace_id, asset_type=asset_type, project_id=project_id, content_id=content_id, query=query)
+    return int(db.scalar(select(func.count()).select_from(Asset).where(*filters)) or 0)
 
 
 def get_asset(db: Session, workspace_id: uuid.UUID, asset_id: uuid.UUID) -> Asset:
@@ -157,7 +190,7 @@ def readiness(db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID) -> di
     )
     assets = [
         {"id": str(a.id), "asset_type": a.asset_type, "tags": a.tags, "filename": a.filename}
-        for a in list_assets(db, workspace_id, content_id=content_id)
+        for a in list_assets(db, workspace_id, content_id=content_id, limit=100, offset=0)
     ]
     return readiness_logic.evaluate(
         content=content,
@@ -220,11 +253,35 @@ def record_publish(
     return record
 
 
-def list_records(db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID | None = None) -> list[PublishingRecord]:
-    stmt = select(PublishingRecord).where(PublishingRecord.workspace_id == workspace_id)
+def _record_filters(workspace_id: uuid.UUID, content_id: uuid.UUID | None) -> list[Any]:
+    clauses: list[Any] = [PublishingRecord.workspace_id == workspace_id]
     if content_id:
-        stmt = stmt.where(PublishingRecord.content_id == content_id)
-    return list(db.scalars(stmt.order_by(PublishingRecord.published_at.desc())))
+        clauses.append(PublishingRecord.content_id == content_id)
+    return clauses
+
+
+def list_records(
+    db: Session,
+    workspace_id: uuid.UUID,
+    content_id: uuid.UUID | None = None,
+    *,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[PublishingRecord]:
+    stmt = (
+        select(PublishingRecord)
+        .where(*_record_filters(workspace_id, content_id))
+        .order_by(PublishingRecord.published_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(stmt))
+
+
+def count_records(db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID | None = None) -> int:
+    return int(
+        db.scalar(select(func.count()).select_from(PublishingRecord).where(*_record_filters(workspace_id, content_id))) or 0
+    )
 
 
 # ------------------------------------------------------------------ calendar

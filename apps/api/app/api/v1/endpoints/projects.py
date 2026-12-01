@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
 from app.api.envelopes import Page
+from app.api.pagination import Pagination, pagination
 from app.core.dependencies import DbSession, WsCtx
 from app.domains.brands import service as brand_service
 from app.domains.brands.models import Brand
@@ -41,9 +42,12 @@ router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["projects"])
 
 # ------------------------------------------------------------------ projects
 @router.get("/projects", response_model=Page[ProjectOut])
-def list_projects(db: DbSession, ctx: WsCtx, brand_id: uuid.UUID | None = None) -> Page[ProjectOut]:
-    items = service.list_projects(db, ctx.workspace.id, brand_id)
-    return Page(items=[ProjectOut.model_validate(p) for p in items], total=len(items))
+def list_projects(
+    db: DbSession, ctx: WsCtx, page: Pagination = Depends(pagination), brand_id: uuid.UUID | None = None
+) -> Page[ProjectOut]:
+    items = service.list_projects(db, ctx.workspace.id, brand_id, limit=page.limit, offset=page.offset)
+    total = service.count_projects(db, ctx.workspace.id, brand_id)
+    return Page(items=[ProjectOut.model_validate(p) for p in items], total=total, next_cursor=page.next_cursor(total))
 
 
 @router.post("/projects", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
@@ -66,8 +70,8 @@ def get_project(project_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> ProjectDeta
         brand_dna_version=dna.version if dna else None,
         current_strategy=StrategyOut.model_validate(current) if current else None,
         latest_strategy=StrategyOut.model_validate(latest) if latest else None,
-        strategies_count=len(service.list_strategies(db, ctx.workspace.id, project_id)),
-        pillars_count=len(service.list_pillars(db, ctx.workspace.id, project_id)),
+        strategies_count=service.count_strategies(db, ctx.workspace.id, project_id),
+        pillars_count=service.count_pillars(db, ctx.workspace.id, project_id),
     )
 
 
@@ -95,9 +99,12 @@ def change_status(project_id: uuid.UUID, payload: ProjectStatusIn, db: DbSession
 
 # ------------------------------------------------------------------ strategy
 @router.get("/projects/{project_id}/strategies", response_model=Page[StrategyOut])
-def list_strategies(project_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Page[StrategyOut]:
-    items = service.list_strategies(db, ctx.workspace.id, project_id)
-    return Page(items=[StrategyOut.model_validate(s) for s in items], total=len(items))
+def list_strategies(
+    project_id: uuid.UUID, db: DbSession, ctx: WsCtx, page: Pagination = Depends(pagination)
+) -> Page[StrategyOut]:
+    items = service.list_strategies(db, ctx.workspace.id, project_id, limit=page.limit, offset=page.offset)
+    total = service.count_strategies(db, ctx.workspace.id, project_id)
+    return Page(items=[StrategyOut.model_validate(s) for s in items], total=total, next_cursor=page.next_cursor(total))
 
 
 @router.post("/projects/{project_id}/strategies", response_model=StrategyOut, status_code=status.HTTP_201_CREATED)
@@ -141,9 +148,18 @@ def approve_strategy(project_id: uuid.UUID, strategy_id: uuid.UUID, payload: App
 
 # ------------------------------------------------------------------ pillars
 @router.get("/projects/{project_id}/pillars", response_model=Page[PillarOut])
-def list_pillars(project_id: uuid.UUID, db: DbSession, ctx: WsCtx, include_archived: bool = False) -> Page[PillarOut]:
-    items = service.list_pillars(db, ctx.workspace.id, project_id, include_archived)
-    return Page(items=[PillarOut.model_validate(p) for p in items], total=len(items))
+def list_pillars(
+    project_id: uuid.UUID,
+    db: DbSession,
+    ctx: WsCtx,
+    page: Pagination = Depends(pagination),
+    include_archived: bool = False,
+) -> Page[PillarOut]:
+    items = service.list_pillars(
+        db, ctx.workspace.id, project_id, include_archived, limit=page.limit, offset=page.offset
+    )
+    total = service.count_pillars(db, ctx.workspace.id, project_id, include_archived)
+    return Page(items=[PillarOut.model_validate(p) for p in items], total=total, next_cursor=page.next_cursor(total))
 
 
 @router.post("/projects/{project_id}/pillars", response_model=PillarOut, status_code=status.HTTP_201_CREATED)

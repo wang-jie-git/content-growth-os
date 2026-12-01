@@ -38,3 +38,20 @@ cd apps/api
 ## 5. 前端
 
 `apps/web/src/pages/dashboard/DashboardPage.tsx`：加载骨架、错误重试、空态、成功态四态齐备；KPI、动作列表、最近内容、活跃项目、AI 洞察、内容管线同屏；AI 任务仅作为运行时提醒和辅助自检，不再是工作台主体。
+
+## 6. 列表分页补齐
+
+审计只修了选题列表的分页，其余列表虽然返回 `Page` 信封，实际仍一次拉全量。现在统一使用 `app/api/pagination.py`：
+
+- `brands`、`projects`、`strategies`、`pillars`、`contents`、`assets`、`publish-records`、`knowledge`、`insights`、`metrics` 支持 `limit`/`offset`，默认 20、最大 100；`ai-tasks` 补齐 `offset`。
+- `total` 来自同筛选条件下的 `COUNT`，不再等于当前页长度；`next_cursor` 指向下一页 offset。
+- 项目详情里的策略/支柱计数、发布就绪资产检查、知识提取、分析聚合和 AI 上下文已显式取足够数据，不因默认页大小被截断。
+- 内容、品牌、项目、资产、经验与分析页面当前需要本地筛选或选择器，显式取 `limit=100`；超过 100 条时应改为服务端筛选，而不是假装列表完整。
+- 新增 `POST /insights`，让手工观察也能带证据进入统一的洞察状态机（初始 `new`），不绕过人工审批。
+
+```
+cd apps/api
+.venv/bin/python -m pytest app/tests/test_phase10_pagination_api.py --no-header -o addopts='' -q
+```
+
+7 个 API 级回归通过：分页与真实 `total`、筛选联动、嵌套列表、`out-of-range` 422、`ai-tasks` offset、分析聚合不被分页截断。

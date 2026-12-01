@@ -83,6 +83,20 @@ class MetricOut(BaseModel):
     raw_metrics: dict[str, Any] | None
 
 
+class InsightCreate(BaseModel):
+    """A manually entered, provenance-carrying insight. AI insights come from workflows."""
+
+    project_id: uuid.UUID | None = None
+    content_id: uuid.UUID | None = None
+    insight_type: str = Field(default="observation", max_length=48)
+    title: str = Field(min_length=1, max_length=240)
+    facts: list[dict[str, Any]] = Field(default_factory=list)
+    hypotheses: list[dict[str, Any]] = Field(default_factory=list)
+    recommendations: list[dict[str, Any]] = Field(default_factory=list)
+    confidence: str = Field(default="low", pattern="^(low|medium|high)$")
+    source_metrics_ids: list[str] = Field(default_factory=list)
+
+
 class InsightIn(BaseModel):
     status: str
 

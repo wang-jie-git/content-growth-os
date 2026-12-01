@@ -6,9 +6,10 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
 from app.api.envelopes import Page
+from app.api.pagination import Pagination, pagination
 from app.core.dependencies import DbSession, WsCtx
 from app.core.errors import ValidationFailed
 from app.domains.content.schemas import ContentOut
@@ -34,15 +35,26 @@ router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["publishing"])
 def list_assets(
     db: DbSession,
     ctx: WsCtx,
+    page: Pagination = Depends(pagination),
     asset_type: str | None = None,
     project_id: uuid.UUID | None = None,
     content_id: uuid.UUID | None = None,
     q: str | None = None,
 ) -> Page[AssetOut]:
     items = service.list_assets(
+        db,
+        ctx.workspace.id,
+        asset_type=asset_type,
+        project_id=project_id,
+        content_id=content_id,
+        query=q,
+        limit=page.limit,
+        offset=page.offset,
+    )
+    total = service.count_assets(
         db, ctx.workspace.id, asset_type=asset_type, project_id=project_id, content_id=content_id, query=q
     )
-    return Page(items=[AssetOut.model_validate(a) for a in items], total=len(items))
+    return Page(items=[AssetOut.model_validate(a) for a in items], total=total, next_cursor=page.next_cursor(total))
 
 
 @router.post("/assets/upload-url", response_model=UploadUrlOut, status_code=status.HTTP_201_CREATED)
@@ -119,9 +131,12 @@ def record_publish(content_id: uuid.UUID, payload: PublishRecordIn, db: DbSessio
 
 
 @router.get("/publish-records", response_model=Page[PublishRecordOut])
-def list_records(db: DbSession, ctx: WsCtx, content_id: uuid.UUID | None = None) -> Page[PublishRecordOut]:
-    items = service.list_records(db, ctx.workspace.id, content_id)
-    return Page(items=[PublishRecordOut.model_validate(r) for r in items], total=len(items))
+def list_records(
+    db: DbSession, ctx: WsCtx, page: Pagination = Depends(pagination), content_id: uuid.UUID | None = None
+) -> Page[PublishRecordOut]:
+    items = service.list_records(db, ctx.workspace.id, content_id, limit=page.limit, offset=page.offset)
+    total = service.count_records(db, ctx.workspace.id, content_id)
+    return Page(items=[PublishRecordOut.model_validate(r) for r in items], total=total, next_cursor=page.next_cursor(total))
 
 
 # ------------------------------------------------------------------ calendar

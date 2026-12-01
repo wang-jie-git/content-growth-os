@@ -34,11 +34,35 @@ def get_project(db: Session, workspace_id: uuid.UUID, project_id: uuid.UUID) -> 
     return project
 
 
-def list_projects(db: Session, workspace_id: uuid.UUID, brand_id: uuid.UUID | None = None) -> list[ContentProject]:
-    stmt = select(ContentProject).where(ContentProject.workspace_id == workspace_id)
+def _project_filters(workspace_id: uuid.UUID, brand_id: uuid.UUID | None) -> list[Any]:
+    clauses: list[Any] = [ContentProject.workspace_id == workspace_id]
     if brand_id:
-        stmt = stmt.where(ContentProject.brand_id == brand_id)
-    return list(db.scalars(stmt.order_by(ContentProject.created_at.desc())))
+        clauses.append(ContentProject.brand_id == brand_id)
+    return clauses
+
+
+def list_projects(
+    db: Session,
+    workspace_id: uuid.UUID,
+    brand_id: uuid.UUID | None = None,
+    *,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[ContentProject]:
+    stmt = (
+        select(ContentProject)
+        .where(*_project_filters(workspace_id, brand_id))
+        .order_by(ContentProject.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(stmt))
+
+
+def count_projects(db: Session, workspace_id: uuid.UUID, brand_id: uuid.UUID | None = None) -> int:
+    return int(
+        db.scalar(select(func.count()).select_from(ContentProject).where(*_project_filters(workspace_id, brand_id))) or 0
+    )
 
 
 def create_project(db: Session, *, workspace_id: uuid.UUID, user_id: uuid.UUID, data: dict[str, Any]) -> ContentProject:
@@ -173,12 +197,25 @@ def latest_strategy(db: Session, project_id: uuid.UUID) -> ProjectStrategy | Non
     )
 
 
-def list_strategies(db: Session, workspace_id: uuid.UUID, project_id: uuid.UUID) -> list[ProjectStrategy]:
+def list_strategies(
+    db: Session, workspace_id: uuid.UUID, project_id: uuid.UUID, *, limit: int = 20, offset: int = 0
+) -> list[ProjectStrategy]:
     get_project(db, workspace_id, project_id)
     return list(
         db.scalars(
-            select(ProjectStrategy).where(ProjectStrategy.project_id == project_id).order_by(ProjectStrategy.version.desc())
+            select(ProjectStrategy)
+            .where(ProjectStrategy.project_id == project_id)
+            .order_by(ProjectStrategy.version.desc())
+            .limit(limit)
+            .offset(offset)
         )
+    )
+
+
+def count_strategies(db: Session, workspace_id: uuid.UUID, project_id: uuid.UUID) -> int:
+    get_project(db, workspace_id, project_id)
+    return int(
+        db.scalar(select(func.count()).select_from(ProjectStrategy).where(ProjectStrategy.project_id == project_id)) or 0
     )
 
 
@@ -357,14 +394,41 @@ def _sync_pillars(db: Session, strategy: ProjectStrategy, user_id: uuid.UUID) ->
             pillar.status = "archived"
 
 
+def _pillar_filters(project_id: uuid.UUID, include_archived: bool) -> list[Any]:
+    clauses: list[Any] = [ContentPillar.project_id == project_id]
+    if not include_archived:
+        clauses.append(ContentPillar.status == "active")
+    return clauses
+
+
 def list_pillars(
-    db: Session, workspace_id: uuid.UUID, project_id: uuid.UUID, include_archived: bool = False
+    db: Session,
+    workspace_id: uuid.UUID,
+    project_id: uuid.UUID,
+    include_archived: bool = False,
+    *,
+    limit: int = 20,
+    offset: int = 0,
 ) -> list[ContentPillar]:
     get_project(db, workspace_id, project_id)
-    stmt = select(ContentPillar).where(ContentPillar.project_id == project_id)
-    if not include_archived:
-        stmt = stmt.where(ContentPillar.status == "active")
-    return list(db.scalars(stmt.order_by(ContentPillar.priority)))
+    stmt = (
+        select(ContentPillar)
+        .where(*_pillar_filters(project_id, include_archived))
+        .order_by(ContentPillar.priority)
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(stmt))
+
+
+def count_pillars(db: Session, workspace_id: uuid.UUID, project_id: uuid.UUID, include_archived: bool = False) -> int:
+    get_project(db, workspace_id, project_id)
+    return int(
+        db.scalar(
+            select(func.count()).select_from(ContentPillar).where(*_pillar_filters(project_id, include_archived))
+        )
+        or 0
+    )
 
 
 def update_pillar(

@@ -514,7 +514,7 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
     if node.task_type == "knowledge_extraction":
         from app.domains.insights import service as insights_service
 
-        rows = insights_service.list_insights(db, plan.workspace_id, project_id=plan.project_id)
+        rows = insights_service.list_insights(db, plan.workspace_id, project_id=plan.project_id, limit=100)
         task_input["insight_ids"] = [str(i.id) for i in rows]
 
     if node.task_type in ("script_generate", "script_action", "script_variants", "production_plan"):

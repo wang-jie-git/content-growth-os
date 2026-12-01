@@ -47,12 +47,12 @@ export function ProjectDetailPage() {
   const detail = useProject(ws, projectId)
   const strategies = useQuery({
     queryKey: ['strategies', ws, projectId],
-    queryFn: () => request<Page<Strategy>>(`/api/v1/workspaces/${ws}/projects/${projectId}/strategies`),
+    queryFn: () => request<Page<Strategy>>(`/api/v1/workspaces/${ws}/projects/${projectId}/strategies?limit=100`),
     enabled: Boolean(projectId),
   })
   const pillars = useQuery({
     queryKey: ['pillars', ws, projectId],
-    queryFn: () => request<Page<Pillar>>(`/api/v1/workspaces/${ws}/projects/${projectId}/pillars`),
+    queryFn: () => request<Page<Pillar>>(`/api/v1/workspaces/${ws}/projects/${projectId}/pillars?limit=100`),
     enabled: Boolean(projectId),
   })
   const plans = useQuery({
