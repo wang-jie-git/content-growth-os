@@ -1,18 +1,33 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ReactElement } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
 import { Card, EmptyState, ErrorState, Skeleton, StatusPill, formatTime } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
 import { request, type AgentCard, type AiTask, type Page, type ToolCard } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
 import { TaskDetailPage } from './TaskDetailPage'
+import { EvaluationCenter } from './EvaluationCenter'
+import { SkillsLibrary } from './SkillsLibrary'
+import { FeedbackSummaryPanel } from './FeedbackSummaryPanel'
 import { agentLabel, artifactLabel, taskStatusLabel, taskTypeLabel } from '../../lib/labels'
 
 const TABS = [
   { key: 'tasks', label: '任务中心' },
   { key: 'agents', label: 'Agent 团队' },
   { key: 'tools', label: '工具注册表' },
+  { key: 'evaluations', label: '评测中心' },
+  { key: 'skills', label: 'Skills 库' },
+  { key: 'feedback', label: '反馈汇总' },
 ] as const
+
+const TAB_CONTENT: Record<(typeof TABS)[number]['key'], (ws: string) => ReactElement> = {
+  tasks: (ws) => <TaskList ws={ws} />,
+  agents: (ws) => <AgentList ws={ws} />,
+  tools: (ws) => <ToolList ws={ws} />,
+  evaluations: (ws) => <EvaluationCenter ws={ws} />,
+  skills: (ws) => <SkillsLibrary ws={ws} />,
+  feedback: () => <FeedbackSummaryPanel />,
+}
 
 export function AiTeamPage() {
   const ws = useWorkspaceId()
@@ -24,7 +39,7 @@ export function AiTeamPage() {
         <div>
           <h1 className="mt-1 font-display text-[28px] text-mist-100">AI 内容团队</h1>
         </div>
-        <div className="flex gap-1 rounded-md border border-ink-700 p-0.5 text-[13px]">
+        <div className="flex flex-wrap gap-1 rounded-md border border-ink-700 p-0.5 text-[12.5px]">
           {TABS.map((t) => (
             <button
               key={t.key}
@@ -38,7 +53,7 @@ export function AiTeamPage() {
       </div>
 
       <Routes>
-        <Route index element={tab === 'tasks' ? <TaskList ws={ws} /> : tab === 'agents' ? <AgentList ws={ws} /> : <ToolList ws={ws} />} />
+        <Route index element={TAB_CONTENT[tab](ws)} />
         <Route path="tasks/:taskId" element={<TaskDetailPage />} />
       </Routes>
     </div>

@@ -169,3 +169,89 @@ export type AgentCard = {
   enabled: boolean
 }
 export type ToolCard = { tool_key: string; name: string; description: string; category: string; risk: string; version: string }
+
+// ---------------------------------------------------------------- V1.1 Agent console
+export type EvalSuite = { key: string; task_type: string; rubric_version: string }
+export type AgentVersion = {
+  id: string
+  agent_key: string
+  task_type: string
+  version_label: string
+  prompt_version: string
+  prompt_sha256: string
+  output_schema_name: string
+  output_schema_sha256: string
+  config_sha256: string
+  fingerprint: string
+  source: string
+  created_at: string
+}
+export type AgentEvaluation = {
+  id: string
+  agent_version_id: string
+  agent_key: string
+  task_type: string
+  suite_key: string
+  suite_sha256: string
+  rubric_version: string
+  runner: string
+  provider: string
+  model: string
+  status: 'running' | 'succeeded' | 'failed'
+  case_count: number
+  passed_count: number
+  failed_count: number
+  average_score: number | null
+  error_message: string | null
+  started_at: string | null
+  finished_at: string | null
+  created_at: string
+}
+export type EvalCaseResult = {
+  case_key: string
+  passed: boolean
+  score: number
+  checks: { check: string; passed: boolean; detail?: string }[]
+  error?: string
+}
+export type AgentEvaluationDetail = AgentEvaluation & { case_results: EvalCaseResult[] }
+export type AgentSkill = {
+  id: string
+  skill_key: string
+  version: number
+  title: string
+  output_schema_name: string
+  content_sha256: string
+  created_at: string
+  updated_at: string
+}
+export type AgentSkillDetail = AgentSkill & {
+  instruction: string
+  input_schema: Record<string, unknown>
+  output_schema: Record<string, unknown>
+  rubric: Record<string, unknown>
+  examples: Record<string, unknown>[]
+}
+export type AgentSkillBinding = {
+  id: string
+  agent_key: string
+  skill_id: string
+  skill_key: string
+  skill_version: number
+  skill_content_sha256: string
+  enabled: boolean
+  created_at: string
+  updated_at: string
+}
+export type FeedbackSummaryGroup = {
+  agent_key: string
+  agent_version_id: string | null
+  version_label: string | null
+  total: number
+  useful_count: number
+  not_useful_count: number
+  useful_rate: number | null
+  outcomes: { outcome: string; count: number }[]
+  tags: { tag: string; count: number }[]
+}
+export type FeedbackSummary = { items: FeedbackSummaryGroup[]; total: number; next_cursor: string | null }

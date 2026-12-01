@@ -51,36 +51,44 @@ V1.0 保留以下能力：
 
 ## 实施进度（2026-12-01）
 
-**V1.1 Phase 1 — 可复现的评测基线：后端已落地，尚未交付 UI。**
+**V1.1 Phase 1 — 可复现的评测基线：后端已落地；查看与运行入口由 Phase 4B 控制台提供。**
 
 - 迁移 `c78902c25388` 新增 `agent_versions`、`agent_evaluations`；均为工作区隔离，评测记录仅允许 `runner=offline_mock` / `provider=mock`。
 - 内置固定套件 `v1/strategy_generate`、`v1/script_review`，评分 rubric 为 `deterministic-schema-v1`；persist 套件 SHA-256 与逐用例哈希。
 - API：套件目录、版本列表/详情、评测创建/列表/详情（详见 `docs/architecture/api-contract.md`）。
 - 该基线验证 prompt、schema、上下文装配与夹具输出的确定性回归，**不衡量真实模型质量，不审批内容**。版本对比的前端与跨版本基线 UI 仍属后续工作。
-- Phase 1 未交付：Evaluation Center UI、live-model 评测、LLM-as-judge、反馈模型、动态编排与 23-Agent 扩展。
+- Phase 1 后由 Phase 4B 补齐 Evaluation Center 的查看、运行与用例明细；仍未交付跨版本趋势图、live-model 评测、LLM-as-judge、动态编排与 23-Agent 扩展。
 
-**V1.1 Phase 2 — 版本化 Skills：后端已落地，尚未交付 UI。**
+**V1.1 Phase 2 — 版本化 Skills：后端已落地；查看与管理入口由 Phase 4B Skills 库提供。**
 
 - 按 ADR-0009 迁移 `0545aa4af170` 新增 `agent_skills`、`agent_skill_bindings`；Skill 版本不可变，哈希由服务端计算，绑定为 Agent 的 Skill 允许列表。
 - API：目录、Skill 创建/列表/详情、绑定创建/列表/启停；`admin+` 写入、`viewer+` 读取，全部工作区隔离（详见 `docs/architecture/api-contract.md`）。
 - 运行时只加载启用绑定，任务记录 `_skill_snapshot`；启用 Skill 的键、版本与哈希进入 `agent_versions` 指纹，离线评测按版本快照复核绑定。
-- 该阶段未交付 Skills Library UI、Skill 市场、任意插件/MCP、独立 live-model 评测、反馈闭环或动态编排；Skill 不授予工具或业务写入权限，不能审批/发布内容。
+- Phase 4B 补齐 Skills Library 的目录、版本详情、创建与绑定启停入口；仍未交付 Skill 市场、任意插件/MCP、独立 live-model 评测或动态编排。Skill 不授予工具或业务写入权限，不能审批/发布内容。
 
-**V1.1 Phase 3 — 反馈闭环：后端与任务详情反馈表单已落地，尚无反馈管理控制台。**
+**V1.1 Phase 3 — 反馈闭环：后端与任务详情反馈表单已落地；汇总入口由 Phase 4B 提供。**
 
 - 按 ADR-0010 迁移 `930c9744e96c` 新增 `agent_feedback`；反馈按工作区隔离，每个用户对同一任务只有一条记录，仅允许对已结束任务写入。
 - API：任务反馈 upsert/读取、按 Agent 与版本汇总；`editor+` 写入、`viewer+` 读取（详见 `docs/architecture/api-contract.md`）。
 - 运行时任务记录实际执行的 `_agent_version_id` 与版本指纹；反馈归因由服务端解析，客户端不能指定 `agent_version_id`。
 - 任务详情页提供反馈表单，明确提示反馈不会训练模型、修改提示词或审批内容。
-- 该阶段未交付：反馈管理控制台、Evaluation Center UI、自动 prompt/Skill 优化、在线学习、自动版本晋升、动态编排与 23-Agent 扩展。`useful_rate` 仅是观察值，不是评测得分或质量门禁。
+- Phase 4B 补齐反馈汇总控制台；仍未交付自动 prompt/Skill 优化、在线学习、自动版本晋升、动态编排与 23-Agent 扩展。`useful_rate` 仅是观察值，不是评测得分或质量门禁。
 
 **V1.1 Phase 4A — 版本化工作流快照与人工返修：后端与项目页入口已落地，仍不是动态编排。**
 
 - 按 ADR-0011 迁移 `3d320673298e` 新增 `agent_workflow_versions`，并在计划上绑定不可变模板 ID 与 SHA；工作区隔离、模板漂移失败关闭。
 - `GET /plans/{plan_id}` 返回模板摘要与只读返修建议；`POST /plans/{plan_id}/revisions` 由 `editor+` 人工批准一轮返修，最多 3 轮。每次返修都产出新草稿版本，**不会**自动批准、发布或重新质检。
 - 同一审核结论只能发起一次返修；继续返修必须先重新审核新版本。项目页展示模板版本、SHA 前缀、返修资格与原因。
-- 该阶段未交付：Director Plan-and-Execute、写手—质检自动 Revision Loop、自然语言 Workflow H、23-Agent 角色补齐、AI Command Center / Evaluation Center UI。固定拓扑仍由服务端代码登记，不开放任意 DAG 或模板上传。
+- 该阶段未交付：Director Plan-and-Execute、写手—质检自动 Revision Loop、自然语言 Workflow H、23-Agent 角色补齐、AI Command Center。固定拓扑仍由服务端代码登记，不开放任意 DAG 或模板上传。
 
+
+**V1.1 Phase 4B — AI 控制台的只读/受控入口：已落地，仍不是完整 §27.15 控制台。**
+
+- 按 ADR-0012 在 AI 内容团队加入评测中心、Skills 库与反馈汇总；不新增表，不新增 API。
+- 评测中心展示固定套件、不可变版本、运行记录与逐用例检查；`editor+` 可运行 mock 离线回归基线，明确不衡量线上模型质量。
+- Skills 库展示目录、不可变版本、rubric、示例与绑定；`admin+` 可创建版本、绑定与启停，其余角色只读。
+- 反馈汇总按 Agent 与版本展示有用率、结果与标签；值只作观察证据，不参与自动晋升。
+- 仍未交付：AI Command Center / Director 自然语言入口、AI Settings、Knowledge & Memory 管理台、跨版本趋势比较、自动回归拦截、23-Agent 团队与动态编排。
 ## 验收门槛
 
 V1.1+ 的任一项只有在满足下列条件后才可宣称完成：
