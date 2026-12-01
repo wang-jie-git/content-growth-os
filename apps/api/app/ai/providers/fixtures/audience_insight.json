@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "summary": "用户反馈显示两个主要需求：解决胯宽导致的卡裆问题，以及学习量体方法。",
+  "assumptions": [],
+  "missing_information": [],
+  "warnings": ["仅基于两条用户评论，不代表整体受众比例"],
+  "needs": [
+    { "insight": "需要找到不卡大腿根的裤型", "evidence": ["评论 1：我胯比较宽，买直筒裤总是卡在大腿根"], "confidence": "medium" },
+    { "insight": "需要可操作的量体教程", "evidence": ["评论 2：不知道怎么量，能不能出一期详细的量体教程"], "confidence": "medium" }
+  ],
+  "pain_points": [
+    { "insight": "版型不合适造成穿着不适", "evidence": ["评论 1：我胯比较宽，买直筒裤总是卡在大腿根"], "confidence": "medium" }
+  ],
+  "objections": [],
+  "language_patterns": ["卡在大腿根", "不知道怎么量"],
+  "jobs_to_be_done": ["选到合适的裤型", "学会自己量体"],
+  "hypotheses": ["更详细的量体步骤可能降低购买前的犹豫，待更多评论验证"]
+}

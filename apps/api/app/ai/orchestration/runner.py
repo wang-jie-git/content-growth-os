@@ -385,6 +385,13 @@ class TaskRunner:
             self._persist_script_review(task, output)
             self.db.commit()
 
+    @staticmethod
+    def _quality_event_counts(events: list[Any]) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for event in events:
+            counts[event.event_type] = counts.get(event.event_type, 0) + 1
+        return counts
+
     def _load_domain_context(self, task: AgentTask, spec: Any, extra: dict[str, Any]) -> dict[str, Any]:
         """Load approved, workspace-scoped sections for a production task.
 
@@ -467,6 +474,82 @@ class TaskRunner:
                         "script": version.content_json if version else None,
                     },
                 )
+
+        if "quality_evidence" in spec.context_profile.get("sections", ()):
+            from app.domains.ai_runtime.models import AgentEvent, AgentTaskRun
+
+            # Audit only real workspace records. The cap is deliberately small so the
+            # auditor reasons over a deterministic, inspectable evidence window rather
+            # than an unbounded history. No prompts or raw model output are included.
+            recent_tasks = list(
+                self.db.scalars(
+                    select(AgentTask)
+                    .where(AgentTask.workspace_id == task.workspace_id, AgentTask.id != task.id)
+                    .order_by(AgentTask.created_at.desc(), AgentTask.id.desc())
+                    .limit(50)
+                )
+            )
+            task_ids = [t.id for t in recent_tasks]
+            # AgentTaskRun has no workspace_id; scope it through the workspace tasks
+            # above so another tenant's runs can never enter the snapshot.
+            failed_runs = (
+                list(
+                    self.db.scalars(
+                        select(AgentTaskRun)
+                        .where(
+                            AgentTaskRun.task_id.in_(task_ids),
+                            AgentTaskRun.status == "failed",
+                        )
+                        .order_by(AgentTaskRun.started_at.desc(), AgentTaskRun.id.desc())
+                        .limit(30)
+                    )
+                )
+                if task_ids
+                else []
+            )
+            events = (
+                list(
+                    self.db.scalars(
+                        select(AgentEvent)
+                        .where(AgentEvent.workspace_id == task.workspace_id)
+                        .order_by(AgentEvent.created_at.desc(), AgentEvent.id.desc())
+                        .limit(60)
+                    )
+                )
+                if task_ids
+                else []
+            )
+            counts: dict[str, int] = {}
+            for t in recent_tasks:
+                key = f"{t.task_type}:{t.status}"
+                counts[key] = counts.get(key, 0) + 1
+            extra.setdefault(
+                "quality_evidence",
+                {
+                    "window_tasks": len(recent_tasks),
+                    "task_status_counts": counts,
+                    "failed_tasks": [
+                        {
+                            "id": str(t.id),
+                            "task_type": t.task_type,
+                            "agent_key": t.agent_key,
+                            "error": t.error_code,
+                        }
+                        for t in recent_tasks
+                        if t.status == "failed"
+                    ][:20],
+                    "failed_runs": [
+                        {
+                            "id": str(r.id),
+                            "task_id": str(r.task_id),
+                            "attempt": r.attempt,
+                            "code": (r.error_json or {}).get("code"),
+                        }
+                        for r in failed_runs
+                    ],
+                    "event_type_counts": self._quality_event_counts(events),
+                },
+            )
 
         return extra
 

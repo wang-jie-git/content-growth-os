@@ -148,7 +148,7 @@ def test_viewer_can_read_but_not_create(content_ctx) -> None:
     ).json()
     vh = {"Authorization": f"Bearer {login['access_token']}", "X-Workspace-Id": c["ws"]}
     actions = c["client"].get(_url(c, "/actions"), headers=vh)
-    assert actions.status_code == 200 and actions.json()["total"] == 9
+    assert actions.status_code == 200 and actions.json()["total"] == 18
     plans = c["client"].get(_url(c, "/plans"), headers=vh)
     assert plans.status_code == 200
     blocked = c["client"].post(

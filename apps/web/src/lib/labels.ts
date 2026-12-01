@@ -38,6 +38,22 @@ export const TASK_TYPE_LABELS: Record<string, string> = {
   production_plan: '生成拍摄方案',
   knowledge_extraction: '沉淀经验',
   runtime_probe: '系统自检',
+  content_director_proposal: '编排提案',
+  audience_insight: '受众洞察',
+  trend_research: '趋势研究',
+  competitor_analysis: '参考账号分析',
+  calendar_plan: '内容日历提案',
+  experiment_design: '实验设计',
+  visual_direction: '视觉分镜',
+  content_repurpose: '内容改编',
+  platform_format: '平台格式建议',
+  publishing_readiness: '发布就绪检查',
+  community_insight: '社区反馈洞察',
+  experiment_evaluation: '实验复盘',
+  ai_quality_audit: 'AI 质量审计',
+  script_action: '脚本局部优化',
+  script_variants: '生成脚本变体',
+  script_review: '审核脚本',
 }
 
 /** 任务状态 */
@@ -62,6 +78,20 @@ export const ARTIFACT_LABELS: Record<string, string> = {
   production_plan: '拍摄方案',
   knowledge_proposals: '经验提案',
   probe_report: '自检报告',
+  director_proposal: '编排提案',
+  audience_insight: '受众洞察',
+  trend_research_brief: '趋势研究简报',
+  calendar_plan: '内容日历提案',
+  experiment_design: '实验设计',
+  visual_direction: '视觉分镜',
+  content_repurpose: '内容改编',
+  platform_copy: '平台格式建议',
+  publishing_readiness: '发布就绪检查',
+  community_insight: '社区反馈洞察',
+  experiment_evaluation: '实验复盘',
+  system_quality_report: 'AI 质量报告',
+  audit_report: '内容审核意见',
+  content_script_variants: '脚本变体',
 }
 
 /** 上下文装配加载的章节 */

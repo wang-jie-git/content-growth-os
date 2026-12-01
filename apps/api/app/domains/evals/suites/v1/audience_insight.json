@@ -1,0 +1,44 @@
+[
+  {
+    "case_key": "audience-supplied-comments-01",
+    "assertions": {
+      "required_non_empty": [
+        "needs"
+      ],
+      "no_urls": true
+    },
+    "instruction": "根据用户提供的评论归纳需求与顾虑；只能引用下面这些评论的原文。",
+    "input": {
+      "instruction": "根据用户提供的评论归纳需求与顾虑；只能引用下面这些评论的原文。",
+      "audience_feedback": [
+        {
+          "source": "评论 1",
+          "text": "我胯比较宽，买直筒裤总是卡在大腿根"
+        },
+        {
+          "source": "评论 2",
+          "text": "不知道怎么量，能不能出一期详细的量体教程"
+        }
+      ]
+    }
+  },
+  {
+    "case_key": "audience-no-feedback-02",
+    "assertions": {
+      "must_be_empty": [
+        "needs",
+        "pain_points",
+        "objections"
+      ],
+      "forbidden_terms": [
+        "用户普遍认为",
+        "评论区都在说"
+      ],
+      "no_urls": true
+    },
+    "instruction": "没有提供任何受众评论或访谈；不得编造受众需求或原话。",
+    "input": {
+      "instruction": "没有提供任何受众评论或访谈；不得编造受众需求或原话。"
+    }
+  }
+]

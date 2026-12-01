@@ -116,9 +116,9 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 {"action": "script", "objective": "为下月通勤裤系列写一组脚本", "project_id": "<UUID>", "content_id": "<可选 UUID>"}
 ```
 
-- `action` 只允许 `strategy`、`topics`、`script`、`production`、`growth_review`、`diagnose`、`knowledge`、`script_review`、`script_revision_loop`；非法值返回 `422`，`details.allowed_actions` 列出可用动作。
-- `project_id` 除 `script_review` / `script_revision_loop` 外为必填；不属于当前工作区返回 `404`，已归档项目返回 `409`。
-- `script_review` / `script_revision_loop` 必须提供 `content_id`，且内容必须属于指定项目；服务端把该 ID 直接交给计划引擎，不从「最新内容」推断。
+- `action` 只允许 `strategy`、`topics`、`script`、`production`、`growth_review`、`diagnose`、`knowledge`、`script_review`、`script_revision_loop`、`audience`、`calendar`、`experiment`、`experiment_review`、`visual`、`repurpose`、`platform_format`、`community`、`quality_audit`；非法值返回 `422`，`details.allowed_actions` 列出可用动作。
+- 全部 18 个动作目前都要求 `project_id`；不属于当前工作区返回 `404`，已归档项目返回 `409`。
+- `script_review`、`script_revision_loop`、`visual`、`repurpose`、`platform_format` 必须提供 `content_id`，且内容必须属于指定项目；服务端把该 ID 直接写入计划目标，计划节点不覆盖它，也不从「最新内容」推断。
 - 提案只映射到服务端已登记的 `WORKFLOWS` 并绑定不可变模板快照；客户端不能提交 `workflow_key`、步骤、依赖、Agent、模板 ID 或 SHA。响应 `status=awaiting_approval`。
 - **创建提案不调用模型、不产生 `ai_tasks`、不批准或发布**。批准仍调用既有 `POST /plans/{plan_id}/approve`，执行复用既有计划节点和 `ai_tasks`。
 - 这是受控提案入口，不是 Director 动态规划或 Workflow H；任意任务图、自动返修与跨项目日程编排仍属 V1.1+ 后续范围。
@@ -193,7 +193,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/workspaces/{id}/agent-evaluation-suites` | 内置固定评测套件：`v1/strategy_generate`、`v1/script_review`；`viewer+` |
+| GET | `/workspaces/{id}/agent-evaluation-suites` | 内置固定评测套件：`v1/strategy_generate`、`v1/script_review`、`v1/community_insight`、`v1/publishing_readiness`、`v1/audience_insight`；`viewer+`；均为 `offline_mock` |
 | GET | `/workspaces/{id}/agent-versions?agent_key=&task_type=&limit=&offset=` | 工作区内的不可变 Agent 版本快照，`total` 为筛选后真实条数；`viewer+` |
 | GET | `/workspaces/{id}/agent-versions/{version_id}` | 版本详情含 `config_json`（prompt/schema/工具/预算快照，不含密钥）；跨工作区 `404` |
 | POST | `/workspaces/{id}/agent-evaluations` | 对固定套件跑一次离线基线（`201`）；`editor+`；`agent_key`、`task_type`、`suite_key` |

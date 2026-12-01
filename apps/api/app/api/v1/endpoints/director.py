@@ -53,6 +53,15 @@ ACTION_LABELS: dict[str, str] = {
     "knowledge": "沉淀经验",
     "script_review": "审核脚本（人工发起返修计划）",
     "script_revision_loop": "审核并返修（逐轮人工决定）",
+    "audience": "受众洞察",
+    "calendar": "内容日历提案",
+    "experiment": "增长实验设计",
+    "experiment_review": "增长实验复盘",
+    "visual": "视觉分镜提案",
+    "repurpose": "内容改编",
+    "platform_format": "平台格式与发布检查",
+    "community": "社区反馈洞察",
+    "quality_audit": "AI 质量审计",
 }
 
 

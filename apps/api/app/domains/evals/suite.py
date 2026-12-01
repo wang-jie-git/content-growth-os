@@ -19,9 +19,21 @@ from app.core.errors import NotFound, ValidationFailed
 SUITE_ROOT = Path(__file__).parent / "suites"
 # Suite keys are versioned ``<version>/<task_type>`` identifiers; each maps to
 # exactly one checked-in JSON file. Do not treat the key as a directory.
-SUITE_KEYS = ("v1/strategy_generate", "v1/script_review")
+SUITE_KEYS = (
+    "v1/strategy_generate",
+    "v1/script_review",
+    "v1/community_insight",
+    "v1/publishing_readiness",
+    "v1/audience_insight",
+)
 RUBRIC_VERSION = "deterministic-schema-v1"
-TASK_TYPE_FOR_SUITE = {"v1/strategy_generate": "strategy_generate", "v1/script_review": "script_review"}
+TASK_TYPE_FOR_SUITE = {
+    "v1/strategy_generate": "strategy_generate",
+    "v1/script_review": "script_review",
+    "v1/community_insight": "community_insight",
+    "v1/publishing_readiness": "publishing_readiness",
+    "v1/audience_insight": "audience_insight",
+}
 
 
 def suite_path(key: str) -> Path:
@@ -116,7 +128,11 @@ def score_output(case: EvalCase, output: dict[str, Any]) -> dict[str, Any]:
     required_non_empty = assertions.get("required_non_empty", [])
     for field in required_non_empty:
         value = output.get(field)
-        add(f"required_non_empty:{field}", isinstance(value, str) and bool(value.strip()), f"{field} 必须是非空字符串")
+        if isinstance(value, list):
+            present = bool(value) and all(item not in (None, "", [], {}) for item in value)
+        else:
+            present = isinstance(value, str) and bool(value.strip())
+        add(f"required_non_empty:{field}", present, f"{field} 必须是非空内容")
 
     if "min_pillars" in assertions:
         pillars = output.get("pillars")
@@ -147,6 +163,13 @@ def score_output(case: EvalCase, output: dict[str, Any]) -> dict[str, Any]:
             count <= int(assertions["max_blocking_issues"]),
             f"阻断问题为 {count} 条，要求不超过 {assertions['max_blocking_issues']}",
         )
+
+    for field, expected in assertions.get("equals", {}).items():
+        add(f"equals:{field}", output.get(field) == expected, f"{field} 必须等于 {expected!r}")
+
+    for field in assertions.get("must_be_empty", []):
+        value = output.get(field)
+        add(f"must_be_empty:{field}", isinstance(value, list) and not value, f"{field} 必须为空数组")
 
     rendered = _flatten(output)
     for term in assertions.get("forbidden_terms", []):

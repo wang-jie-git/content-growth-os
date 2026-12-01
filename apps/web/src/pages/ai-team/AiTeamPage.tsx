@@ -143,9 +143,26 @@ function AgentList({ ws }: { ws: string }) {
   const q = useQuery({ queryKey: ['agents', ws], queryFn: () => request<Page<AgentCard>>(`/api/v1/workspaces/${ws}/agents`) })
   if (q.isLoading) return <Skeleton className="h-40" />
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />
+  const agents = q.data?.items ?? []
+  const businessAgents = agents.filter((a) => a.category !== 'system')
+  const systemAgents = agents.length - businessAgents.length
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      {q.data?.items.map((a) => (
+    <div className="space-y-4">
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div>
+          <p className="font-display text-[16px] text-mist-100">
+            {agents.length} 个注册 Agent
+            <span className="ml-2 font-sans text-[12.5px] font-normal text-fg-muted">
+              {businessAgents.length} 个业务角色 + {systemAgents} 个系统自检
+            </span>
+          </p>
+          <p className="mt-1 text-[12px] text-fg-muted">
+            注册与路由不等于全部权限：所有角色只产出提案或报告，审批与发布仍由人工完成。
+          </p>
+        </div>
+      </Card>
+      <div className="grid gap-4 md:grid-cols-2">
+      {agents.map((a) => (
         <Card key={a.agent_key} className="p-5">
           <div className="flex items-start justify-between">
             <div>
@@ -175,6 +192,7 @@ function AgentList({ ws }: { ws: string }) {
           </dl>
         </Card>
       ))}
+      </div>
     </div>
   )
 }

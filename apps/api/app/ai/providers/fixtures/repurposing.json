@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "summary": "把同一条量体内容改编为视频号短版与图文版提案，不自动发布。",
+  "assumptions": [],
+  "missing_information": [],
+  "warnings": ["改编稿需要人工审核事实与品牌口吻后才能使用"],
+  "source_summary": "先量臀围与腰围，再根据胯部余量选裤型。",
+  "variants": [
+    {
+      "platform": "shipinhao",
+      "format": "short_video",
+      "title": "通勤裤总卡胯？先量这两个数",
+      "body": "量臀围、量腰围，再对比日常裤子的胯部余量。",
+      "source_changes": ["把长教程压缩成 30 秒开场与方法两步"],
+      "material_changes": false
+    },
+    {
+      "platform": "xiaohongshu",
+      "format": "image_text",
+      "title": "梨形身材选通勤裤：先看胯围余量",
+      "body": "第一步量体，第二步对照裤型余量，第三步试坐确认舒适度。",
+      "source_changes": ["改成三步清单，增加图文分页"],
+      "material_changes": false
+    }
+  ]
+}

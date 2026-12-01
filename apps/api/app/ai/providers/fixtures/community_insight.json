@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "summary": "当前没有提供社区评论或反馈数据，无法归纳真实主题。",
+  "assumptions": [],
+  "missing_information": ["需要用户提供评论导出、问题清单或访谈记录"],
+  "warnings": ["未收到反馈数据，未对受众情绪作任何推断"],
+  "themes": [],
+  "objections": [],
+  "questions": [],
+  "sentiment_note": "没有样本，不能概括情感。",
+  "data_supplied": false
+}

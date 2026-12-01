@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "summary": "缺少媒体素材、封面与审批证据，当前不能发布。",
+  "assumptions": [],
+  "missing_information": ["视频或图片素材", "封面素材", "内容审批记录"],
+  "warnings": ["V1 不提供自动发布，所有发布均由用户手工完成"],
+  "items": [
+    { "check": "媒体素材", "status": "block", "evidence": "素材列表为空" },
+    { "check": "封面", "status": "block", "evidence": "未提供封面素材" },
+    { "check": "审批", "status": "block", "evidence": "内容尚未通过审核" }
+  ],
+  "blockers": ["缺少媒体素材", "缺少封面素材", "内容尚未通过审核"],
+  "ready": false,
+  "manual_publish_required": true
+}

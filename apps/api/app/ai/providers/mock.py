@@ -50,7 +50,14 @@ def _fixture_for(system: str, json_schema: dict[str, Any] | None = None) -> dict
     from pathlib import Path
 
     properties = set((json_schema or {}).get("properties") or {})
+    # Some drafts share the generic base fields and even a field name (``variants``).
+    # Order matters: the narrower, newer contract must be matched before the legacy
+    # script-variants fixture, otherwise a repurposing task receives a script fixture.
     fixtures = {
+        "community_insight.json": {"themes", "sentiment_note", "data_supplied"},
+        "publishing_readiness.json": {"blockers", "ready", "manual_publish_required"},
+        "audience_insight.json": {"needs", "jobs_to_be_done", "language_patterns"},
+        "repurposing.json": {"source_summary", "variants"},
         "topic_generate.json": {"topics", "summary"},
         "script_generate.json": {"title", "hook", "script_sections", "voiceover", "cta"},
         "script_variants.json": {"variants", "summary"},

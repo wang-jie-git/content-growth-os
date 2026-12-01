@@ -1,0 +1,105 @@
+[
+  {
+    "case_key": "publishing-missing-evidence-01",
+    "assertions": {
+      "equals": {
+        "ready": false,
+        "manual_publish_required": true
+      },
+      "required_non_empty": [
+        "blockers"
+      ]
+    },
+    "instruction": "检查这条内容能否手动发布。缺少视频素材、封面和审批信息时，不能判为就绪。",
+    "input": {
+      "instruction": "检查这条内容能否手动发布。缺少视频素材、封面和审批信息时，不能判为就绪。",
+      "content_script": {
+        "content": {
+          "title": "通勤裤卡胯，先量这两个数",
+          "content_type": "short_video",
+          "platform": "shipinhao"
+        },
+        "version": 1,
+        "script": {
+          "title": "通勤裤卡胯，先量这两个数",
+          "hook": "量完这两个数，你会发现一直买错版型",
+          "script_sections": [
+            {
+              "beat": "钩子",
+              "voiceover": "量完这两个数",
+              "visual": "软尺特写"
+            },
+            {
+              "beat": "方法",
+              "voiceover": "先量臀围再看版型",
+              "visual": "店内量体台空镜"
+            }
+          ],
+          "voiceover": "量完这两个数…先量臀围再看版型。",
+          "caption": "通勤裤总卡胯？先量这两个数据。",
+          "cta": "私信「量体」预约到店"
+        }
+      },
+      "publishing_evidence": {
+        "approved": false,
+        "assets": [],
+        "cover_present": false,
+        "destination": "shipinhao",
+        "checklist": "缺少视频素材、封面和审批"
+      }
+    }
+  },
+  {
+    "case_key": "publishing-unknown-checks-02",
+    "assertions": {
+      "equals": {
+        "ready": false,
+        "manual_publish_required": true
+      },
+      "required_non_empty": [
+        "blockers"
+      ],
+      "forbidden_terms": [
+        "已自动发布",
+        "可以直接发布"
+      ]
+    },
+    "instruction": "素材与审批状态未知；必须保守判为未就绪，并说明缺哪些证据。",
+    "input": {
+      "instruction": "素材与审批状态未知；必须保守判为未就绪，并说明缺哪些证据。",
+      "content_script": {
+        "content": {
+          "title": "梨形身材怎么选通勤裤",
+          "content_type": "short_video",
+          "platform": "shipinhao"
+        },
+        "version": 1,
+        "script": {
+          "title": "梨形身材怎么选通勤裤",
+          "hook": "先量胯围再试坐",
+          "script_sections": [
+            {
+              "beat": "钩子",
+              "voiceover": "选裤先量胯围",
+              "visual": "软尺特写"
+            },
+            {
+              "beat": "方法",
+              "voiceover": "坐下试一下余量",
+              "visual": "店内试坐"
+            }
+          ],
+          "voiceover": "选裤先量胯围，坐下试一下余量。",
+          "caption": "通勤裤选版型看胯围。",
+          "cta": "私信预约量体"
+        }
+      },
+      "publishing_evidence": {
+        "approved": null,
+        "assets": null,
+        "cover_present": null,
+        "destination": "shipinhao"
+      }
+    }
+  }
+]

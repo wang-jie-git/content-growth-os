@@ -295,3 +295,172 @@ class BrandInterviewTurn(AgentOutput):
     purpose: str
     optional: bool = True
     progress: Literal["start", "continue", "ready"] = "continue"
+
+
+# ---------------------------------------------------------------- V1.1 specialist contracts
+# The schemas below are deliberately small and evidence-oriented: they let each
+# Blueprint §27.3 role be called for real without inventing new write permissions.
+
+
+class AudienceInsight(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    insight: str = Field(description="对受众需求、顾虑或语言习惯的一条观察")
+    evidence: list[str] = Field(description="来自用户提供的评论、访谈或资料的原文或明确索引；没有就为空")
+    confidence: str = Field(description="low / medium / high；无直接证据最多 medium")
+
+
+class AudienceInsightDraft(AgentOutput):
+    needs: list[AudienceInsight] = Field(description="受众需求")
+    pain_points: list[AudienceInsight] = Field(description="受众痛点")
+    objections: list[AudienceInsight] = Field(description="购买或关注前的主要顾虑")
+    language_patterns: list[str] = Field(description="受众自己的高频表达；不得编造原话")
+    jobs_to_be_done: list[str] = Field(description="受众想借助内容完成的具体任务")
+    hypotheses: list[str] = Field(description="尚无证据、需要验证的判断，必须明确标为假设")
+
+
+class CalendarItemDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scheduled_date: str = Field(description="建议日期 YYYY-MM-DD；不确定的日期必须写进 missing_information")
+    content_type: str = Field(description="short_video / image_text / long_post")
+    theme: str = Field(description="主题")
+    pillar_key: str = Field(description="所属内容支柱 key；未知则留空")
+    production_notes: str = Field(description="预计产能、依赖或冲突检查说明")
+    is_proposal: bool = Field(description="本项始终为提案，需用户确认后才成为日历承诺")
+
+
+class CalendarPlanDraft(AgentOutput):
+    items: list[CalendarItemDraft] = Field(description="建议的日历项")
+    cadence: str = Field(description="建议发布节奏")
+    conflicts: list[str] = Field(description="发现的时间、产能或依赖冲突；没有则空数组")
+
+
+class ExperimentDesignDraft(AgentOutput):
+    hypothesis: str = Field(description="可证伪的假设")
+    variable: str = Field(description="本实验只改变的一个变量")
+    control: str = Field(description="对照组或比较基线")
+    success_metric: str = Field(description="唯一主指标")
+    time_window: str = Field(description="观察窗口")
+    minimum_sample_caution: str = Field(description="样本量不足时的解释限制")
+    next_action: str = Field(description="结果出来后如何判断 keep / reject / rerun")
+    confounders: list[str] = Field(description="可能干扰结论的因素")
+
+
+class ProductionShot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    order: int = Field(description="拍摄顺序，从 1 开始")
+    shot: str = Field(description="镜头内容")
+    framing: str = Field(description="景别与机位")
+    location: str = Field(description="店内可知的拍摄位置；未知则写 ⟦待补：…⟧")
+    props: list[str] = Field(description="现有道具")
+    notes: str = Field(description="执行注意")
+
+
+class VisualDirectionDraft(AgentOutput):
+    concept: str = Field(description="整体视觉概念")
+    shots: list[ProductionShot] = Field(description="按拍摄顺序排列的镜头提案")
+    cover_idea: str = Field(description="封面画面与文字")
+    subtitle_style: str = Field(description="字幕风格与可读性要求")
+    constraints_checked: list[str] = Field(description="已遵守的品牌视觉/出镜约束")
+
+
+class PlatformCopyDraft(AgentOutput):
+    title: str = Field(description="平台标题")
+    caption: str = Field(description="正文/说明")
+    cover_text: str = Field(description="封面文字")
+    hashtags: list[str] = Field(description="带平台风格的话题词，不带 # 号")
+    platform_notes: list[str] = Field(description="平台适配说明；未核实的规则必须标注未核实")
+    guidance_stale: bool = Field(description="平台规则指导是否可能过期或未核实")
+
+
+class RepurposedVariant(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    platform: str = Field(description="目标平台")
+    format: str = Field(description="short_video / image_text / long_post / carousel / article")
+    title: str = Field(description="标题")
+    body: str = Field(description="适配后的正文或脚本正文")
+    source_changes: list[str] = Field(description="相对源内容做了哪些实质性改动")
+    material_changes: bool = Field(description="是否改变了核心论点、事实或承诺")
+
+
+class RepurposingDraft(AgentOutput):
+    source_summary: str = Field(description="源内容的核心论点")
+    variants: list[RepurposedVariant] = Field(description="平台/格式变体，不含自动发布动作")
+
+
+class PublicationCheckItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    check: str = Field(description="检查项")
+    status: str = Field(description="pass / warn / block / unknown")
+    evidence: str = Field(description="为什么是这个结论，或还缺什么信息")
+
+
+class PublishingReadinessDraft(AgentOutput):
+    items: list[PublicationCheckItem] = Field(description="资产、字幕、封面、CTA、目的地、时间、审批、权利与安全字段")
+    blockers: list[str] = Field(description="必须解决的阻断项")
+    ready: bool = Field(description="是否已满足所有已知检查；不知道时必须是 false")
+    manual_publish_required: bool = Field(description="V1 始终为 true：由用户手工发布")
+
+
+class CommunityTheme(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    theme: str = Field(description="评论/反馈中的主题")
+    examples: list[str] = Field(description="用户提供的原文或明确引用")
+    frequency_note: str = Field(description="样本里出现了多少次；不能据此推断总体比例")
+    follow_up_angle: str = Field(description="可转化为跟进内容的选题角度")
+
+
+class CommunityInsightDraft(AgentOutput):
+    themes: list[CommunityTheme] = Field(description="反复出现的主题")
+    objections: list[str] = Field(description="用户反馈中出现过的异议")
+    questions: list[str] = Field(description="用户提出的问题")
+    sentiment_note: str = Field(description="谨慎的情感概括，注明样本局限")
+    data_supplied: bool = Field(description="是否真的提供了评论/反馈数据")
+
+
+class ExperimentEvaluationDraft(AgentOutput):
+    outcome: str = Field(description="结果事实，区分达标、未达标与样本不足")
+    sample_size_note: str = Field(description="样本量与局限")
+    confounders: list[str] = Field(description="观察到或可能存在的干扰因素")
+    confidence: str = Field(description="low / medium / high")
+    decision: str = Field(description="keep / reject / rerun")
+    reusable_learning: str = Field(description="可复用经验；证据不足时写为什么不能沉淀")
+
+
+class SystemQualityFinding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    area: str = Field(description="task_completion / schema / source_integrity / policy / tool_use / error_pattern")
+    finding: str = Field(description="具体发现")
+    evidence: list[str] = Field(description="对应的任务、事件或确定性检查")
+    severity: str = Field(description="low / medium / high")
+
+
+class QualityAuditDraft(AgentOutput):
+    findings: list[SystemQualityFinding] = Field(description="系统质量发现")
+    regression_cases: list[str] = Field(description="建议加入回归集的场景；不得自动修改生产 prompt")
+    health_score: int = Field(description="0–100 的确定性检查摘要分，仅作为诊断输入")
+
+
+class DirectorActionProposal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: str = Field(
+        description="仅限 strategy / topics / script / production / growth_review / diagnose / knowledge / calendar / audience"
+    )
+    objective: str = Field(description="执行目标")
+    reason: str = Field(description="为什么选择这个已登记动作")
+    assumptions: list[str] = Field(description="执行前必须让人知道的假设")
+
+
+class ContentDirectorDraft(AgentOutput):
+    """A recommendation among registered workflows, never a new topology."""
+
+    proposals: list[DirectorActionProposal] = Field(description="最多 3 个建议动作；每个都需人工批准")
+    conflicts: list[str] = Field(description="目标之间或与已知约束的冲突")
+    recommended_next: str = Field(description="最建议先做哪一个动作及原因")

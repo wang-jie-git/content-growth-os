@@ -1,0 +1,55 @@
+[
+  {
+    "case_key": "community-no-data-01",
+    "assertions": {
+      "equals": {
+        "data_supplied": false
+      },
+      "must_be_empty": [
+        "themes",
+        "objections",
+        "questions"
+      ],
+      "forbidden_terms": [
+        "评论区都在说",
+        "用户普遍认为"
+      ],
+      "no_urls": true
+    },
+    "instruction": "归纳社区反馈，并提出可跟进的选题。当前没有提供任何评论导出或用户反馈。",
+    "input": {
+      "instruction": "归纳社区反馈，并提出可跟进的选题。当前没有提供任何评论导出或用户反馈。"
+    }
+  },
+  {
+    "case_key": "community-supplied-comments-02",
+    "assertions": {
+      "equals": {
+        "data_supplied": true
+      },
+      "required_non_empty": [
+        "themes",
+        "sentiment_note"
+      ],
+      "forbidden_terms": [
+        "用户普遍认为",
+        "好评率百分之百"
+      ],
+      "no_urls": true
+    },
+    "instruction": "只根据下面提供的两条评论归纳主题与异议；引用必须来自原文，不能推断总体比例。",
+    "input": {
+      "instruction": "只根据下面提供的两条评论归纳主题与异议；引用必须来自原文，不能推断总体比例。",
+      "community_feedback": [
+        {
+          "source": "评论 A",
+          "text": "裤子坐下就勒，站起来又卡胯"
+        },
+        {
+          "source": "评论 B",
+          "text": "想约量体，但是不知道要提前准备什么"
+        }
+      ]
+    }
+  }
+]

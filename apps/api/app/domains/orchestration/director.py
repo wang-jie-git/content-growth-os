@@ -31,6 +31,15 @@ DirectorAction = Literal[
     "knowledge",
     "script_review",
     "script_revision_loop",
+    "audience",
+    "calendar",
+    "experiment",
+    "experiment_review",
+    "visual",
+    "repurpose",
+    "platform_format",
+    "community",
+    "quality_audit",
 ]
 
 
@@ -51,6 +60,23 @@ ACTIONS: dict[str, ActionSpec] = {
     "knowledge": ActionSpec("extract_knowledge"),
     "script_review": ActionSpec("script_revision", needs_content=True),
     "script_revision_loop": ActionSpec("script_revision_loop", needs_content=True),
+    "audience": ActionSpec("audience_insight"),
+    "calendar": ActionSpec("plan_content_calendar"),
+    "experiment": ActionSpec("plan_growth_experiment"),
+    "experiment_review": ActionSpec("review_growth_experiment"),
+    "visual": ActionSpec("visual_direction", needs_content=True),
+    "repurpose": ActionSpec("repurpose_content", needs_content=True),
+    "platform_format": ActionSpec("platform_format", needs_content=True),
+    "community": ActionSpec("community_insight"),
+    "quality_audit": ActionSpec("ai_quality_audit"),
+}
+
+CONTENT_ACTION_LABELS = {
+    "script_review": "脚本审核",
+    "script_revision_loop": "有界返修循环",
+    "visual": "视觉分镜",
+    "repurpose": "内容改编",
+    "platform_format": "平台格式与发布检查",
 }
 
 
@@ -72,7 +98,7 @@ def create_proposal(
     project = project_service.get_project(db, workspace_id, project_id) if project_id else None
     if project is not None and project.status == "archived":
         raise Conflict("项目已归档，不能创建计划")
-    if action not in ("script_review", "script_revision_loop"):
+    if not spec.needs_content:
         if content_id is not None:
             raise ValidationFailed("该动作不接受内容引用", details={"action": action})
         plan = engine.create_plan(
@@ -86,7 +112,7 @@ def create_proposal(
         )
     else:
         if content_id is None:
-            raise ValidationFailed("脚本审核需要指定内容", details={"action": action})
+            raise ValidationFailed("该动作需要指定内容", details={"action": action})
         content = content_service.get_content(db, workspace_id, content_id)
         if content.project_id != project_id:
             raise NotFound("内容不属于指定项目")
@@ -97,7 +123,7 @@ def create_proposal(
             workflow_key=spec.workflow_key,
             objective=objective,
             project_id=project_id,
-            title=f"{project.name} · {'有界返修循环' if action == 'script_revision_loop' else '脚本审核'}",
+            title=f"{project.name} · {CONTENT_ACTION_LABELS.get(action, action)}",
             content_id=content.id,
         )
     audit.record(
@@ -113,9 +139,7 @@ def create_proposal(
     return plan
 
 
-def proposals(
-    db: Session, workspace_id: uuid.UUID, *, limit: int = 20, offset: int = 0
-) -> list[AgentTaskPlan]:
+def proposals(db: Session, workspace_id: uuid.UUID, *, limit: int = 20, offset: int = 0) -> list[AgentTaskPlan]:
     return list(
         db.scalars(
             select(AgentTaskPlan)
