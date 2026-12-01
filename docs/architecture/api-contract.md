@@ -55,6 +55,13 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 `rewrite_section` 必须带 `target_section_index`（0 基，针对当前版本分段）。
 `generate-variants` 请求体：`{"count": 3, "instruction": "可选，最多 800 字"}`，`count` 取 2–4。
 
+## 工作台（Phase 10）
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/workspaces/{id}/dashboard` | 蓝图 §6.1 工作台摘要；按工作区隔离，所有数字来自已保存记录 |
+
+响应字段：`taken_at`；`active_projects[]`（`planning/active/paused`，最多 6 项）；`week{start,published,upcoming_publishes}`（工作区时区周一至周日）；`pipeline`（尚未有发布记录的未归档内容按状态计数）；`post_review`（已有发布记录的内容按 `published/analyzed` 计数）；`next_actions[]`（`overdue_publish` / `needs_review` / `in_production` / `publish_preparation`，含 `content_id`、`title`、`at`）；`recent_contents[]`（最近更新 6 条；`latest_metric_views` 仅来自关联发布记录的单条指标，账号级导出不归因于内容，无单条指标为 `null`）；`insight`（最新的 `new` 洞察，含 `title`、`confidence`、`project_id`，没有则为 `null`）。视图权限为 `viewer+`。
+
 ## 增长分析（Phase 8）
 | 方法 | 路径 | 说明 |
 |---|---|---|

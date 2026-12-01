@@ -17,6 +17,7 @@ from app.api.v1.endpoints import (
     topics,
     workspaces,
 )
+from app.domains.dashboard import api as dashboard
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
@@ -26,6 +27,7 @@ api_router.include_router(brands.router)
 api_router.include_router(projects.router)
 api_router.include_router(topics.router)
 api_router.include_router(content.router)
+api_router.include_router(dashboard.router)
 api_router.include_router(production.router)
 api_router.include_router(publishing.router)
 api_router.include_router(insights.router)
