@@ -44,7 +44,7 @@ def create_task(
             details={"allowed": sorted({t for a in AGENTS.values() for t in a.task_types})},
         )
     agent, _schema = resolved
-    if not agent_is_enabled(agent.key):
+    if not agent_is_enabled(db, workspace_id, agent.key):
         raise ValidationFailed(f"Agent {agent.key} 当前未启用")
 
     instruction = str(input_json.get("instruction", ""))
@@ -142,8 +142,85 @@ def dispatch(task: AgentTask) -> None:
         db.close()
 
 
-def agent_is_enabled(agent_key: str) -> bool:
-    return agent_key in AGENTS
+def agent_is_enabled(db: Session, workspace_id: uuid.UUID, agent_key: str) -> bool:
+    """Registered is not the same as enabled.
+
+    A workspace may keep an Agent out of use. Missing DB definitions default to enabled
+    so upgrades remain backwards compatible; an explicit ``enabled=false`` rows wins.
+    """
+    if agent_key not in AGENTS:
+        return False
+    from app.domains.ai_runtime.models import AgentDefinition
+
+    definition = db.scalar(
+        select(AgentDefinition).where(AgentDefinition.workspace_id == workspace_id, AgentDefinition.agent_key == agent_key)
+    )
+    if definition is not None:
+        return definition.enabled
+    return True
+
+
+def disabled_agent_keys(db: Session, workspace_id: uuid.UUID) -> set[str]:
+    from app.domains.ai_runtime.models import AgentDefinition
+
+    return set(
+        db.scalars(
+            select(AgentDefinition.agent_key).where(
+                AgentDefinition.workspace_id == workspace_id, AgentDefinition.enabled.is_(False)
+            )
+        )
+    )
+
+
+def db_agent_keys(db: Session, workspace_id: uuid.UUID) -> set[str]:
+    """Enabled Agents for compatibility with callers that only need the enabled set."""
+    disabled = disabled_agent_keys(db, workspace_id)
+    return {key for key in AGENTS if key not in disabled}
+
+
+def set_agent_enabled(
+    db: Session, *, workspace_id: uuid.UUID, agent_key: str, user_id: uuid.UUID, enabled: bool
+) -> bool:
+    from app.domains import audit
+    from app.domains.ai_runtime.models import AgentDefinition
+
+    spec = AGENTS.get(agent_key)
+    if spec is None:
+        raise NotFound(f"未知 Agent：{agent_key}")
+    if spec.category == "system" and not enabled:
+        raise ValidationFailed("系统自检 Agent 不能停用")
+    definition = db.scalar(
+        select(AgentDefinition).where(AgentDefinition.workspace_id == workspace_id, AgentDefinition.agent_key == agent_key)
+    )
+    if definition is None:
+        definition = AgentDefinition(
+            workspace_id=workspace_id,
+            agent_key=spec.key,
+            name=spec.name,
+            description=spec.description,
+            category=spec.category,
+            version=spec.version,
+            enabled=enabled,
+            task_types=list(spec.task_types),
+            output_schema_name=spec.output_schema.__name__,
+            artifact_type=spec.artifact_type,
+            allowed_tools=list(spec.allowed_tools),
+            context_profile=spec.context_profile,
+        )
+        db.add(definition)
+    else:
+        definition.enabled = enabled
+    audit.record(
+        db,
+        workspace_id=workspace_id,
+        action="agent.enabled_changed",
+        entity_type="agent_definition",
+        entity_id=definition.id,
+        actor_user_id=user_id,
+        metadata={"agent_key": agent_key, "enabled": enabled},
+    )
+    db.commit()
+    return enabled
 
 
 def get_task(db: Session, workspace_id: uuid.UUID, task_id: uuid.UUID) -> AgentTask:
@@ -272,13 +349,3 @@ def task_stats(db: Session, workspace_id: uuid.UUID) -> dict[str, Any]:
     return {status: int(count) for status, count in rows}
 
 
-def db_agent_keys(db: Session, workspace_id: uuid.UUID) -> set[str]:
-    from app.domains.ai_runtime.models import AgentDefinition
-
-    return set(
-        db.scalars(
-            select(AgentDefinition.agent_key).where(
-                AgentDefinition.workspace_id == workspace_id, AgentDefinition.enabled.is_(True)
-            )
-        )
-    )

@@ -199,6 +199,52 @@ def test_content_specialist_workflows_inject_the_requested_content_id(content_ct
         assert all(node["status"] == "succeeded" for node in detail["nodes"]), detail
 
 
+def test_agent_enable_switch_blocks_task_creation_for_the_workspace() -> None:
+    """The Agent UI's enabled flag is a real gate, not a decorative boolean."""
+    from fastapi.testclient import TestClient
+
+    from app.db.session import SessionLocal
+    from app.domains.identity.models import WorkspaceMember
+    from app.main import app as shared_app
+
+    client = TestClient(shared_app)
+    tokens = client.post(
+        "/api/v1/auth/register",
+        json={"email": f"t{uuid.uuid4().hex[:10]}@example.com", "password": "correct-horse-1", "workspace_name": "开关工作区"},
+    ).json()
+    token = tokens["access_token"]
+    ws = client.get("/api/v1/workspaces", headers={"Authorization": f"Bearer {token}"}).json()["items"][0]["workspace"]["id"]
+    h = {"Authorization": f"Bearer {token}", "X-Workspace-Id": ws}
+
+    base = f"/api/v1/workspaces/{ws}/agents"
+    off = client.patch(f"{base}/content_auditor/enabled", json={"enabled": False}, headers=h)
+    assert off.status_code == 200, off.text
+    listed = {a["agent_key"]: a["enabled"] for a in client.get(base, headers=h).json()["items"]}
+    assert listed["content_auditor"] is False
+    # Agents without a workspace override remain enabled, matching task creation.
+    assert listed["content_director"] is True
+    blocked = client.post(
+        f"/api/v1/workspaces/{ws}/ai-tasks",
+        json={"task_type": "script_review", "input": {}},
+        headers=h,
+    )
+    assert blocked.status_code == 422 and "未启用" in blocked.text
+
+    on = client.patch(f"{base}/content_auditor/enabled", json={"enabled": True}, headers=h)
+    assert on.status_code == 200 and on.json()["enabled"] is True
+    # System self-test is required by the AI Team page and cannot be switched off.
+    system_off = client.patch(f"{base}/runtime_probe/enabled", json={"enabled": False}, headers=h)
+    assert system_off.status_code == 422
+
+    with SessionLocal() as db:
+        member = db.scalar(select(WorkspaceMember).where(WorkspaceMember.workspace_id == uuid.UUID(ws)))
+        assert member is not None
+        member.role = "viewer"
+        db.commit()
+    denied = client.patch(f"{base}/content_auditor/enabled", json={"enabled": False}, headers=h)
+    assert denied.status_code == 403
+
+
 def test_specialist_workflows_persist_tasks_with_bound_content(content_ctx) -> None:
     c = content_ctx
     content_id = _content(c)

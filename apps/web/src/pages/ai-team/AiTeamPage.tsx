@@ -1,10 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactElement } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
 import { Button, Card, EmptyState, ErrorState, Skeleton, StatusPill, formatTime } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
 import { request, type AgentCard, type AiTask, type Page, type ToolCard } from '../../lib/api-client'
-import { useWorkspaceId } from '../../lib/auth'
+import { useAuth, useWorkspaceId } from '../../lib/auth'
 import { TaskDetailPage } from './TaskDetailPage'
 import { EvaluationCenter } from './EvaluationCenter'
 import { SkillsLibrary } from './SkillsLibrary'
@@ -166,12 +166,30 @@ function TaskList({ ws }: { ws: string }) {
 }
 
 function AgentList({ ws }: { ws: string }) {
+  const qc = useQueryClient()
+  const { workspace } = useAuth()
+  const role = workspace?.role ?? ''
+  const canManage = role === 'owner' || role === 'admin'
+  const [notice, setNotice] = useState<string | null>(null)
   const q = useQuery({ queryKey: ['agents', ws], queryFn: () => request<Page<AgentCard>>(`/api/v1/workspaces/${ws}/agents`) })
+  const toggle = useMutation({
+    mutationFn: ({ agentKey, enabled }: { agentKey: string; enabled: boolean }) =>
+      request<{ agent_key: string; enabled: boolean }>(`/api/v1/workspaces/${ws}/agents/${agentKey}/enabled`, {
+        method: 'PATCH',
+        body: { enabled },
+      }),
+    onSuccess: (data) => {
+      setNotice(`${agentLabel(data.agent_key)}已${data.enabled ? '启用' : '停用'}`)
+      void qc.invalidateQueries({ queryKey: ['agents', ws] })
+    },
+    onError: (error: unknown) => setNotice(error instanceof Error ? error.message : '切换 Agent 状态失败'),
+  })
   if (q.isLoading) return <Skeleton className="h-40" />
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />
   const agents = q.data?.items ?? []
   const businessAgents = agents.filter((a) => a.category !== 'system')
   const systemAgents = agents.length - businessAgents.length
+  const enabledCount = agents.filter((a) => a.enabled).length
   return (
     <div className="space-y-4">
       <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
@@ -179,24 +197,51 @@ function AgentList({ ws }: { ws: string }) {
           <p className="font-display text-[16px] text-mist-100">
             {agents.length} 个注册 Agent
             <span className="ml-2 font-sans text-[12.5px] font-normal text-fg-muted">
-              {businessAgents.length} 个业务角色 + {systemAgents} 个系统自检
+              {businessAgents.length} 个业务角色 + {systemAgents} 个系统自检 · {enabledCount} 个已启用
             </span>
           </p>
           <p className="mt-1 text-[12px] text-fg-muted">
-            注册与路由不等于全部权限：所有角色只产出提案或报告，审批与发布仍由人工完成。
+            停用后该工作区的新任务会被拒绝；历史任务与产出不受影响。注册与路由不等于全部权限：所有角色只产出提案或报告，审批与发布仍由人工完成。
           </p>
         </div>
       </Card>
+      {notice ? (
+        <div role="status" className="rounded-lg border border-ink-700 bg-ink-900/60 px-4 py-2 text-[12.5px] text-mist-200">
+          {notice}
+        </div>
+      ) : null}
       <div className="grid gap-4 md:grid-cols-2">
       {agents.map((a) => (
         <Card key={a.agent_key} className="p-5">
-          <div className="flex items-start justify-between">
+          <div className="flex items-start justify-between gap-3">
             <div>
               <p className="font-display text-[17px] text-mist-100">{a.name}</p>
               <p className="mt-0.5 font-mono text-[11.5px] text-fg-muted">
                 <span title={a.agent_key}>{agentLabel(a.agent_key)}</span> · v{a.version}
               </p>
             </div>
+            <div className="flex shrink-0 flex-col items-end gap-1.5">
+              <span
+                className={cx(
+                  'rounded-full border px-2 py-0.5 text-[11px]',
+                  a.enabled ? 'border-moss-400/30 bg-moss-400/10 text-moss-400' : 'border-ink-600 text-fg-muted',
+                )}
+              >
+                {a.enabled ? '已启用' : '已停用'}
+              </span>
+              {canManage && a.category !== 'system' ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={toggle.isPending && toggle.variables?.agentKey === a.agent_key}
+                  onClick={() => toggle.mutate({ agentKey: a.agent_key, enabled: !a.enabled })}
+                >
+                  {a.enabled ? '停用' : '启用'}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          <div className="mt-2">
             <span className="rounded-full border border-moss-400/30 bg-moss-400/10 px-2 py-0.5 text-[11px] text-moss-400">
               {a.human_review_policy}
             </span>

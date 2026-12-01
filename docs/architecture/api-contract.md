@@ -38,7 +38,8 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | GET | `/workspaces/{id}/ai-tasks/{task_id}/usage` | provider 用量 |
 | POST | `/workspaces/{id}/ai-tasks/{task_id}/retry` | 仅 failed；受 max_attempts 限制 |
 | POST | `/workspaces/{id}/ai-tasks/{task_id}/cancel` | queued 立即取消；running 协作式取消 |
-| GET | `/workspaces/{id}/agents` | Agent 目录 |
+| GET | `/workspaces/{id}/agents` | Agent 目录；`enabled` 反映工作区级启停（无覆盖记录视为启用） |
+| PATCH | `/workspaces/{id}/agents/{agent_key}/enabled` | admin+ 工作区级启停；body `{"enabled": bool}`；系统 Agent 不可停用；切换写审计 |
 | GET | `/workspaces/{id}/agents/{agent_key}/schema` | 输出 JSON Schema |
 | GET | `/workspaces/{id}/tools` | 工具注册表 |
 | POST | `/workspaces/{id}/tools/{tool_key}/policy-check` | 只解释是否允许，不执行 |

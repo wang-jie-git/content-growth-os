@@ -61,8 +61,9 @@
 
 > **2026-12-01 复核更新**：下文「6 项功能缺失」已过期。内容局部 AI 改写、
 > 多版本变体、版本恢复、分析概览（含筛选）、单条指标手工录入、Insights 编辑
-> 均已实现并有测试；§27.3 的 23-Agent 是 V1.0 升级目标而非 MVP 基线，
-> 当前注册 11 个 Agent。设置页已补个人资料编辑与工作区审计日志。
+> 均已实现并有测试；§27.3 的 23 个业务 Agent 已在 V1.1 注册并接入固定工作流，
+> 另有 `runtime_probe` 系统自检，共注册 24 个。完整团队不等于动态编排：
+> Plan-and-Execute、Workflow H、live-model 评测等仍按 ADR-0008 演进。设置页已补个人资料编辑与工作区审计日志。
 
 蓝图 **85 个端点**，实现 **108 个**（用 OpenAPI 实际导出比对）。
 
@@ -116,23 +117,30 @@
 
 ---
 
-## 五、AI Agent（蓝图 §10）
+## 五、AI Agent（蓝图 §10 / §27.3）
 
-蓝图 10 个角色，实现 **11 个**（多一个 `runtime_probe` 自检 Agent）。
+蓝图 §10 的 10 个 MVP 角色已全部覆盖；§27.3 的 23 个业务角色已在
+`apps/api/app/ai/agent_registry.py` 注册，另有一个 `runtime_probe` 系统自检 Agent，
+共 **24 个注册项**。自动化测试 `test_phase18_agent_roster.py` 校验 23 个业务角色无一缺漏。
 
-| 蓝图角色 | 实现 |
+工作区级 Agent 启停已落地：admin+ 可在 Agent 团队页停用/启用业务 Agent，停用后该工作区的新任务创建会被服务端拒绝，切换写入审计；系统自检 Agent 不可停用。此处仍是“注册 + 固定工作流 + 人工审批”，不等于 §27.6 的动态 Plan-and-Execute、自动返修循环或 Workflow H，这些能力按 ADR-0008 划入 V1.1+。
+
+| §27.3 角色 | 状态 |
 |---|---|
-| Brand Strategist | ✅ |
-| Content Strategist | ✅ |
-| Researcher | ✅ |
-| Topic Planner | ✅ |
-| Script Writer | ✅ |
-| Production Director | ✅ |
-| Content Auditor | ✅ |
-| Growth Analyst | ✅ |
-| Content Director | 由编排层承担，未单独建 Agent |
-| Diagnostician | ✅ |
-| — | `knowledge_curator`（ADR-0005 新增） |
+| `content_director` | ✅ 独立 Agent + 受控计划提案（人工批准） |
+| `brand_strategist` | ✅ 品牌访谈/画像接口 |
+| `content_strategist` `audience_insight_agent` `trend_researcher` `competitor_analyst` `content_researcher` | ✅ |
+| `topic_planner` `calendar_planner` `experiment_planner` | ✅ |
+| `script_writer` `visual_director` `production_director` `repurposing_editor` | ✅ |
+| `content_auditor` `platform_format_advisor` `publishing_checklist_agent` `ai_quality_auditor` | ✅ |
+| `community_insight_agent` `growth_analyst` `diagnostician` `experiment_evaluator` | ✅ |
+| `knowledge_curator`（ADR-0005） | ✅ |
+| `runtime_probe`（非业务角色） | ✅ 系统自检 |
+
+**注册 ≠ 自主执行**：角色运行仍由服务端登记的固定工作流触发，计划需人工审批；
+动态 Plan-and-Execute、自然语言 Workflow H、live-model 评测与 LLM-as-judge
+仍属于 ADR-0008 所述 V1.1+ 后续范围。每个注册 Agent 均有严格输出 Schema、
+版本化提示词和工具白名单，详见 `apps/api/app/ai/tool_registry.py`。
 
 **Context Builder 优先级**、品牌 DNA 注入、知识作用域过滤均已验证（Phase 9 P9-3）。
 

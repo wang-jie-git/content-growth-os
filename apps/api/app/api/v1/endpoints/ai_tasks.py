@@ -140,6 +140,15 @@ class AgentOut(BaseModel):
     enabled: bool = True
 
 
+class AgentEnabledIn(BaseModel):
+    enabled: bool
+
+
+class AgentEnabledOut(BaseModel):
+    agent_key: str
+    enabled: bool
+
+
 class ToolOut(BaseModel):
     tool_key: str
     name: str
@@ -267,7 +276,9 @@ def cancel_task(task_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> TaskOut:
 # ---------------------------------------------------------------- registry
 @router.get("/workspaces/{workspace_id}/agents", response_model=Page[AgentOut])
 def list_agents(db: DbSession, ctx: WsCtx) -> Page[AgentOut]:
-    db_agents = service.db_agent_keys(db, ctx.workspace.id)
+    # A missing override means the registry default (enabled); only an explicit
+    # disabled definition removes an Agent from the enabled set.
+    disabled_agents = service.disabled_agent_keys(db, ctx.workspace.id)
     items = [
         AgentOut(
             agent_key=spec.key,
@@ -281,11 +292,22 @@ def list_agents(db: DbSession, ctx: WsCtx) -> Page[AgentOut]:
             human_review_policy=spec.human_review_policy,
             default_max_tokens=spec.max_tokens,
             default_timeout_seconds=spec.timeout_seconds,
-            enabled=spec.key in db_agents,
+            enabled=spec.key in AGENTS and spec.key not in disabled_agents,
         )
         for spec in AGENTS.values()
     ]
     return Page(items=items, total=len(items))
+
+
+@router.patch("/workspaces/{workspace_id}/agents/{agent_key}/enabled", response_model=AgentEnabledOut)
+def set_agent_enabled(
+    agent_key: str, payload: AgentEnabledIn, db: DbSession, ctx: WsCtx
+) -> AgentEnabledOut:
+    ctx.require("admin")
+    enabled = service.set_agent_enabled(
+        db, workspace_id=ctx.workspace.id, agent_key=agent_key, user_id=ctx.user.id, enabled=payload.enabled
+    )
+    return AgentEnabledOut(agent_key=agent_key, enabled=enabled)
 
 
 @router.get("/workspaces/{workspace_id}/agents/{agent_key}/schema")
