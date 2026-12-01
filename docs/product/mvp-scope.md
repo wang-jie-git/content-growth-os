@@ -12,6 +12,7 @@
 | 4 | 前端 TipTap 富文本 | 结构化分节字段（标题/钩子/分段/字幕/配文/话题/CTA） | 脚本本质是结构化，不是富文本；便于版本 diff 与 AI 定点改写 |
 | 5 | 23 个 Agent 全部一等 UI | 全部登记进 Agent Registry；Phase 2–8 逐步接入 UI 入口 | 注册表完整、入口按 Phase 增补（蓝图 §27.3 尾注允许） |
 | 6 | 向量检索 | V1 只做 PostgreSQL 结构化 + 全文检索 | 蓝图 §27.10 明确「先结构化过滤」，向量仅在必要时引入 |
+| 7 | §27 完整 23-Agent Agent Native（动态编排、Skills、评测与控制台） | 作为 V1.1+ 演进范围，不纳入当前 V1.0 基线 | 当前先交付固定工作流 + 人工审批的可用闭环；边界与验收见 `docs/decisions/ADR-0008-agent-native-v1.1-scope.md` |
 
 ## Schema 附加列登记（ADR-0004）
 
