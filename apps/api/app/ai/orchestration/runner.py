@@ -250,7 +250,13 @@ class TaskRunner:
             extra_tools = {"tool_results": tool_context}
         else:
             extra_tools = {}
-        extra = {k: v for k, v in task.input_json.items() if k not in ("instruction",)}
+        # Internal UUID bindings are already reflected in the loaded project/brand
+        # sections. Do not duplicate raw identifiers in the prompt.
+        extra = {
+            k: v
+            for k, v in task.input_json.items()
+            if k not in ("instruction", "project_id", "content_id", "brand_id")
+        }
 
         # Domain sections are loaded here, workspace-scoped, so agents get the same
         # bounded view of approved data regardless of who called them.
@@ -539,6 +545,36 @@ class TaskRunner:
             urls = [u for u in (task.input_json.get("research_urls") or []) if isinstance(u, str)]
             extra.setdefault("research_urls", urls)
             extra.setdefault("research_available", bool(urls))
+
+        if "workflow_h_actions" in spec.context_profile.get("sections", ()):
+            # The closed action list is server-owned. The prompt receives labels and
+            # binding requirements, never workflow keys or mutable topology.
+            from app.domains.orchestration.director import ACTIONS
+
+            labels = {
+                "strategy": "制定内容策略", "topics": "生成选题池", "script": "生成脚本",
+                "production": "生成拍摄方案", "growth_review": "增长复盘", "diagnose": "内容诊断",
+                "knowledge": "沉淀经验", "script_review": "审核脚本（人工发起返修计划）",
+                "script_revision_loop": "审核并返修（逐轮人工决定）", "audience": "受众洞察",
+                "calendar": "内容日历提案", "experiment": "增长实验设计",
+                "experiment_review": "增长实验复盘", "visual": "视觉分镜提案",
+                "repurpose": "内容改编", "platform_format": "平台格式与发布检查",
+                "community": "社区反馈洞察", "quality_audit": "AI 质量审计",
+                "trend_research": "趋势与选题研究", "competitor_analysis": "参考账号分析",
+                "director_brief": "内容总监工作简报", "strategy_quality_review": "内容策略质量复核",
+            }
+            extra.setdefault(
+                "workflow_h_actions",
+                [
+                    {
+                        "action": key,
+                        "label": labels.get(key, key),
+                        "requires_project": spec.needs_project,
+                        "requires_content": spec.needs_content,
+                    }
+                    for key, spec in ACTIONS.items()
+                ],
+            )
 
         if "quality_evidence" in spec.context_profile.get("sections", ()):
             from app.domains.ai_runtime.models import AgentEvent, AgentTaskRun

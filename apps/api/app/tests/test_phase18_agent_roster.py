@@ -24,8 +24,9 @@ from app.tests.test_phase5_content import GOOD_SCRIPT
 from app.tests.test_phase5_content import content_ctx as content_ctx
 
 # The 23 business roles defined by BLUEPRINT-V1.0 §27.3. runtime_probe is a system
-# self-test and deliberately excluded. performance_diagnostician is implemented under
-# its existing stable registry key ``diagnostician`` (Blueprint task type: diagnosis).
+# self-test, and workflow_h_intake is a bounded natural-language routing entry (ADR-0028);
+# neither is a business role. performance_diagnostician is implemented under its existing
+# stable registry key ``diagnostician`` (Blueprint task type: diagnosis).
 BLUEPRINT_27_3_ROLES = {
     "content_director",
     "brand_strategist",
@@ -77,9 +78,12 @@ def _run_plan(c: dict, action: str, *, content_id: str | None = None) -> dict:
 
 
 def test_blueprint_business_roster_is_complete() -> None:
+    non_business_agents = {"runtime_probe", "workflow_h_intake"}
     assert BLUEPRINT_27_3_ROLES <= set(AGENTS)
     assert len(BLUEPRINT_27_3_ROLES) == 23
-    assert set(AGENTS) - BLUEPRINT_27_3_ROLES == {"runtime_probe"}
+    assert set(AGENTS) - BLUEPRINT_27_3_ROLES == non_business_agents
+    assert "workflow_h_intake" not in BLUEPRINT_27_3_ROLES
+    assert AGENTS["workflow_h_intake"].task_types == ("workflow_h_intent",)
 
 
 def test_every_registered_task_type_has_a_versioned_prompt_and_strict_schema() -> None:

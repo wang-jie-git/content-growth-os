@@ -469,3 +469,35 @@ class ContentDirectorDraft(AgentOutput):
     proposals: list[DirectorActionProposal] = Field(description="最多 3 个建议动作；每个都需人工批准")
     conflicts: list[str] = Field(description="目标之间或与已知约束的冲突")
     recommended_next: str = Field(description="最建议先做哪一个动作及原因")
+
+
+class WorkflowHIntentDraft(AgentOutput):
+    """Natural-language intake: classification only, never a workflow or topology.
+
+    The domain layer maps ``action`` through the closed Director allowlist and maps
+    ``dynamic`` to the server-derived deterministic draft. The model cannot supply a
+    workflow key, dependencies, an Agent key or a content UUID.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["action", "dynamic", "clarification", "blocked"] = Field(
+        description="action=单个已登记动作；dynamic=交给有界动态草案；clarification=缺少必要信息；blocked=请求越界或不可执行"
+    )
+    action: str | None = Field(
+        default=None,
+        description="仅 kind=action 时填写，必须来自服务端提供的已登记动作清单；否则为 null",
+    )
+    dynamic_mode: Literal["auto", "content", "growth"] | None = Field(
+        default=None,
+        description="仅 kind=dynamic 时填写草案聚焦模式；否则为 null",
+    )
+    objective: str | None = Field(
+        default=None,
+        description="kind=action 或 dynamic 时，用一句可审阅的目标复述用户意图；clarification/blocked 时为 null",
+    )
+    reason: str = Field(description="为什么这样分类；不得声称动作已经执行、批准或发布")
+    missing_fields: list[str] = Field(
+        default_factory=list,
+        description="kind=clarification 时列出缺少的绑定，只允许 project_id / content_id / instruction",
+    )

@@ -123,3 +123,91 @@ export function dynamicNodeBody(
 ) {
   return { ...dynamicProposalBody(projectId, draftId, objective, mode, includeResearch), step_key: stepKey }
 }
+
+// ---------------------------------------------------------------- Workflow H (ADR-0028)
+export type WorkflowHKind = 'action' | 'dynamic' | 'clarification' | 'blocked'
+
+export type WorkflowHStep = {
+  key: string
+  label: string
+  purpose: string
+  depends_on: string[]
+}
+
+export type WorkflowHEvidence = {
+  task_id: string
+  status: string
+  provider: string | null
+  model: string | null
+  prompt_tokens: number | null
+  completion_tokens: number | null
+  cost_usd: number | null
+}
+
+/** Server-owned classification preview. It is not a plan and has no executable steps yet. */
+export type WorkflowHPreview = {
+  kind: WorkflowHKind
+  action: string | null
+  action_label: string | null
+  dynamic_mode: DynamicMode | null
+  objective: string | null
+  reason: string
+  missing_fields: string[]
+  project_id: string | null
+  content_id: string | null
+  draft_id: string | null
+  steps: WorkflowHStep[]
+  warnings: string[]
+  binding_sha256: string
+  content_version_id: string | null
+  preview_task: WorkflowHEvidence
+  creates_business_plan: false
+  creates_business_tasks: false
+  requires_human_confirmation: true
+  requires_plan_approval: true
+}
+
+export const WORKFLOW_H_MISSING_LABELS: Record<string, string> = {
+  project_id: '所属项目',
+  content_id: '具体内容',
+  instruction: '更明确的指令',
+}
+
+/** Only explicit selections and the exact preview response are sent back for confirmation. */
+export function workflowHPreviewBody(instruction: string, projectId: string, contentId: string) {
+  return {
+    instruction: instruction.trim(),
+    ...(projectId ? { project_id: projectId } : {}),
+    ...(contentId ? { content_id: contentId } : {}),
+  }
+}
+
+export function workflowHActionConfirmationBody(preview: WorkflowHPreview, instruction: string) {
+  if (preview.kind !== 'action' || !preview.action || !preview.objective) {
+    throw new Error('只有动作预览可以确认创建计划')
+  }
+  return {
+    instruction: instruction.trim(),
+    ...(preview.project_id ? { project_id: preview.project_id } : {}),
+    ...(preview.content_id ? { content_id: preview.content_id } : {}),
+    binding_sha256: preview.binding_sha256,
+    action: preview.action,
+    objective: preview.objective,
+    ...(preview.content_version_id ? { content_version_id: preview.content_version_id } : {}),
+  }
+}
+
+export function workflowHDynamicConfirmationBody(preview: WorkflowHPreview, instruction: string, includeResearch = true) {
+  if (preview.kind !== 'dynamic' || !preview.dynamic_mode || !preview.objective || !preview.project_id || !preview.draft_id) {
+    throw new Error('只有项目级动态预览可以确认创建计划')
+  }
+  return {
+    instruction: instruction.trim(),
+    project_id: preview.project_id,
+    binding_sha256: preview.binding_sha256,
+    mode: preview.dynamic_mode,
+    objective: preview.objective,
+    draft_id: preview.draft_id,
+    include_research: includeResearch,
+  }
+}

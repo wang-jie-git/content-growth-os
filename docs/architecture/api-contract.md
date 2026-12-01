@@ -99,7 +99,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 - 仅当计划已 `succeeded`、最新审核结论为 `revise`、审核针对当前脚本版本、内容仍可编辑且未达上限时 `eligible=true`。`block/pass`、内容已批准/发布、审核后有新版本、上一轮返修尚未重新质检或达到上限时均为 `false`，并在 `reason` 说明原因。
 - 返修是**人工批准动作**：一次调用向已结束的计划追加一个 `script_action` 节点，并要求 `script_writer` 产出新脚本版本；计划目标和 `content_id` 不变。返修产出仍是 `draft`，不会批准、发布或跳过审核。
 - 同一审核结论只能发起一次返修；重复请求返回 `409`。当前**不会自动重跑审核**，返修后必须重新质检新版本才能进入下一轮；最多 3 轮。用户 `note` 只写入审计，不进入模型指令；模型仅接收服务端审核证据。
-- 该能力不包含 Director 动态规划、自动 Revision Loop、Workflow H 或 23-Agent 完整团队；这些仍属 V1.1+ 路线（见 ADR-0008 / ADR-0011）。
+- 该能力不包含自动 Revision Loop 或 23-Agent 完整团队；动态规划与受约束 Workflow H 已分别由 ADR-0027 / ADR-0028 约束落地，完整 Agent Native 仍属 V1.1+ 路线（见 ADR-0008 / ADR-0011）。
 
 ### 有界审核返修循环（V1.1 Phase 6，ADR-0014）
 
@@ -108,6 +108,18 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 - 返修产出的新 AI 草稿由 `re_review` 精确复查；若返修未产出新版本，复查节点失败，绝不复用旧版本审核。默认（未 opt-in）复查结束后计划再次 `paused`（`loop.stage=awaiting_next_cycle`），继续返修必须人工另建计划。
 - 显式 opt-in（`auto_revise=true`）时，审批人在批准**当前这份**已审核计划时预批准**恰好一轮**返修：首审 `revise` 后自动执行 `script_action`，然后强制 `re_review`，结束时 `loop.stage=human_spot_check`、`loop.automatic_revision=true`、`stop_reason=null`。不会被自动批准、发布，也不会进入第 2 轮；非 opt-in 循环仍逐轮人工决定。
 - 计划状态 `paused` 是人工门禁，不是完成；复查后不会自动继续、自动批准或发布。viewer 可读详情，但不能请求返修（`403`）。循环模板不允许 `max_rounds > 1`。
+
+## Workflow H 自然语言入口（V1.1 Phase 24，ADR-0028）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/workspaces/{id}/director/workflow-h-previews` | 解析自然语言为封闭动作/服务端动态草案/澄清/阻断；`editor+`；调用模型并记录预算/用量；不创建业务计划或任务 |
+| POST | `/workspaces/{id}/director/workflow-h-confirmations/actions` | 按预览令牌确认动作，只创建 `awaiting_approval` 计划（`201`）；`editor+` |
+| POST | `/workspaces/{id}/director/workflow-h-confirmations/dynamic` | 按草案令牌确认服务端动态拓扑，只创建 `awaiting_approval` 计划（`201`）；`editor+` |
+
+预览请求体：`{"instruction": "...", "project_id": "<UUID>", "content_id": "<UUID>"}`。`project_id` 与 `content_id` 只在操作者显式选择时发送；内容动作必须同时提供两者。预览响应包括 `kind`、`action`、`dynamic_mode`、`objective`、`reason`、`missing_fields`、`draft_id`、`steps`、`warnings`、`binding_sha256`、`content_version_id`、`preview_task`，并固定声明 `creates_business_plan=false`、`creates_business_tasks=false`、`requires_human_confirmation=true`、`requires_plan_approval=true`。
+
+确认请求必须原样回放预览中的指令、项目/内容、动作或模式、目标、`binding_sha256`，并携带 `draft_id`（动态）或 `content_version_id`（内容动作）。`binding_sha256` 不匹配、内容当前版本变化、草案过期或引用被改绑时返回 `409`；未知动作返回 `422`；viewer 返回 `403`。确认本身不启动执行，计划仍须走既有 `POST /plans/{id}/approve`。
 
 ## AI Director 受控提案（V1.1 Phase 5）
 

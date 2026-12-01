@@ -661,3 +661,312 @@ def create_node(
     )
     db.commit()
     return plan, selected
+
+
+# --------------------------------------------------------------------- ADR-0028
+WORKFLOW_H_KINDS = ("action", "dynamic", "clarification", "blocked")
+WORKFLOW_H_MISSING_FIELDS = ("project_id", "content_id", "instruction")
+
+
+@dataclass(frozen=True)
+class WorkflowHPreview:
+    """Validated, read-only interpretation of one natural-language instruction.
+
+    ``binding_sha256`` is recomputed by the server before a later proposal. It binds
+    the exact instruction, project and content the operator saw, so a stale or
+    mismatched preview cannot silently create a plan against another target.
+    """
+
+    kind: str
+    action: str | None
+    action_label: str | None
+    dynamic_mode: str | None
+    objective: str | None
+    reason: str
+    missing_fields: tuple[str, ...]
+    project_id: uuid.UUID | None
+    content_id: uuid.UUID | None
+    content_version_id: uuid.UUID | None
+    draft: PlanDraft | None
+    binding_sha256: str
+    model_summary: str
+    model_assumptions: tuple[str, ...]
+    model_warnings: tuple[str, ...]
+
+
+def workflow_h_binding(
+    *,
+    instruction: str,
+    project_id: uuid.UUID | None,
+    content_id: uuid.UUID | None,
+    action: str | None = None,
+    dynamic_mode: str | None = None,
+    draft_id: str | None = None,
+    objective: str | None = None,
+    content_version_id: uuid.UUID | None = None,
+) -> str:
+    """Hash exactly what the operator reviewed.
+
+    The preview response binds the instruction and explicit project/content; the
+    confirmation response additionally binds the chosen action (or dynamic mode and
+    draft) and objective. A client cannot reuse a token to re-target another action.
+    """
+    payload = json.dumps(
+        {
+            "instruction": instruction.strip(),
+            "project_id": str(project_id) if project_id else None,
+            "content_id": str(content_id) if content_id else None,
+            "action": action,
+            "dynamic_mode": dynamic_mode,
+            "draft_id": draft_id,
+            "objective": objective.strip() if objective else None,
+            "content_version_id": str(content_version_id) if content_version_id else None,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def validate_workflow_h_binding(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    instruction: str,
+    project_id: uuid.UUID | None,
+    content_id: uuid.UUID | None,
+    action: str | None,
+    dynamic_mode: str | None,
+    draft_id: str | None,
+    objective: str | None,
+    binding_sha256: str,
+    content_version_id: uuid.UUID | None = None,
+) -> None:
+    if content_id is not None:
+        if project_id is None:
+            raise ValidationFailed("指定内容时必须同时指定所属项目", details={"missing_fields": ["project_id"]})
+        content = content_service.get_content(db, workspace_id, content_id)
+        if content.project_id != project_id:
+            raise NotFound("内容不属于指定项目")
+    if project_id is not None:
+        project = project_service.get_project(db, workspace_id, project_id)
+        if project.status == "archived":
+            raise Conflict("项目已归档，不能从指令生成计划")
+    # Every token must cover the exact binding the operator saw, not merely the
+    # instruction text. A preview token is insufficient for action/dynamic confirmation.
+    if action is not None:
+        choices = {
+            workflow_h_binding(
+                instruction=instruction,
+                project_id=project_id,
+                content_id=content_id,
+                action=action,
+                objective=objective,
+                content_version_id=content_version_id,
+            )
+        }
+    elif dynamic_mode is not None:
+        choices = {
+            workflow_h_binding(
+                instruction=instruction,
+                project_id=project_id,
+                content_id=None,
+                action="dynamic",
+                dynamic_mode=dynamic_mode,
+                draft_id=draft_id,
+                objective=objective,
+            )
+        }
+    else:
+        choices = {
+            workflow_h_binding(
+                instruction=instruction,
+                project_id=project_id,
+                content_id=content_id,
+            )
+        }
+    if binding_sha256 not in choices:
+        raise Conflict(
+            "指令预览与当前项目、内容或动作绑定不一致，请重新解析后再确认",
+            details={"expected": sorted(choices), "received": binding_sha256},
+        )
+
+
+def apply_workflow_h_intent(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    instruction: str,
+    output: dict[str, object],
+    project_id: uuid.UUID | None,
+    content_id: uuid.UUID | None,
+) -> WorkflowHPreview:
+    """Fail-closed domain validation of the model's classification.
+
+    The model never supplies workflow keys, Agent keys, dependencies, UUIDs or step
+    lists. Unknown fields are rejected by the response schema; here every semantic
+    precondition is rechecked against the explicit request binding and live project.
+    """
+    kind = str(output.get("kind") or "")
+    if kind not in WORKFLOW_H_KINDS:
+        raise ValidationFailed("指令解析返回了未知类型", details={"allowed_kinds": list(WORKFLOW_H_KINDS)})
+    reason = str(output.get("reason") or "").strip()
+    if not reason:
+        raise ValidationFailed("指令解析缺少理由，无法形成可审阅预览")
+    action = output.get("action")
+    dynamic_mode = output.get("dynamic_mode")
+    objective = output.get("objective")
+    raw_missing = output.get("missing_fields") or []
+    if not isinstance(raw_missing, list) or any(str(x) not in WORKFLOW_H_MISSING_FIELDS for x in raw_missing):
+        raise ValidationFailed(
+            "指令解析返回了未知缺失字段", details={"allowed_missing_fields": list(WORKFLOW_H_MISSING_FIELDS)}
+        )
+    missing_fields = tuple(dict.fromkeys(str(x) for x in raw_missing))
+    summary = str(output.get("summary") or "").strip()
+    assumptions = tuple(str(x) for x in (output.get("assumptions") or []) if str(x).strip())
+    warnings = tuple(str(x) for x in (output.get("warnings") or []) if str(x).strip())
+
+    project = project_service.get_project(db, workspace_id, project_id) if project_id else None
+    if project is not None and project.status == "archived":
+        raise Conflict("项目已归档，不能生成指令预览")
+    content = content_service.get_content(db, workspace_id, content_id) if content_id else None
+    if content is not None and (project is None or content.project_id != project.id):
+        raise NotFound("内容不属于指定项目")
+
+    if kind == "action":
+        if content_id is not None and project_id is None:
+            raise ValidationFailed("指定内容时必须同时指定所属项目", details={"missing_fields": ["project_id"]})
+        selected = str(action) if action is not None else ""
+        spec = ACTIONS.get(selected)
+        if spec is None:
+            raise ValidationFailed(
+                "模型选择了未登记的动作，已拒绝生成预览",
+                details={
+                    "action": action,
+                    "allowed_actions": sorted(ACTIONS),
+                    "reason": "解析结果越界时不会回退到默认动作",
+                },
+            )
+        if dynamic_mode is not None:
+            raise ValidationFailed("动作预览不能携带动态草案模式", details={"action": selected})
+        if spec.needs_project and project is None:
+            raise ValidationFailed(
+                "该动作需要显式选择项目", details={"action": selected, "missing_fields": ["project_id"]}
+            )
+        if spec.needs_content and content is None:
+            raise ValidationFailed(
+                "该动作需要先显式选择内容，再解析指令；系统不会从自然语言或最新内容推断",
+                details={"action": selected, "missing_fields": ["content_id"]},
+            )
+        if not spec.needs_content and content_id is not None:
+            raise ValidationFailed("该动作不接受内容引用", details={"action": selected})
+        clean_objective = str(objective or "").strip()
+        if len(clean_objective) < 3:
+            raise ValidationFailed("动作目标过短，无法形成可审阅计划", details={"action": selected})
+        return WorkflowHPreview(
+            kind=kind,
+            action=selected,
+            action_label=selected,
+            dynamic_mode=None,
+            objective=clean_objective,
+            reason=reason,
+            missing_fields=(),
+            project_id=project.id if project else None,
+            content_id=content.id if content else None,
+            content_version_id=content.current_version_id if content else None,
+            draft=None,
+            binding_sha256=workflow_h_binding(
+                instruction=instruction,
+                project_id=project.id if project else None,
+                content_id=content.id if content else None,
+                action=selected,
+                objective=clean_objective,
+                content_version_id=content.current_version_id if content else None,
+            ),
+            model_summary=summary,
+            model_assumptions=assumptions,
+            model_warnings=warnings,
+        )
+
+    if kind == "dynamic":
+        if action is not None:
+            raise ValidationFailed("动态草案不能同时携带动作", details={"action": action})
+        if project is None:
+            raise ValidationFailed(
+                "动态草案需要显式选择项目", details={"missing_fields": ["project_id"]}
+            )
+        if content_id is not None:
+            raise ValidationFailed("动态草案不接受内容引用；请从项目范围重新发起")
+        mode = str(dynamic_mode or "")
+        if mode not in ("auto", "content", "growth"):
+            raise ValidationFailed(
+                "动态草案模式无效", details={"allowed_modes": ["auto", "content", "growth"]}
+            )
+        clean_objective = str(objective or "").strip()
+        if len(clean_objective) < 3:
+            raise ValidationFailed("动态草案目标过短，无法形成可审阅计划")
+        draft = build_draft(db, workspace_id=workspace_id, project_id=project.id, version_id="v2", mode=mode)
+        return WorkflowHPreview(
+            kind=kind,
+            action=None,
+            action_label=None,
+            dynamic_mode=mode,
+            objective=clean_objective,
+            reason=reason,
+            missing_fields=(),
+            project_id=project.id,
+            content_id=None,
+            content_version_id=None,
+            draft=draft,
+            binding_sha256=workflow_h_binding(
+                instruction=instruction,
+                project_id=project.id,
+                content_id=None,
+                action="dynamic",
+                dynamic_mode=mode,
+                draft_id=draft.draft_id,
+                objective=clean_objective,
+            ),
+            model_summary=summary,
+            model_assumptions=assumptions,
+            model_warnings=warnings,
+        )
+
+    if action is not None or dynamic_mode is not None or objective is not None:
+        raise ValidationFailed("澄清或阻断结果不能携带动作、模式和目标")
+    if kind == "clarification":
+        if (
+            project_id is None
+            and "project_id" not in missing_fields
+            and "content_id" not in missing_fields
+            and "instruction" not in missing_fields
+        ):
+            raise ValidationFailed("缺少项目时必须在 missing_fields 中说明 project_id")
+        if project_id is not None and "project_id" in missing_fields:
+            raise ValidationFailed("已提供项目时不能声称缺少 project_id")
+        if content_id is not None and "content_id" in missing_fields:
+            raise ValidationFailed("已提供内容时不能声称缺少 content_id")
+        if not missing_fields:
+            raise ValidationFailed("澄清结果必须列出缺少的绑定或信息")
+    return WorkflowHPreview(
+        kind=kind,
+        action=None,
+        action_label=None,
+        dynamic_mode=None,
+        objective=None,
+        reason=reason,
+        missing_fields=missing_fields,
+        project_id=project.id if project else None,
+        content_id=content.id if content else None,
+        content_version_id=content.current_version_id if content else None,
+        draft=None,
+        binding_sha256=workflow_h_binding(
+            instruction=instruction,
+            project_id=project.id if project else None,
+            content_id=content.id if content else None,
+        ),
+        model_summary=summary,
+        model_assumptions=assumptions,
+        model_warnings=warnings,
+    )

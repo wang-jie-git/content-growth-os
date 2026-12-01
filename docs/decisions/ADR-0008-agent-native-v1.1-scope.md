@@ -7,7 +7,7 @@
 
 ## 背景
 
-蓝图 §27 描述了完整的 Agent Native 目标态：多角色协作、动态任务规划、质检返修、Skills 库、评测与反馈闭环，以及统一的 AI 控制台。它也是 §27.16 所列 Phase 9 之前逐步演进的方向。§27.3 的完整团队为 23 个角色；V1.1 已补齐 23 个业务角色（另有 1 个 `runtime_probe` 系统自检），并实现了有界动态 Plan-and-Execute（ADR-0027），但开放式自主规划、自然语言 Workflow H 与超过一轮的无人值守循环仍未交付。
+蓝图 §27 描述了完整的 Agent Native 目标态：多角色协作、动态任务规划、质检返修、Skills 库、评测与反馈闭环，以及统一的 AI 控制台。它也是 §27.16 所列 Phase 9 之前逐步演进的方向。§27.3 的完整团队为 23 个角色；V1.1 已注册 23 个业务角色，另有 `runtime_probe` 系统自检与 Workflow H 的 `workflow_h_intake` 解析器，并实现了有界动态 Plan-and-Execute（ADR-0027）与受约束自然语言入口（ADR-0028）。注册角色不等于皆已通过真实业务校准；开放式自主规划与超过一轮的无人值守循环仍未交付。
 
 如果不显式划分版本边界，容易出现两种错误：
 
@@ -140,7 +140,9 @@ V1.0 保留以下能力：
 - **V1.1 Phase 21 — S3 兼容素材存储：已落地（ADR-0025）。** `STORAGE_BACKEND=local|s3` 由统一存储门面切换；S3 使用 15 分钟预签名 PUT/GET URL、`HeadObject` 完成确认与启动 `HeadBucket` fail-closed 校验，素材下载走 `download-url` 接口。
 - **V1.1 Phase 22 — AI Provider 有界自动降级：已落地（ADR-0026）。** 主 Provider 出现可重试故障时，可在部署级配置的备用端点上重试一次；注入 Provider、不可重试错误与取消不切换，备用失败即终态。默认关闭，工作区不可编辑凭据。
 - **V1.1 Phase 23 — 有界动态 Plan-and-Execute：已落地（ADR-0027）。** `POST /director/dynamic-drafts` 基于真实品牌/策略/选题/内容/发布事实，以确定性规则生成 2–5 个只读步骤的草案；工具 preflight、依赖校验和 `draft_id` 过期均 fail closed。`POST /director/dynamic-proposals` 与 `/dynamic-nodes` 只创建绑定模板快照的 `awaiting_approval` 计划，人工批准后才交由现有 DAG 执行。草案不写计划、任务或业务数据。
-- 仍未交付：**模型自主规划、任意 DAG/模板上传、超过一轮的无人值守 Revision Loop、自然语言 Workflow H、live-model 评测/LLM-as-judge、工作区自建 Provider 凭据、向量/语义检索**。23 个角色与有界动态草案均已落地，但不等于完整自主 Agent Native；人工审批、只读步骤白名单与固定执行事实源仍是当前边界。
+- **V1.1 Phase 24 — 受约束 Workflow H 自然语言入口：已落地（ADR-0028）。** `POST /director/workflow-h-previews` 以专用 `workflow_h_intent` 任务调用真实模型，仅分类为封闭动作、服务端动态草案、澄清或阻断；预览不创建业务计划/任务。操作者显式确认后只创建 `awaiting_approval` 计划，项目与内容必须显式绑定，令牌覆盖动作/模式/目标/草案及内容版本，改绑或过期返回 `409`；仍须人工批准，不自动执行。解析受 `editor+`、限流、工作区路由、预算、用量与审计约束。
+- 仍未交付：**模型自主规划、任意 DAG/模板上传、超过一轮的无人值守 Revision Loop、live-model 评测/LLM-as-judge、工作区自建 Provider 凭据、向量/语义检索、自动回归拦截/预算自动调节**。Workflow H 只提供受约束的意图入口，不等于完整自主 Agent Native；人工审批、只读步骤白名单与固定执行事实源仍是当前边界。
+- **Agent 数量与能力口径：** 当前注册表共 25 个 key = 23 个业务角色 + `runtime_probe` 系统自检 + `workflow_h_intake` 解析器（解析器不增加业务角色）。这不表示每个角色都已完成 live-model 校准、独立评测或完整控制台能力；角色级验收仍以真实 API、测试、评测与 ADR-0008 阶段为准。
 ## 验收门槛
 
 V1.1+ 的任一项只有在满足下列条件后才可宣称完成：

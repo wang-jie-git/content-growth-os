@@ -34,6 +34,7 @@ from app.ai.schemas.agent_outputs import (
     StrategyReviewDraft,
     TopicBatchDraft,
     VisualDirectionDraft,
+    WorkflowHIntentDraft,
 )
 from app.ai.tool_registry import unavailable_reason
 
@@ -214,6 +215,19 @@ AGENTS: dict[str, AgentSpec] = {
         allowed_tools=("read_brand_context", "read_workspace_summary"),
         context_profile={"sections": ["workspace", "brand", "project"]},
         max_tokens=2000,
+        human_review_policy="L2",
+    ),
+    "workflow_h_intake": AgentSpec(
+        key="workflow_h_intake",
+        name="自然语言指令解析 Agent",
+        description="把自然语言映射到已登记动作或有界动态草案；只生成预览，不创建计划、不执行、不绑定未显式提供的内容。",
+        category="supervisory",
+        task_types=("workflow_h_intent",),
+        output_schema=WorkflowHIntentDraft,
+        artifact_type="workflow_h_preview",
+        allowed_tools=("read_brand_context", "read_workspace_summary"),
+        context_profile={"sections": ["workspace", "brand", "project", "workflow_h_actions"]},
+        max_tokens=1500,
         human_review_policy="L2",
     ),
     "audience_insight_agent": AgentSpec(
@@ -421,6 +435,8 @@ def schema_for_task_type(task_type: str) -> tuple[AgentSpec, type] | None:
                 schema = ScriptVariantsDraft
             elif task_type == "script_review":
                 schema = ScriptReviewDraft
+            elif task_type == "workflow_h_intent":
+                schema = WorkflowHIntentDraft
             else:
                 schema = spec.output_schema
             return spec, schema

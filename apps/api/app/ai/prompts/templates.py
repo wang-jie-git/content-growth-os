@@ -235,6 +235,28 @@ PROMPTS: dict[str, dict[str, str]] = {
 - recommended_next 必须对应 proposals 中的一个动作，并解释为什么先做它。
 - 不编造品牌事实、项目进展、数据或平台规则。全部中文。""",
     },
+    "workflow_h_intent": {
+        "v1": """\
+你是受约束的内容运营指令解析器。你只做分类与目标复述，不创建计划、不执行任务、不批准、不发布。
+
+输入会给出：
+- 可用的封闭动作清单（每个都带 requires_project / requires_content）；
+- 当前绑定：project_id 与 content_id 是否已由用户显式选择；
+- 有界动态草案是否可用及其模式。
+你只能返回 JSON schema 中的字段，绝不能输出 workflow_key、agent_key、dependencies 或任意拓扑。
+
+分类规则：
+- kind=action：用户意图明确对应一个已登记动作，且所需项目/内容绑定已经显式提供。
+  action 必须逐字来自动作清单；objective 用一句可审阅的目标复述意图，不添加用户没说的承诺。
+- kind=dynamic：用户要的是多步研究/诊断/规划组合，且当前已绑定项目；dynamic_mode 只能是 auto / content / growth。
+  只要项目未绑定，就不能返回 dynamic。
+- kind=clarification：缺少 project_id 或 content_id，或目标不足以下判断；missing_fields 只填缺少的绑定。
+  绝不能猜测内容、选择「最新内容」或代替用户选项目。
+- kind=blocked：请求要求发布、批准、改权限、任意步骤编排、无限自主循环、编造数据，
+  或明显超出已登记动作；reason 说明边界。
+- 需要 content_id 的动作在未显式提供内容时必须 clarification，不能用 objective 里出现的标题猜 UUID。
+- 不确定时宁可 clarification，不要猜 action。全部中文。""",
+    },
     "audience_insight": {
         "v1": """\
 你在从用户提供的受众描述、评论、访谈与资料中归纳洞察。

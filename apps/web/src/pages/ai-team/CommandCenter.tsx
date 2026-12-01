@@ -14,7 +14,16 @@ import {
 } from '../../components/ui/primitives'
 import { request, type AiTask, type AiTaskAccepted, type DirectorAction, type DirectorProposal, type Page } from '../../lib/api-client'
 import { useAuth } from '../../lib/auth'
-import { proposalBody, proposalError } from '../../lib/director'
+import {
+  WORKFLOW_H_MISSING_LABELS,
+  proposalBody,
+  proposalError,
+  type DynamicProposal,
+  type WorkflowHPreview,
+  workflowHActionConfirmationBody,
+  workflowHDynamicConfirmationBody,
+  workflowHPreviewBody,
+} from '../../lib/director'
 import type { Content } from '../../lib/content-types'
 import type { Approval, Plan, Project } from '../../lib/project-types'
 import { Pager } from './EvaluationCenter'
@@ -39,6 +48,11 @@ export function CommandCenter({ ws }: { ws: string }) {
   const [contentId, setContentId] = useState('')
   const [objective, setObjective] = useState('')
   const [autoRevise, setAutoRevise] = useState(false)
+  const [instruction, setInstruction] = useState('')
+  const [hProjectId, setHProjectId] = useState('')
+  const [hContentId, setHContentId] = useState('')
+  const [hPreview, setHPreview] = useState<WorkflowHPreview | null>(null)
+  const [includeResearch, setIncludeResearch] = useState(true)
   const [runtimeTaskId, setRuntimeTaskId] = useState<string | null>(null)
   const [offset, setOffset] = useState(0)
 
@@ -55,6 +69,19 @@ export function CommandCenter({ ws }: { ws: string }) {
     projectId && (projects.data?.items ?? []).some((p) => p.id === projectId && p.status !== 'archived')
       ? projectId
       : (projects.data?.items.find((p) => p.status !== 'archived')?.id ?? '')
+  const hProjectIdVisible =
+    hProjectId && (projects.data?.items ?? []).some((p) => p.id === hProjectId && p.status !== 'archived')
+      ? hProjectId
+      : ''
+  const hContents = useQuery({
+    queryKey: ['contents', ws, hProjectIdVisible, 'workflow-h'],
+    queryFn: () => request<Page<Content>>(`/api/v1/workspaces/${ws}/contents`, { params: { project_id: hProjectIdVisible } }),
+    enabled: Boolean(hProjectIdVisible),
+  })
+  const hContentIdVisible =
+    hContentId && (hContents.data?.items ?? []).some((content) => content.id === hContentId)
+      ? hContentId
+      : ''
   const plans = useQuery({
     queryKey: ['director-plans', ws, offset],
     queryFn: () => request<Page<Plan>>(`/api/v1/workspaces/${ws}/director/plans`, { params: { limit: PAGE, offset } }),
@@ -117,6 +144,42 @@ export function CommandCenter({ ws }: { ws: string }) {
   // leave the new probe invisible until a manual refresh.
   const taskQueryKey = (workspaceId: string) => ['tasks', workspaceId]
 
+  const interpret = useMutation({
+    mutationFn: () =>
+      request<WorkflowHPreview>(`/api/v1/workspaces/${ws}/director/workflow-h-previews`, {
+        method: 'POST',
+        body: workflowHPreviewBody(instruction, hProjectIdVisible, hContentIdVisible),
+      }),
+    onSuccess: (preview) => {
+      setHPreview(preview)
+      setIncludeResearch(true)
+      void qc.invalidateQueries({ queryKey: taskQueryKey(ws) })
+    },
+  })
+  const confirmH = useMutation({
+    mutationFn: (preview: WorkflowHPreview) => {
+      if (preview.kind === 'action') {
+        const body = workflowHActionConfirmationBody(preview, instruction)
+        return request<DirectorProposal>(`/api/v1/workspaces/${ws}/director/workflow-h-confirmations/actions`, {
+          method: 'POST',
+          body,
+        })
+      }
+      if (preview.kind === 'dynamic') {
+        const body = workflowHDynamicConfirmationBody(preview, instruction, includeResearch)
+        return request<DynamicProposal>(`/api/v1/workspaces/${ws}/director/workflow-h-confirmations/dynamic`, {
+          method: 'POST',
+          body,
+        })
+      }
+      throw new Error('该结果没有可确认的待批准计划')
+    },
+    onSuccess: () => {
+      setOffset(0)
+      void qc.invalidateQueries({ queryKey: ['director-plans', ws] })
+      void qc.invalidateQueries({ queryKey: ['director-pendingApprovals', ws] })
+    },
+  })
   const create = useMutation({
     mutationFn: () =>
       request<DirectorProposal>(`/api/v1/workspaces/${ws}/director/proposals`, {
@@ -157,6 +220,142 @@ export function CommandCenter({ ws }: { ws: string }) {
       <Card className="border-gold-400/25 bg-gold-400/5 p-4 text-[12.5px] leading-relaxed text-mist-300">
         <span className="font-medium text-gold-400">受控计划提案，不是自主执行。</span>{' '}
         目标只会映射到服务端已登记的工作流；创建后等待人工批准，不调用模型、不写业务产物，也不会自动审批或发布。
+      </Card>
+
+      <Card className="border-ember-400/20 p-4">
+        <h2 className="font-display text-[17px] text-mist-100">自然语言指令 · 仅解析预览</h2>
+        <p className="mt-1 text-[12.5px] leading-relaxed text-mist-300">
+          模型只把指令分类到已登记动作或服务端动态草案。解析不会创建计划或业务任务；内容必须由你明确选择，系统不会使用“最新内容”。
+        </p>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <Field label="项目" hint={projects.isError ? '项目列表加载失败' : '动态草案必须选择项目'}>
+            <select
+              className={inputClass}
+              value={hProjectIdVisible}
+              onChange={(e) => {
+                setHProjectId(e.target.value)
+                setHContentId('')
+                setHPreview(null)
+              }}
+            >
+              <option value="">仅工作区级动作 / 请选择项目</option>
+              {(projects.data?.items ?? []).filter((p) => p.status !== 'archived').map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="内容（可选）" hint={hProjectIdVisible ? '仅列出所选项目的内容' : '先选择项目'}>
+            <select
+              className={inputClass}
+              value={hContentIdVisible}
+              disabled={!hProjectIdVisible}
+              onChange={(e) => {
+                setHContentId(e.target.value)
+                setHPreview(null)
+              }}
+            >
+              <option value="">不指定内容</option>
+              {(hContents.data?.items ?? []).map((content) => (
+                <option key={content.id} value={content.id}>{content.title} · {content.status}</option>
+              ))}
+            </select>
+          </Field>
+          <div className="md:col-span-2">
+            <Field label="用一句话描述目标">
+              <textarea
+                className={`${inputClass} min-h-20`}
+                maxLength={2000}
+                value={instruction}
+                onChange={(e) => {
+                  setInstruction(e.target.value)
+                  setHPreview(null)
+                }}
+                placeholder="例如：为已选内容审核脚本，并给出可执行的修改建议"
+              />
+            </Field>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {canWrite ? (
+            <Button
+              size="sm"
+              loading={interpret.isPending}
+              disabled={instruction.trim().length < 3}
+              onClick={() => interpret.mutate()}
+            >
+              解析指令（会调用模型）
+            </Button>
+          ) : <span className="text-[12px] text-fg-muted">解析指令需要 editor 及以上权限</span>}
+          <span className="text-[11px] text-fg-muted">会消耗当前工作区模型预算并记录用量。</span>
+        </div>
+        {interpret.isError ? (
+          <p className="mt-3 rounded-md border border-ember-500/30 bg-ember-500/5 px-3 py-2 text-[12.5px] text-ember-400">
+            解析失败：{proposalError(interpret.error)}
+          </p>
+        ) : null}
+        {hPreview ? (
+          <div className="mt-4 rounded-lg border border-ink-700 bg-ink-900/40 p-3.5 text-[12.5px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill
+                status={hPreview.kind === 'blocked' ? 'failed' : hPreview.kind === 'clarification' ? 'paused' : 'pending'}
+                label={hPreview.kind === 'action' ? '动作预览' : hPreview.kind === 'dynamic' ? '动态草案预览' : hPreview.kind === 'clarification' ? '需要补充信息' : '已阻断'}
+              />
+              <span className="font-medium text-mist-100">
+                {hPreview.action_label ?? hPreview.dynamic_mode ?? '未生成可执行计划'}
+              </span>
+            </div>
+            <p className="mt-2 text-mist-300">理由：{hPreview.reason}</p>
+            {hPreview.objective ? <p className="mt-1 text-mist-300">目标：{hPreview.objective}</p> : null}
+            {hPreview.kind === 'clarification' ? (
+              <p className="mt-2 text-gold-400">
+                请补充：{hPreview.missing_fields.map((f) => WORKFLOW_H_MISSING_LABELS[f] ?? f).join('、') || '更明确的指令'}
+              </p>
+            ) : null}
+            {hPreview.steps.length ? (
+              <ol className="mt-2 list-decimal space-y-1 pl-5 text-mist-300">
+                {hPreview.steps.map((step) => (
+                  <li key={step.key}>
+                    <span className="text-mist-100">{step.label}</span>：{step.purpose}
+                    {step.depends_on.length ? <span className="text-fg-muted">（依赖 {step.depends_on.join('、')}）</span> : null}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+            {hPreview.warnings.length ? (
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-gold-400">
+                {hPreview.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+              </ul>
+            ) : null}
+            <p className="mt-2 text-[11.5px] text-fg-muted">
+              仅解析，未创建业务计划：{hPreview.creates_business_plan === false && hPreview.creates_business_tasks === false ? '是' : '状态未知'}。
+              解析任务 {hPreview.preview_task.task_id.slice(0, 8)} · {hPreview.preview_task.provider ?? 'provider 未知'} / {hPreview.preview_task.model ?? 'model 未知'}
+              {' '}· {hPreview.preview_task.prompt_tokens ?? 0} + {hPreview.preview_task.completion_tokens ?? 0} tokens
+            </p>
+            {hPreview.kind === 'dynamic' ? (
+              <label className="mt-3 flex items-center gap-2 text-mist-300">
+                <input type="checkbox" checked={includeResearch} onChange={(e) => setIncludeResearch(e.target.checked)} />
+                包含研究步骤（仅移除无依赖的 research 时可不选）
+              </label>
+            ) : null}
+            {canWrite && (hPreview.kind === 'action' || hPreview.kind === 'dynamic') ? (
+              <Button
+                className="mt-3"
+                size="sm"
+                loading={confirmH.isPending}
+                onClick={() => confirmH.mutate(hPreview)}
+              >
+                确认创建待批准计划
+              </Button>
+            ) : null}
+            {confirmH.isError ? <p className="mt-2 text-ember-400">确认失败：{proposalError(confirmH.error)}</p> : null}
+            {confirmH.isSuccess ? (
+              <p className="mt-2 text-moss-400">
+                已创建 {PLAN_STATUS_LABELS[confirmH.data.status] ?? confirmH.data.status} 的计划；尚未执行，仍需人工批准。
+                <Link to={confirmH.data.project_id ? `/projects/${confirmH.data.project_id}` : '/ai-team'} className="ml-2 underline underline-offset-2">查看计划</Link>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </Card>
 
       <Card className="p-4">

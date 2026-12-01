@@ -12,6 +12,9 @@ from pydantic import BaseModel, Field, model_validator
 from app.api.envelopes import Page
 from app.api.pagination import Pagination, pagination
 from app.core.dependencies import DbSession, WsCtx
+from app.core.rate_limit import get_rate_limiter, get_settings
+from app.domains.ai_runtime import service as ai_runtime_service
+from app.domains.ai_runtime.models import AgentTask, AgentUsageRecord
 from app.domains.orchestration import director, engine
 from app.domains.orchestration.models import AgentApprovalRequest, AgentTaskPlan, AgentWorkflowVersion
 from app.domains.projects.schemas import ApprovalOut, PlanOut
@@ -327,5 +330,306 @@ def create_dynamic_node(payload: DynamicNodeIn, db: DbSession, ctx: WsCtx) -> Dy
         steps=[step.key],
         step_details=[detail] if detail else [],
         preflight=detail.preflight if detail else "ready",
+        warnings=list(plan.warnings),
+    )
+
+
+# --------------------------------------------------------------------- ADR-0028 Workflow H
+class WorkflowHPreviewIn(BaseModel):
+    instruction: str = Field(min_length=3, max_length=2000)
+    project_id: uuid.UUID | None = None
+    content_id: uuid.UUID | None = None
+
+
+class WorkflowHStepOut(BaseModel):
+    key: str
+    label: str
+    purpose: str
+    depends_on: list[str]
+
+
+class WorkflowHEvidenceOut(BaseModel):
+    task_id: uuid.UUID
+    status: str
+    provider: str | None
+    model: str | None
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    cost_usd: float | None
+
+
+class WorkflowHPreviewOut(BaseModel):
+    kind: str
+    action: str | None
+    action_label: str | None
+    dynamic_mode: str | None
+    objective: str | None
+    reason: str
+    missing_fields: list[str]
+    project_id: uuid.UUID | None
+    content_id: uuid.UUID | None
+    draft_id: str | None
+    steps: list[WorkflowHStepOut]
+    warnings: list[str]
+    binding_sha256: str
+    content_version_id: uuid.UUID | None = None
+    preview_task: WorkflowHEvidenceOut
+    creates_business_plan: bool = False
+    creates_business_tasks: bool = False
+    requires_human_confirmation: bool = True
+    requires_plan_approval: bool = True
+
+
+class WorkflowHActionConfirmIn(BaseModel):
+    instruction: str = Field(min_length=3, max_length=2000)
+    project_id: uuid.UUID | None = None
+    content_id: uuid.UUID | None = None
+    binding_sha256: str = Field(min_length=64, max_length=64)
+    action: str = Field(min_length=1, max_length=32)
+    objective: str = Field(min_length=3, max_length=2000)
+    content_version_id: uuid.UUID | None = None
+
+
+class WorkflowHDynamicConfirmIn(BaseModel):
+    instruction: str = Field(min_length=3, max_length=2000)
+    project_id: uuid.UUID | None = None
+    binding_sha256: str = Field(min_length=64, max_length=64)
+    mode: str = Field(pattern="^(auto|content|growth)$")
+    objective: str = Field(min_length=3, max_length=2000)
+    draft_id: str = Field(min_length=64, max_length=64)
+    include_research: bool = True
+
+
+def _usage_evidence(db: DbSession, task: AgentTask) -> WorkflowHEvidenceOut:
+    usage = db.query(AgentUsageRecord).filter(AgentUsageRecord.task_id == task.id).all()
+    cost = sum(
+        float(row.input_cost_usd or 0) + float(row.output_cost_usd or 0)
+        for row in usage
+        if row.input_cost_usd is not None or row.output_cost_usd is not None
+    )
+    return WorkflowHEvidenceOut(
+        task_id=task.id,
+        status=task.status,
+        provider=task.model_provider,
+        model=task.model_name,
+        prompt_tokens=task.prompt_tokens,
+        completion_tokens=task.completion_tokens,
+        cost_usd=round(cost, 8) if usage else None,
+    )
+
+
+def _preview_out(preview: director.WorkflowHPreview, task: AgentTask, db: DbSession) -> WorkflowHPreviewOut:
+    steps: list[WorkflowHStepOut] = []
+    if preview.draft is not None:
+        steps = [
+            WorkflowHStepOut(
+                key=step.key,
+                label=director.DYNAMIC_STEP_AGENTS[step.key][2],
+                purpose=step.purpose,
+                depends_on=list(step.depends_on),
+            )
+            for step in preview.draft.steps
+        ]
+    return WorkflowHPreviewOut(
+        kind=preview.kind,
+        action=preview.action,
+        action_label=ACTION_LABELS.get(preview.action, preview.action) if preview.action else None,
+        dynamic_mode=preview.dynamic_mode,
+        objective=preview.objective,
+        reason=preview.reason,
+        missing_fields=list(preview.missing_fields),
+        project_id=preview.project_id,
+        content_id=preview.content_id,
+        draft_id=preview.draft.draft_id if preview.draft else None,
+        steps=steps,
+        warnings=[*preview.model_warnings, *preview.model_assumptions, *(preview.draft.warnings if preview.draft else [])],
+        binding_sha256=preview.binding_sha256,
+        content_version_id=preview.content_version_id,
+        preview_task=_usage_evidence(db, task),
+    )
+
+
+@router.post("/workflow-h-previews", response_model=WorkflowHPreviewOut)
+def workflow_h_preview(payload: WorkflowHPreviewIn, db: DbSession, ctx: WsCtx) -> WorkflowHPreviewOut:
+    """Parse an instruction through the real task runner; never create a business plan."""
+    ctx.require("editor")
+    get_rate_limiter().hit(
+        scope="ai",
+        identity=f"{ctx.workspace.id}:{ctx.user.id}",
+        limit=get_settings().rate_limit_ai_per_minute,
+    )
+    if payload.content_id is not None:
+        if payload.project_id is None:
+            from app.core.errors import ValidationFailed
+
+            raise ValidationFailed("指定内容时必须同时指定所属项目", details={"missing_fields": ["project_id"]})
+        from app.domains.content import service as content_service
+
+        content = content_service.get_content(db, ctx.workspace.id, payload.content_id)
+        if content.project_id != payload.project_id:
+            from app.core.errors import NotFound
+
+            raise NotFound("内容不属于指定项目")
+    if payload.project_id is not None:
+        from app.domains.projects import service as project_service
+
+        project_service.get_project(db, ctx.workspace.id, payload.project_id)
+    task = ai_runtime_service.create_task(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        task_type="workflow_h_intent",
+        input_json={
+            "instruction": payload.instruction.strip(),
+            "project_id": str(payload.project_id) if payload.project_id else None,
+            "content_id": str(payload.content_id) if payload.content_id else None,
+        },
+        idempotency_key=None,
+        project_id=payload.project_id,
+        subject_type="workflow_h_preview",
+    )
+    ai_runtime_service.dispatch(task)
+    db.refresh(task)
+    if task.status != "succeeded" or not task.output_json:
+        from app.core.errors import ValidationFailed
+
+        raise ValidationFailed(
+            f"指令解析未成功：{task.error_message or task.error_code or task.status}",
+            details={"task_id": str(task.id), "status": task.status},
+        )
+    preview = director.apply_workflow_h_intent(
+        db,
+        workspace_id=ctx.workspace.id,
+        instruction=payload.instruction,
+        output=task.output_json,
+        project_id=payload.project_id,
+        content_id=payload.content_id,
+    )
+    binding = preview.binding_sha256
+    task.input_json = {**task.input_json, "binding_sha256": binding}
+    from app.domains import audit
+
+    audit.record(
+        db,
+        workspace_id=ctx.workspace.id,
+        action="director.workflow_h_previewed",
+        entity_type="agent_task",
+        entity_id=task.id,
+        actor_user_id=ctx.user.id,
+        metadata={
+            "kind": preview.kind,
+            "action": preview.action,
+            "dynamic_mode": preview.dynamic_mode,
+            "draft_id": preview.draft.draft_id if preview.draft else None,
+            "binding_sha256": binding,
+            "business_plan_created": False,
+        },
+    )
+    db.commit()
+    return _preview_out(preview, task, db)
+
+
+@router.post("/workflow-h-confirmations/actions", response_model=ProposalOut, status_code=status.HTTP_201_CREATED)
+def confirm_workflow_h_action(payload: WorkflowHActionConfirmIn, db: DbSession, ctx: WsCtx) -> ProposalOut:
+    """Explicit confirmation of an action preview; still only a pending approval plan."""
+    ctx.require("editor")
+    director.validate_workflow_h_binding(
+        db,
+        workspace_id=ctx.workspace.id,
+        instruction=payload.instruction,
+        project_id=payload.project_id,
+        content_id=payload.content_id,
+        action=payload.action,
+        dynamic_mode=None,
+        draft_id=None,
+        objective=payload.objective,
+        binding_sha256=payload.binding_sha256,
+        content_version_id=payload.content_version_id,
+    )
+    if payload.content_id is not None and payload.content_version_id is None:
+        from app.core.errors import ValidationFailed
+
+        raise ValidationFailed("内容动作确认缺少预览时的脚本版本", details={"missing_fields": ["content_version_id"]})
+    if payload.content_id is not None:
+        from app.domains.content import service as content_service
+
+        content = content_service.get_content(db, ctx.workspace.id, payload.content_id)
+        if content.current_version_id != payload.content_version_id:
+            from app.core.errors import Conflict
+
+            raise Conflict("内容脚本版本已变化，请重新解析预览后再确认")
+    plan = director.create_proposal(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        action=payload.action,
+        objective=payload.objective,
+        project_id=payload.project_id,
+        content_id=payload.content_id,
+    )
+    template = db.get(AgentWorkflowVersion, plan.workflow_template_id)
+    return ProposalOut(
+        plan_id=plan.id,
+        status=plan.status,
+        workflow_key=plan.workflow_key,
+        workflow_template_version=template.version if template else 1,
+        workflow_template_sha256=plan.workflow_template_sha256 or "",
+        detail_url=f"/api/v1/workspaces/{ctx.workspace.id}/director/plans/{plan.id}",
+        project_id=plan.project_id,
+        auto_revision_at=None,
+        auto_revision_estimate=None,
+    )
+
+
+@router.post("/workflow-h-confirmations/dynamic", response_model=DynamicProposalOut, status_code=status.HTTP_201_CREATED)
+def confirm_workflow_h_dynamic(payload: WorkflowHDynamicConfirmIn, db: DbSession, ctx: WsCtx) -> DynamicProposalOut:
+    """Explicit confirmation of a dynamic preview; topology remains server-derived and stale-safe."""
+    ctx.require("editor")
+    if payload.project_id is None:
+        from app.core.errors import ValidationFailed
+
+        raise ValidationFailed("动态草案需要显式选择项目", details={"missing_fields": ["project_id"]})
+    director.validate_workflow_h_binding(
+        db,
+        workspace_id=ctx.workspace.id,
+        instruction=payload.instruction,
+        project_id=payload.project_id,
+        content_id=None,
+        action=None,
+        dynamic_mode=payload.mode,
+        draft_id=payload.draft_id,
+        objective=payload.objective,
+        binding_sha256=payload.binding_sha256,
+    )
+    plan = director.dynamic_proposal(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        project_id=payload.project_id,
+        draft_id_value=payload.draft_id,
+        objective=payload.objective,
+        mode=payload.mode,
+        include_research=payload.include_research,
+    )
+    template = db.get(AgentWorkflowVersion, plan.workflow_template_id)
+    draft = director.build_draft(
+        db, workspace_id=ctx.workspace.id, project_id=payload.project_id, version_id="v2", mode=payload.mode
+    )
+    draft_out = _draft_out(db, ctx.workspace.id, payload.project_id, draft, payload.mode)
+    steps = [n.key for n in engine.plan_nodes(db, plan.id)]
+    return DynamicProposalOut(
+        plan_id=plan.id,
+        status=plan.status,
+        workflow_key=plan.workflow_key,
+        workflow_template_version=template.version if template else 1,
+        workflow_template_sha256=plan.workflow_template_sha256 or "",
+        detail_url=f"/api/v1/workspaces/{ctx.workspace.id}/director/plans/{plan.id}",
+        project_id=plan.project_id,
+        auto_revision_at=None,
+        auto_revision_estimate=None,
+        draft_id=payload.draft_id,
+        steps=steps,
+        step_details=draft_out.steps,
+        preflight=draft_out.preflight,
         warnings=list(plan.warnings),
     )

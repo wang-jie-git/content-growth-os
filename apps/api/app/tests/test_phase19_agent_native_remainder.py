@@ -59,8 +59,10 @@ def test_every_business_role_has_a_server_owned_workflow() -> None:
     workflow_agents = {step.agent_key for template in engine.WORKFLOWS.values() for step in template.steps}
     # runtime_probe is a system self-check, not a business workflow.
     # brand_strategist is exercised through the brand interview profile endpoint,
-    # not through a standalone project plan. Every other business role is here.
-    assert workflow_agents == set(AGENTS) - {"runtime_probe", "brand_strategist"}
+    # not through a standalone project plan. workflow_h_intake is a natural-language
+    # routing entry (ADR-0028), not a fixed business DAG node; its real task and budget
+    # path is covered by test_phase28_workflow_h.py. Every other business role is here.
+    assert workflow_agents == set(AGENTS) - {"runtime_probe", "brand_strategist", "workflow_h_intake"}
     assert len(director.ACTIONS) == 22
     assert "script_revision_loop" in director.ACTIONS
 
