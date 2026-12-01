@@ -93,7 +93,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | POST | `/workspaces/{id}/plans/{plan_id}/revisions` | 按最新审核结论人工发起一轮返修（`200`）；`editor+`；请求体 `{"note": "可选，最多 1000 字"}`；不可返修返回 `409` |
 
 - `plan.workflow_template_id`、`plan.workflow_template_sha256` 与 `workflow_template{id,workflow_key,version,content_sha256,source}` 标识计划创建时绑定的不可变快照。模板在工作区内按内容 SHA 复用；执行前模板缺失、哈希不一致或拓扑非法时拒绝继续，不回退到最新代码模板。
-- 模板只能由服务端已登记的 `WORKFLOWS` 快照产生；客户端不能提交或覆盖模板 ID、SHA、步骤。Phase 4A 不提供模板上传、拓扑编辑或拓扑生成 API。
+- 模板只能由服务端已登记的 `WORKFLOWS` 或 ADR-0027 的受控动态草案快照产生；客户端不能提交或覆盖模板 ID、SHA、步骤。不提供模板上传或任意拓扑编辑 API。
 - `revision_suggestion` 字段：`eligible`、`verdict`（`pass/revise/block/pending`）、`rounds_used`、`max_rounds`（旧模板为 `3`，有界循环模板为 `1`）、`next_round`、`reason`、`content_id`、`content_status`、`latest_revision_node`、`latest_revision_node_id`，以及可选的 `loop`。
 - `loop` 字段（仅 `script_revision_loop`）：`enabled`、`stage`（`initial_review/revision_decision/revision/re_review/awaiting_next_cycle/human_spot_check/stopped/cancelled/failed`）、`round`、`max_rounds`、`awaiting_decision`、`last_verdict`、`automatic_revision`、`stop_reason`。`automatic_revision` 仅在该计划审批时显式预批准一轮返修时为 `true`。它由服务端计算，前端不能自行推断。
 - 仅当计划已 `succeeded`、最新审核结论为 `revise`、审核针对当前脚本版本、内容仍可编辑且未达上限时 `eligible=true`。`block/pass`、内容已批准/发布、审核后有新版本、上一轮返修尚未重新质检或达到上限时均为 `false`，并在 `reason` 说明原因。
@@ -131,7 +131,34 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 - 提案只映射到服务端已登记的 `WORKFLOWS` 并绑定不可变模板快照；客户端不能提交 `workflow_key`、步骤、依赖、Agent、模板 ID 或 SHA。响应 `status=awaiting_approval`。
 - **创建提案不调用模型、不产生 `ai_tasks`、不批准或发布**。批准仍调用既有 `POST /plans/{plan_id}/approve`，执行复用既有计划节点和 `ai_tasks`。
 - Command Center 的内容动作从所选项目的真实内容列表中选择，切换项目会清空内容选择；空选择不会提交 `content_id`，也不会偷偷绑定最新内容。运行态自检卡片只展示真实的成功 `runtime_probe` 任务；编辑者可在卡片中显式发起一次真实 provider 调用，该调用会计量与受预算闸门约束，不会在 API 启动时自动执行。
-- 这是受控提案入口，不是 Director 动态规划或 Workflow H；任意任务图、无人值守多轮返修与跨项目日程编排仍属 V1.1+ 后续范围。唯一的自动返修是上文所述的显式 opt-in 单轮、强制复查、人工抽查。
+- 这是受控提案入口；有界动态草案见下节。任意用户提交的任务图、模型自主规划、Workflow H、无人值守多轮返修与跨项目日程编排仍属 V1.1+ 后续范围。唯一的自动返修是上文所述的显式 opt-in 单轮、强制复查、人工抽查。
+
+## AI Director 有界动态计划（V1.1 Phase 23，ADR-0027）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/workspaces/{id}/director/dynamic-drafts` | 从真实项目事实生成只读草案；`viewer+`；无计划/任务/业务写入 |
+| POST | `/workspaces/{id}/director/dynamic-proposals` | 将完整草案固化为待批准计划；`editor+`；`201` |
+| POST | `/workspaces/{id}/director/dynamic-nodes` | 将草案中一个无上游依赖的步骤固化为待批准计划；`editor+`；`201` |
+
+草案请求体：
+```json
+{"project_id": "<UUID>", "mode": "auto"}
+```
+`mode` 只允许 `auto`、`content`、`growth`。响应包含 `draft_id`、`rationale`、2–5 个 `steps`（键、标签、目的、Agent、任务类型、依赖、逐步骤 preflight 与缺失工具）、整体 `preflight`、`next_action`、真实 `facts`、`warnings`，以及 `read_only=true`、`creates_tasks=false`。项目不属于当前工作区返回 `404`；归档项目、可用 Agent 不足以组成两步计划或非法依赖返回 `409`/`422`。
+
+提案与单步请求体：
+```json
+{"project_id": "<UUID>", "draft_id": "<64 位 SHA-256>", "objective": "审核并推进下一步", "mode": "auto", "include_research": true}
+```
+单步请求额外包含 `step_key`。
+
+- `draft_id` 绑定模式、草案版本和步骤拓扑；项目状态、品牌/策略批准状态、选题/内容/发布计数或启用 Agent 变化后旧草案返回 `409`。调用方必须刷新草案，不能静默采用新拓扑。
+- 草案 preflight 为 `blocked` 时仍可查看，但创建计划返回 `422` 与缺失工具；工具可用性由真实注册 Agent 的 `unavailable_tools` 判定，不伪造为 `ready`。
+- 整体计划只能使用服务端登记的 13 个只读步骤，且不允许客户端提交 `workflow_key`、Agent、任务类型、依赖或模板。创建时固化工作流模板快照；计划为 `awaiting_approval`，节点全为 `pending`，无 `ai_tasks`。
+- `include_research=false` 只用于移除草案中的 `research` 步骤；这不会凭空补齐其他依赖。单步计划只在所选步骤无剩余上游依赖时允许，否则返回 `422`。整体计划至少两步。
+- 人工审批仍使用既有 `POST /plans/{plan_id}/approve`。创建草案/提案不写内容、不改变内容状态、不审批、不发布；执行与失败/跳过继续使用既有节点、任务和预算事实源。
+- 前端“动态草案”页展示项目事实、草案理由、依赖、preflight、缺失工具与警告；viewer 只读，editor+ 才能创建待批准计划。
 
 ## 工作台（Phase 10）
 | 方法 | 路径 | 说明 |

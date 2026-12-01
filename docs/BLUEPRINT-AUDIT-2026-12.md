@@ -56,9 +56,10 @@ ADR-0007 已覆盖原先未登记的 8 张表，后续评测、Skills 与反馈�
 
 > **2026-12-01 复核更新**：下文「6 项功能缺失」已过期。内容局部 AI 改写、
 > 多版本变体、版本恢复、分析概览（含筛选）、单条指标手工录入、Insights 编辑
-> 均已实现并有测试；§27.3 的 23 个业务 Agent 已在 V1.1 注册并接入固定工作流，
-> 另有 `runtime_probe` 系统自检，共注册 24 个。完整团队不等于动态编排：
-> Plan-and-Execute、Workflow H、live-model 评测等仍按 ADR-0008 演进。设置页已补个人资料编辑、工作区审计日志、业务数据导出与已注册账号的团队管理。
+> 均已实现并有测试；§27.3 的 23 个业务 Agent 已在 V1.1 注册并接入固定工作流或有界动态草案，
+> 另有 `runtime_probe` 系统自检，共注册 24 个。完整团队不等于自主执行：
+> 开放式 Plan-and-Execute、Workflow H、live-model 评测等仍按 ADR-0008 演进；有界动态草案见 ADR-0027。
+> 设置页已补个人资料编辑、工作区审计日志、业务数据导出与已注册账号的团队管理。
 
 蓝图 **85 个端点**，实现 **108 个**（用 OpenAPI 实际导出比对）。
 
@@ -124,7 +125,7 @@ ADR-0007 已覆盖原先未登记的 8 张表，后续评测、Skills 与反馈�
 `apps/api/app/ai/agent_registry.py` 注册，另有一个 `runtime_probe` 系统自检 Agent，
 共 **24 个注册项**。自动化测试 `test_phase18_agent_roster.py` 校验 23 个业务角色无一缺漏。
 
-工作区级 Agent 启停已落地：admin+ 可在 Agent 团队页停用/启用业务 Agent，停用后该工作区的新任务创建会被服务端拒绝，切换写入审计；系统自检 Agent 不可停用。此处仍是“注册 + 固定工作流 + 人工审批”，不等于 §27.6 的动态 Plan-and-Execute、自动返修循环或 Workflow H，这些能力按 ADR-0008 划入 V1.1+。
+工作区级 Agent 启停已落地：admin+ 可在 Agent 团队页停用/启用业务 Agent，停用后该工作区的新任务创建会被服务端拒绝，切换写入审计；系统自检 Agent 不可停用。Phase 23（ADR-0027）已交付**有界**动态 Plan-and-Execute：从已登记的只读步骤生成 2–5 步草案，草案只读、`draft_id` 过期失效，创建计划后仍需人工批准。开放式自主规划、无人值守多轮返修与自然语言 Workflow H 仍属 V1.1+ 后续范围。
 
 | §27.3 角色 | 状态 |
 |---|---|
@@ -138,8 +139,9 @@ ADR-0007 已覆盖原先未登记的 8 张表，后续评测、Skills 与反馈�
 | `knowledge_curator`（ADR-0005） | ✅ |
 | `runtime_probe`（非业务角色） | ✅ 系统自检 |
 
-**注册 ≠ 自主执行**：角色运行仍由服务端登记的固定工作流触发，计划需人工审批；
-动态 Plan-and-Execute、自然语言 Workflow H、live-model 评测与 LLM-as-judge
+**注册 ≠ 自主执行**：角色运行仍由服务端登记的工作流或 Phase 23 的有界动态草案触发，计划均需人工审批；
+动态草案只可组合已登记的只读步骤，不接收客户端拓扑，不自动写内容、审批或发布。
+模型自主规划、自然语言 Workflow H、live-model 评测与 LLM-as-judge
 仍属于 ADR-0008 所述 V1.1+ 后续范围。每个注册 Agent 均有严格输出 Schema、
 版本化提示词和工具白名单，详见 `apps/api/app/ai/tool_registry.py`。
 
@@ -200,8 +202,9 @@ limit=500 → 422
 
 **核心链路（品牌 → 策略 → 选题 → 内容 → 脚本）完整可用。**
 原审计列出的编辑器局部 AI 动作、变体、版本恢复、分析概览与 Insights 编辑
-已补齐；仍属后续的是 ADR-0008 所列动态编排、Workflow H、live-model 评测、
-邮件邀请/成员移除/owner 转让、动态 Plan-and-Execute、Workflow H 与 live-model 评测等 V1.1+ 能力。
+已补齐；Phase 23 还补齐了有界动态 Plan-and-Execute（ADR-0027）。仍属后续的是
+开放式动态编排、Workflow H、live-model 评测/LLM-as-judge、工作区自建凭据、
+向量/语义检索，以及邮件邀请/成员移除/owner 转让等 V1.1+ 能力。
 素材存储已支持本地磁盘或 S3 兼容对象存储（ADR-0025），但本机尚未对真实 S3/MinIO 做端到端验收。
 AI Provider 已支持部署级、单次、仅针对可重试故障的备用端点降级（ADR-0026），默认关闭；
 本机未做真实双 endpoint 故障演练，工作区仍不能自建 provider 凭据。

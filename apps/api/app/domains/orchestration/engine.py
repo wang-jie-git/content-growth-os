@@ -718,6 +718,13 @@ def _plan_template(db: Session, plan: AgentTaskPlan) -> WorkflowTemplate:
     return _persisted_template(row)
 
 
+def prepare_template(
+    db: Session, *, workspace_id: uuid.UUID, user_id: uuid.UUID, template: WorkflowTemplate
+) -> AgentWorkflowVersion:
+    """Snapshot a derived topology only after the same fail-closed validation as builtins."""
+    return _snapshot_for_template(db, workspace_id=workspace_id, template=template, user_id=user_id)
+
+
 def _verify_template_binding(row: AgentWorkflowVersion, pinned_sha: str | None) -> None:
     if pinned_sha is None or row.content_sha256 != pinned_sha:
         raise Conflict("计划绑定的工作流模板 SHA 不一致")
@@ -1107,10 +1114,16 @@ def create_plan(
     content_id: uuid.UUID | None = None,
     auto_revision_at: datetime | None = None,
     auto_revision_estimate: str | None = None,
+    template: WorkflowTemplate | None = None,
 ) -> AgentTaskPlan:
-    template = WORKFLOWS.get(workflow_key)
+    # ADR-0027: a Director draft may supply a validated, newly derived topology. It is
+    # snapshotted and approved like a builtin workflow; it never bypasses the
+    # human gate. Prebuilt workflows keep their exact existing code path.
+    template = template or WORKFLOWS.get(workflow_key)
     if template is None:
         raise NotFound(f"未知工作流：{workflow_key}")
+    if template.key != workflow_key:
+        raise Conflict("工作流键与模板不一致")
     snapshot = _snapshot_for_template(db, workspace_id=workspace_id, template=template, user_id=user_id)
     if content_id is not None:
         # Content-scoped workflows persist their target on the plan itself. The

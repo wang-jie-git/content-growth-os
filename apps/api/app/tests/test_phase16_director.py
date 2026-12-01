@@ -151,6 +151,14 @@ def test_viewer_can_read_but_not_create(content_ctx) -> None:
     assert actions.status_code == 200 and actions.json()["total"] == 22
     plans = c["client"].get(_url(c, "/plans"), headers=vh)
     assert plans.status_code == 200
+    draft = c["client"].post(_url(c, "/dynamic-drafts"), json={"project_id": c["pid"]}, headers=vh)
+    assert draft.status_code == 200, draft.text
+    blocked_draft = c["client"].post(
+        _url(c, "/dynamic-proposals"),
+        json={"project_id": c["pid"], "draft_id": draft.json()["draft_id"], "objective": "按草案推进"},
+        headers=vh,
+    )
+    assert blocked_draft.status_code == 403
     blocked = c["client"].post(
         _url(c, "/proposals"), json={"action": "script", "objective": "写脚本", "project_id": c["pid"]}, headers=vh
     )

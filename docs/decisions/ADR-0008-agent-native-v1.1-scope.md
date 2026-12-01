@@ -7,7 +7,7 @@
 
 ## 背景
 
-蓝图 §27 描述了完整的 Agent Native 目标态：多角色协作、动态任务规划、质检返修、Skills 库、评测与反馈闭环，以及统一的 AI 控制台。它也是 §27.16 所列 Phase 9 之前逐步演进的方向。§27.3 的完整团队为 23 个角色；V1.1 已在固定工作流约束下补齐 23 个业务角色（另有 1 个 `runtime_probe` 系统自检），但动态 Plan-and-Execute 仍未交付。
+蓝图 §27 描述了完整的 Agent Native 目标态：多角色协作、动态任务规划、质检返修、Skills 库、评测与反馈闭环，以及统一的 AI 控制台。它也是 §27.16 所列 Phase 9 之前逐步演进的方向。§27.3 的完整团队为 23 个角色；V1.1 已补齐 23 个业务角色（另有 1 个 `runtime_probe` 系统自检），并实现了有界动态 Plan-and-Execute（ADR-0027），但开放式自主规划、自然语言 Workflow H 与超过一轮的无人值守循环仍未交付。
 
 如果不显式划分版本边界，容易出现两种错误：
 
@@ -32,7 +32,7 @@ V1.0 保留以下能力：
 | 范围 | 延期内容 | 不在 V1.0 中伪造的替代 |
 |---|---|---|
 | 角色与协作 | 补齐 §27.3 全部 23 个角色，新增独立 `content_director` 及 §27 列出的专职角色 | 不把固定工作流中的某一步包装成独立 Agent |
-| 动态编排 | Director 动态规划任务图（Plan-and-Execute）、自然语言 Workflow H 入口、超过 1 轮的自动循环 | 保持固定拓扑；审核只产出结论/建议，Phase 6 的有界返修仍需逐轮人工批准 |
+| 动态编排 | 开放式自主规划、自然语言 Workflow H 入口、超过 1 轮的自动循环 | 已交付的 Phase 23 只允许从已登记只读步骤生成 2–5 步草案，必须人工批准；审核返修仍需逐轮人工批准 |
 | Skills | `agent_skills`、`agent_skill_bindings` 与可版本化 Skill 包 | 不将 prompt 模板宣称为 Skill 系统 |
 | 版本与评测 | `agent_versions`、`agent_evaluations`、固定评测集、离线基线与版本对比；Phase 1 已落地不可变版本快照与离线执行 API（见下方进度） | 不把单次任务成功率当作评测 |
 | 反馈 | `agent_feedback` 与反馈驱动改进闭环 | 不在无持久化模型时展示「已学习」 |
@@ -46,7 +46,7 @@ V1.0 保留以下能力：
 1. **先闭环评测基线**：固定评测集、评分 rubric、离线运行与版本对比；先建立 `agent_versions` / `agent_evaluations`，不先做控制台。
 2. **再补 Skills**：定义可复用 Skill 契约、绑定与权限，明确 Skill 变更对 Agent 版本的影响。
 3. **再做反馈**：把人工反馈与评测结果关联，先能解释，再讨论自动优化。
-4. **先做有界返修，再扩角色与动态编排**：Phase 6 只开放固定拓扑、1 轮、逐轮人工批准的返修；Director 动态规划、超过 1 轮的循环与 Workflow H 仍延后。
+4. **先做有界返修，再扩角色与动态编排**：Phase 6 只开放固定拓扑、1 轮、逐轮人工批准的返修；Phase 23 开放确定性、只读、快照化并人工批准的动态草案；超过 1 轮的循环、模型自主规划与 Workflow H 仍延后。
 5. **控制台随能力落地**：只为已经持久化、可审计的能力提供 UI，避免空壳入口。
 
 ## 实施进度（2026-12-01）
@@ -74,34 +74,34 @@ V1.0 保留以下能力：
 - 任务详情页提供反馈表单，明确提示反馈不会训练模型、修改提示词或审批内容。
 - Phase 4B 补齐反馈汇总控制台；仍未交付自动 prompt/Skill 优化、在线学习、自动版本晋升、动态编排与 23-Agent 扩展。`useful_rate` 仅是观察值，不是评测得分或质量门禁。
 
-**V1.1 Phase 4A — 版本化工作流快照与人工返修：后端与项目页入口已落地，仍不是动态编排。**
+**V1.1 Phase 4A — 版本化工作流快照与人工返修：后端与项目页入口已落地。**
 
 - 按 ADR-0011 迁移 `3d320673298e` 新增 `agent_workflow_versions`，并在计划上绑定不可变模板 ID 与 SHA；工作区隔离、模板漂移失败关闭。
 - `GET /plans/{plan_id}` 返回模板摘要与只读返修建议；`POST /plans/{plan_id}/revisions` 由 `editor+` 人工批准一轮返修，最多 3 轮。每次返修都产出新草稿版本，**不会**自动批准、发布或重新质检。
 - 同一审核结论只能发起一次返修；继续返修必须先重新审核新版本。项目页展示模板版本、SHA 前缀、返修资格与原因。
-- 该阶段未交付：Director Plan-and-Execute、写手—质检自动 Revision Loop、自然语言 Workflow H、23-Agent 角色补齐、AI Command Center。固定拓扑仍由服务端代码登记，不开放任意 DAG 或模板上传。
+- 该阶段未交付开放式动态编排、写手—质检自动 Revision Loop、自然语言 Workflow H、23-Agent 角色补齐、AI Command Center；这些后续已分别由 Phase 16、23 等增补，任意 DAG 与模板上传仍不开放。
 
 
-**V1.1 Phase 5 — AI Director 受控计划提案与 Command Center：已落地，仍不是动态编排。**
+**V1.1 Phase 5 — AI Director 受控计划提案与 Command Center：已落地。**
 
 - 按 ADR-0013 增加 `POST /workspaces/{id}/director/proposals`：从封闭动作枚举选择服务端已登记工作流，创建绑定模板快照的 `awaiting_approval` 计划；不新增表或迁移。
 - 提案不调用模型、不产生 `ai_tasks`、不批准或执行业务动作；批准仍走既有计划审批门禁。
 - AI 内容团队新增 Command Center：创建提案、查看近期计划与待处理审批，并跳转既有计划详情处理。
-- 仍未交付：Director 动态任务图、并行分支自动规划、自动 Revision Loop、Workflow H、23-Agent 团队、AI Settings 与 Knowledge & Memory 管理台。
+- 该阶段未交付动态任务图、并行分支自动规划、自动 Revision Loop、Workflow H、23-Agent 团队、AI Settings 与 Knowledge & Memory 管理台；其中动态任务图已由 Phase 23 以有界形式增补，其余分项仍在后续。
 
-**V1.1 Phase 6 — 有界审核返修循环：已落地，仍不是自动 Revision Loop。**
+**V1.1 Phase 6 — 有界审核返修循环：已落地，仍不是无人值守 Revision Loop。**
 
 - 按 ADR-0014 增加服务端登记的 `script_revision_loop` 模板（`review` → 人工决定 → `revision` → `re_review`）；迁移 `0f1e2d3c4b5a` 只为 `agent_task_nodes` 增加 `metadata_json` 人工批准标记，不新增表。
 - 审核结论不会触发返修；`editor+` 调用现有 `POST /plans/{id}/revisions` 才会推进唯一一轮返修。返修产出新草稿版本，复查绑定该版本；复查后计划停在 `paused`，不自动追加第二轮、不自动批准或发布。
 - 计划详情 `revision_suggestion.loop` 返回服务端阶段、轮次、上限、最近结论与停止原因；项目页只展示该状态并保留人工批准入口。
-- 仍未交付：动态 DAG、并行规划、超过 1 轮的循环、Workflow H、23-Agent 完整团队。Phase 6 不授权任何后续阶段。
+- 仍未交付：开放式动态 DAG、并行规划、超过 1 轮的循环、Workflow H、23-Agent 完整团队。Phase 6 不授权任何后续阶段。
 
 **V1.1 Phase 7 — 跨版本回归证据：已落地，仍不是自动回归门禁。**
 
 - 按 ADR-0015 增加只读比较接口 `GET /agent-evaluations/{baseline_id}/compare/{candidate_id}`，不新增表或迁移。只比较同 Agent、同任务类型、同套件 SHA、同 rubric、同 runner/provider/model 的两次不同不可变版本的成功评测。
 - 返回逐用例、逐检查项的 `unchanged` / `improved` / `regressed` / `added` / `removed` 证据；任何检查项从通过变为失败都明确标记退化，平均分不能掩盖它。
 - 同一版本、失败/运行中、口径漂移、套件哈希缺失或跨工作区记录均拒绝比较。比较不重新运行 provider、不改版本、不写审计，**不阻断发布/部署、不晋升 Agent、不自动回滚**。
-- 仍未交付：自动化回归拦截、live-model 评测、LLM-as-judge、模型路由、动态编排、Workflow H 与 23-Agent 团队。
+- 仍未交付：自动化回归拦截、live-model 评测、LLM-as-judge、模型路由、动态编排、Workflow H 与 23-Agent 团队。以上均为 Phase 7 当时状态；其中自动回归拦截、模型路由与 23-Agent 团队已由后续 Phase 15/10/16 补齐，动态编排部分由 Phase 23 增补。
 
 **V1.1 Phase 8 — 知识库编辑、详情与归档闭环：已落地，仍不是完整 §27.15 Knowledge & Memory 管理台。**
 
@@ -117,7 +117,7 @@ V1.0 保留以下能力：
 - 过期知识只有在其他生效知识正文中显式声明取代时才给出 `replacement`，不按创建时间推断。
 - 同作用域、同分类、双方生效的知识若对同一指标给出带数字的相反方向，标记 `opposing_direction` 提示；不自动裁决、不自动移出上下文。
 - 经验库详情展示「引用与冲突检查」，Prompt 知识项补充 `approved_at` / `expires_at`。
-- 仍未交付：向量/语义检索、LLM-as-judge 冲突判断、自动合并或归档、结构化出处外键、知识图谱、AI Settings 与 23-Agent 团队。
+- 该阶段仍未交付：向量/语义检索、LLM-as-judge 冲突判断、自动合并或归档、结构化出处外键、知识图谱、AI Settings 与 23-Agent 团队；AI Settings 与 23-Agent 团队已分别由 Phase 10、16 补齐。
 
 **V1.1 Phase 4B — AI 控制台的只读/受控入口：已落地，仍不是完整 §27.15 控制台。**
 
@@ -132,14 +132,15 @@ V1.0 保留以下能力：
 - **V1.1 Phase 14 — 跨版本趋势时间线：已落地（ADR-0015 补充）。** Evaluation Center 只在同一 Agent、同一任务类型、同一套件 SHA、同一 rubric、同一 runner/provider/model 的已完成评测之间呈现只读时间线；复用 Phase 7 的 compare API，不新增后端 API、不新增表、不写审计，不构成自动回归拦截或版本晋升。
 - **V1.1 Phase 15 — 自动回归拦截：已落地（ADR-0021）。** 这是保守的 Skill 绑定启用门禁，只拦截 `enabled=true` 的绑定创建和重新启用；`regressed` 或证据不可核实时拒绝。它不拦截内容任务、不自动回滚、不自动晋升、不部署，也不改变 ADR-0015 的只读 compare 语义。
 - **V1.1 Phase 16 — §27.3 的 23 个业务角色：注册、契约与固定工作流均已落地。** `AGENTS` 含 23 个 §27.3 业务角色与 `runtime_probe` 系统自检；每个角色有严格输出 Schema 与版本化提示词。服务端登记 25 个固定工作流，覆盖除 `brand_strategist` 外的全部业务角色（品牌策略走访谈/画像接口）；Director 有 22 个封闭动作，仍需人工批准。新增 3 个离线评测套件（社区反馈、发布就绪、受众洞察），但仍是 `offline_mock`，不衡量真实模型质量。
-- **V1.1 Phase 18 — Agent 工作区级启停与审计：已落地。** `GET /agents` 对无覆盖记录的 Agent 默认显示启用；owner/admin 可通过 `PATCH /agents/{agent_key}/enabled` 停用或启用业务 Agent，任务创建服务端会拒绝停用 Agent，系统自检 Agent 不可停用，每次切换写审计。启停控制的是固定工作流是否可发起，不改变注册、权限审批或动态编排能力。
+- **V1.1 Phase 18 — Agent 工作区级启停与审计：已落地。** `GET /agents` 对无覆盖记录的 Agent 默认显示启用；owner/admin 可通过 `PATCH /agents/{agent_key}/enabled` 停用或启用业务 Agent，任务创建服务端会拒绝停用 Agent，系统自检 Agent 不可停用，每次切换写审计。启停控制的是固定工作流与动态草案步骤是否可发起，不改变注册、权限审批或既有计划的执行边界。
 - **V1.1 Phase 19 — API 请求限流：已落地（ADR-0023）。** 认证接口按客户端地址、AI 任务创建按工作区+用户，经 Redis 共享固定窗口限流；429 带 `Retry-After`，Redis 不可用 fail closed 503。不声称已实现网关级 DDoS 防护。
 - **V1.1 Phase 20 — 工作区成员管理与角色边界：已落地（ADR-0024）。** owner/admin 可通过设置页或 `GET/POST/PATCH /workspaces/{id}/members` 管理已注册账号的成员关系与 editor/viewer/admin 角色，每次变更写审计；owner 角色不可通过接口变更，admin 不能授予或调整 admin。不支持邮件邀请、成员移除、owner 转让、SSO/SCIM。
 - **V1.1 Phase 17 — 有界单轮自动返修：已落地（迁移 `b7c3e1a2d4f6`）。** 用户仅可对 `script_revision_loop` 提交 `auto_revise=true`；创建时按 `script_writer` 实际工作区预算预检并记录 `auto_revision_estimate`，不足即 `409 AI_BUDGET_EXCEEDED`，不生成计划。计划审批时刷新计划级 `auto_revision_at` 作为审批证明，节点 `auto_approved` 标记单独无效。首审 `revise` 后自动执行恰好一轮 `script_action`，强制 `re_review`，终点 `human_spot_check`；不自动批准、发布，也不进入第 2 轮。非 opt-in 循环仍逐轮人工决定。
-- **Director 控制面可用性增补：** Command Center 对需要内容引用的动作使用所选项目的内容下拉，要求明确选择，项目变更即清空选择；`director_brief` 不再伪造项目或内容绑定。成功响应的 `detail_url` 指向 Director 计划列表，响应也不再需要调用方猜测 `project_id`。运行态自检由编辑者显式发起真实 `runtime_probe`，只在成功后展示证据，并计入用量与预算；不在生命周期钩子中自动调用模型。`GET /ai-tasks` 支持 `task_type` 与 `agent_key`/`status` 组合筛选。这些均不扩张为动态规划。
+- **Director 控制面可用性增补：** Command Center 对需要内容引用的动作使用所选项目的内容下拉，要求明确选择，项目变更即清空选择；`director_brief` 不再伪造项目或内容绑定。成功响应的 `detail_url` 指向 Director 计划列表，响应也不再需要调用方猜测 `project_id`。运行态自检由编辑者显式发起真实 `runtime_probe`，只在成功后展示证据，并计入用量与预算；不在生命周期钩子中自动调用模型。`GET /ai-tasks` 支持 `task_type` 与 `agent_key`/`status` 组合筛选。这些均不扩张为开放式动态规划。
 - **V1.1 Phase 21 — S3 兼容素材存储：已落地（ADR-0025）。** `STORAGE_BACKEND=local|s3` 由统一存储门面切换；S3 使用 15 分钟预签名 PUT/GET URL、`HeadObject` 完成确认与启动 `HeadBucket` fail-closed 校验，素材下载走 `download-url` 接口。
 - **V1.1 Phase 22 — AI Provider 有界自动降级：已落地（ADR-0026）。** 主 Provider 出现可重试故障时，可在部署级配置的备用端点上重试一次；注入 Provider、不可重试错误与取消不切换，备用失败即终态。默认关闭，工作区不可编辑凭据。
-- 仍未交付：**动态 Plan-and-Execute、超过一轮的无人值守 Revision Loop、自然语言 Workflow H、live-model 评测/LLM-as-judge、工作区自建凭据**。23 个角色与固定工作流齐备并不等于完整动态 Agent Native；固定拓扑与人工审批仍是当前执行边界。
+- **V1.1 Phase 23 — 有界动态 Plan-and-Execute：已落地（ADR-0027）。** `POST /director/dynamic-drafts` 基于真实品牌/策略/选题/内容/发布事实，以确定性规则生成 2–5 个只读步骤的草案；工具 preflight、依赖校验和 `draft_id` 过期均 fail closed。`POST /director/dynamic-proposals` 与 `/dynamic-nodes` 只创建绑定模板快照的 `awaiting_approval` 计划，人工批准后才交由现有 DAG 执行。草案不写计划、任务或业务数据。
+- 仍未交付：**模型自主规划、任意 DAG/模板上传、超过一轮的无人值守 Revision Loop、自然语言 Workflow H、live-model 评测/LLM-as-judge、工作区自建 Provider 凭据、向量/语义检索**。23 个角色与有界动态草案均已落地，但不等于完整自主 Agent Native；人工审批、只读步骤白名单与固定执行事实源仍是当前边界。
 ## 验收门槛
 
 V1.1+ 的任一项只有在满足下列条件后才可宣称完成：

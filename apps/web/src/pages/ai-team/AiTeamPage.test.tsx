@@ -6,6 +6,7 @@ import { AuthContext } from '../../lib/auth'
 import { AiTeamPage } from './AiTeamPage'
 
 vi.mock('./CommandCenter', () => ({ CommandCenter: () => <div /> }))
+vi.mock('./DynamicPlanner', () => ({ DynamicPlanner: () => <div /> }))
 vi.mock('./TaskDetailPage', () => ({ TaskDetailPage: () => <div /> }))
 vi.mock('./EvaluationCenter', () => ({ EvaluationCenter: () => <div /> }))
 vi.mock('./SkillsLibrary', () => ({ SkillsLibrary: () => <div /> }))

@@ -10,12 +10,14 @@ import { EvaluationCenter } from './EvaluationCenter'
 import { SkillsLibrary } from './SkillsLibrary'
 import { FeedbackSummaryPanel } from './FeedbackSummaryPanel'
 import { CommandCenter } from './CommandCenter'
+import { DynamicPlanner } from './DynamicPlanner'
 import { AiSettings } from './AiSettings'
 import { UsagePanel } from './UsagePanel'
 import { agentLabel, artifactLabel, taskStatusLabel, taskTypeLabel } from '../../lib/labels'
 
 const TABS = [
   { key: 'command', label: 'Command Center' },
+  { key: 'dynamic', label: '动态草案' },
   { key: 'tasks', label: '任务中心' },
   { key: 'agents', label: 'Agent 团队' },
   { key: 'tools', label: '工具注册表' },
@@ -28,6 +30,7 @@ const TABS = [
 
 const TAB_CONTENT: Record<(typeof TABS)[number]['key'], (ws: string) => ReactElement> = {
   command: (ws) => <CommandCenter ws={ws} />,
+  dynamic: (ws) => <DynamicPlanner ws={ws} />,
   tasks: (ws) => <TaskList ws={ws} />,
   agents: (ws) => <AgentList ws={ws} />,
   tools: (ws) => <ToolList ws={ws} />,

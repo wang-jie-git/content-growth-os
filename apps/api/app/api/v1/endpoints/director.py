@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.api.envelopes import Page
 from app.api.pagination import Pagination, pagination
 from app.core.dependencies import DbSession, WsCtx
-from app.domains.orchestration import director
+from app.domains.orchestration import director, engine
 from app.domains.orchestration.models import AgentApprovalRequest, AgentTaskPlan, AgentWorkflowVersion
 from app.domains.projects.schemas import ApprovalOut, PlanOut
 
@@ -154,3 +154,178 @@ def pending_approvals(db: DbSession, ctx: WsCtx) -> Page[ApprovalOut]:
         )
     )
     return Page(items=[ApprovalOut.model_validate(r) for r in rows], total=len(rows))
+
+
+# --------------------------------------------------------------------- ADR-0027
+class DynamicDraftIn(BaseModel):
+    project_id: uuid.UUID
+    mode: str = Field(default="auto", pattern="^(auto|content|growth)$")
+
+
+class DynamicStepOut(BaseModel):
+    key: str
+    label: str
+    purpose: str
+    agent_key: str
+    task_type: str
+    depends_on: list[str]
+    preflight: str
+    missing_tools: list[str]
+
+
+class DynamicDraftOut(BaseModel):
+    draft_id: str
+    project_id: uuid.UUID
+    mode: str
+    rationale: str
+    steps: list[DynamicStepOut]
+    next_action: str
+    next_action_label: str
+    preflight: str
+    facts: dict[str, object]
+    warnings: list[str]
+    read_only: bool = True
+    creates_tasks: bool = False
+
+
+class DynamicProposalIn(BaseModel):
+    project_id: uuid.UUID
+    draft_id: str = Field(min_length=64, max_length=64)
+    objective: str = Field(min_length=3, max_length=2000)
+    mode: str = Field(default="auto", pattern="^(auto|content|growth)$")
+    include_research: bool = True
+
+
+class DynamicProposalOut(ProposalOut):
+    draft_id: str
+    steps: list[str]
+    step_details: list[DynamicStepOut]
+    preflight: str
+    warnings: list[str]
+
+
+class DynamicNodeIn(BaseModel):
+    project_id: uuid.UUID
+    draft_id: str = Field(min_length=64, max_length=64)
+    step_key: str = Field(min_length=1, max_length=48)
+    objective: str = Field(min_length=3, max_length=2000)
+    mode: str = Field(default="auto", pattern="^(auto|content|growth)$")
+    include_research: bool = True
+
+
+def _draft_out(
+    db: DbSession, workspace_id: uuid.UUID, project_id: uuid.UUID, draft: director.PlanDraft, mode: str
+) -> DynamicDraftOut:
+    preflight = director._draft_preflight(db, workspace_id, draft.steps)
+    checks = {c["key"]: c for c in preflight["checks"]}
+    return DynamicDraftOut(
+        draft_id=draft.draft_id,
+        project_id=project_id,
+        mode=mode,
+        rationale=draft.rationale,
+        steps=[
+            DynamicStepOut(
+                key=s.key,
+                label=director.DYNAMIC_STEP_AGENTS[s.key][2],
+                purpose=s.purpose,
+                agent_key=director.DYNAMIC_STEP_AGENTS[s.key][0],
+                task_type=director.DYNAMIC_STEP_AGENTS[s.key][1],
+                depends_on=list(s.depends_on),
+                preflight=str(checks[s.key]["status"]),
+                missing_tools=list(checks[s.key]["missing_tools"]),
+            )
+            for s in draft.steps
+        ],
+        next_action=draft.next_action,
+        next_action_label=ACTION_LABELS.get(draft.next_action, draft.next_action),
+        preflight=str(preflight["status"]),
+        facts=draft.facts,
+        warnings=draft.warnings,
+    )
+
+
+@router.post("/dynamic-drafts", response_model=DynamicDraftOut)
+def dynamic_draft(payload: DynamicDraftIn, db: DbSession, ctx: WsCtx) -> DynamicDraftOut:
+    """Read-only plan derivation; it writes no task, plan or business artifact."""
+    # Viewers may inspect the same plan evidence as editors. Creating a proposal is
+    # still editor-only; the draft endpoint has no side effects.
+    ctx.require("viewer")
+    draft = director.build_draft(
+        db, workspace_id=ctx.workspace.id, project_id=payload.project_id, version_id="v2", mode=payload.mode
+    )
+    return _draft_out(db, ctx.workspace.id, payload.project_id, draft, payload.mode)
+
+
+@router.post("/dynamic-proposals", response_model=DynamicProposalOut, status_code=status.HTTP_201_CREATED)
+def create_dynamic_proposal(payload: DynamicProposalIn, db: DbSession, ctx: WsCtx) -> DynamicProposalOut:
+    ctx.require("editor")
+    plan = director.dynamic_proposal(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        project_id=payload.project_id,
+        draft_id_value=payload.draft_id,
+        objective=payload.objective,
+        mode=payload.mode,
+        include_research=payload.include_research,
+    )
+    template = db.get(AgentWorkflowVersion, plan.workflow_template_id)
+    draft = director.build_draft(
+        db, workspace_id=ctx.workspace.id, project_id=payload.project_id, version_id="v2", mode=payload.mode
+    )
+    steps = [n.key for n in engine.plan_nodes(db, plan.id)]
+    draft_out = _draft_out(db, ctx.workspace.id, payload.project_id, draft, payload.mode)
+    return DynamicProposalOut(
+        plan_id=plan.id,
+        status=plan.status,
+        workflow_key=plan.workflow_key,
+        workflow_template_version=template.version if template else 1,
+        workflow_template_sha256=plan.workflow_template_sha256 or "",
+        detail_url=f"/api/v1/workspaces/{ctx.workspace.id}/director/plans/{plan.id}",
+        project_id=plan.project_id,
+        auto_revision_at=None,
+        auto_revision_estimate=None,
+        draft_id=payload.draft_id,
+        steps=steps,
+        step_details=draft_out.steps,
+        preflight=draft_out.preflight,
+        warnings=list(plan.warnings),
+    )
+
+
+@router.post("/dynamic-nodes", response_model=DynamicProposalOut, status_code=status.HTTP_201_CREATED)
+def create_dynamic_node(payload: DynamicNodeIn, db: DbSession, ctx: WsCtx) -> DynamicProposalOut:
+    ctx.require("editor")
+    plan, step = director.create_node(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        project_id=payload.project_id,
+        draft_id_value=payload.draft_id,
+        step_key=payload.step_key,
+        objective=payload.objective,
+        mode=payload.mode,
+        include_research=payload.include_research,
+    )
+    template = db.get(AgentWorkflowVersion, plan.workflow_template_id)
+    draft = director.build_draft(
+        db, workspace_id=ctx.workspace.id, project_id=payload.project_id, version_id="v2", mode=payload.mode
+    )
+    draft_out = _draft_out(db, ctx.workspace.id, payload.project_id, draft, payload.mode)
+    detail = next((s for s in draft_out.steps if s.key == step.key), None)
+    return DynamicProposalOut(
+        plan_id=plan.id,
+        status=plan.status,
+        workflow_key=plan.workflow_key,
+        workflow_template_version=template.version if template else 1,
+        workflow_template_sha256=plan.workflow_template_sha256 or "",
+        detail_url=f"/api/v1/workspaces/{ctx.workspace.id}/director/plans/{plan.id}",
+        project_id=plan.project_id,
+        auto_revision_at=None,
+        auto_revision_estimate=None,
+        draft_id=payload.draft_id,
+        steps=[step.key],
+        step_details=[detail] if detail else [],
+        preflight=detail.preflight if detail else "ready",
+        warnings=list(plan.warnings),
+    )
