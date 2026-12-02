@@ -56,7 +56,14 @@ class BuiltContext:
         """Persistable, privacy-safe snapshot (no secrets, truncated values)."""
         out: dict[str, Any] = {"agent_key": self.agent_key, "task_type": self.task_type, "sections": []}
         for s in self.sections:
-            out["sections"].append({"key": s.key, "status": s.status, "note": s.note, "summary": _summarize(s.content)})
+            # The memory payload is already a citation summary with at most eight
+            # citations. Preserve it verbatim: the generic summarizer caps dict values
+            # at 12 keys and lists at 8, silently changing the observed total.
+            if s.key == "memory" and s.status == "loaded":
+                summary = s.content
+            else:
+                summary = summarize_context_value(s.content)
+            out["sections"].append({"key": s.key, "status": s.status, "note": s.note, "summary": summary})
         return out
 
     def render_user_prompt(self, instruction: str) -> str:
@@ -70,13 +77,19 @@ class BuiltContext:
         return "\n\n".join(parts)
 
 
-def _summarize(value: Any) -> Any:
+def summarize_context_value(value: Any, limit: int = 8) -> Any:
+    """Return a bounded, persistable view of context data at a stated item limit.
+
+    ``memory`` uses its own citation summary (ADR-0029); other sections keep the
+    historical eight-item cap. This helper is public so the task-detail API can
+    describe exactly what the persisted snapshot retained.
+    """
     if isinstance(value, str):
         return value[:160]
     if isinstance(value, dict):
-        return {k: _summarize(v) for k, v in list(value.items())[:12]}
+        return {k: summarize_context_value(v, limit) for k, v in list(value.items())[:12]}
     if isinstance(value, list):
-        return [_summarize(v) for v in value[:8]]
+        return [summarize_context_value(v, limit) for v in value[:limit]]
     return value
 
 
@@ -128,13 +141,27 @@ class ContextBuilder:
             ctx.sections.append(ContextSection("user", "loaded", {"display_name": user.display_name or "用户"}))
 
         # Phase 2+ sections — explicit stubs so downstream cannot mistake them for data.
-        for key in ("brand_dna", "project_strategy", "topic_brief", "content_version", "analytics", "memory"):
+        # ``memory`` is handled from ``extra`` below after the real retrieval runs.
+        for key in ("brand_dna", "project_strategy", "topic_brief", "content_version", "analytics"):
             if key in include:
                 ctx.sections.append(ContextSection(key, "not_loaded", None, note="该阶段尚未实现的数据源"))
 
         if extra:
+            from app.domains.knowledge import retrieval_trace
+
             for key, value in extra.items():
-                ctx.sections.append(ContextSection(key, "loaded", value, note="调用方提供的输入"))
+                if key == "memory" and isinstance(value, dict) and "items" in value:
+                    # ``extra`` already holds the exact bounded citation view from
+                    # retrieval. Do not re-cite it: doing so would lose omission counts.
+                    ctx.sections.append(
+                        ContextSection("memory", "loaded", value, note=retrieval_trace.note(value))
+                    )
+                elif key == "memory":
+                    # Legacy callers may pass raw items. Keep them bounded and traceable.
+                    cited = retrieval_trace.cite(value)
+                    ctx.sections.append(ContextSection("memory", "loaded", cited, note=retrieval_trace.note(cited)))
+                else:
+                    ctx.sections.append(ContextSection(key, "loaded", value, note="调用方提供的输入"))
 
         ctx.sections.append(ContextSection("agent_contract", "loaded", {"agent_key": agent_key, "task_type": task_type}))
         return ctx

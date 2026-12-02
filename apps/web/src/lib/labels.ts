@@ -112,6 +112,7 @@ export const CONTEXT_SECTION_LABELS: Record<string, string> = {
   research_mode: '检索模式',
   research_sources: '检索来源',
   user_instruction: '用户指示',
+  memory: '知识记忆与来源',
 }
 
 export const contextSectionLabel = (key?: string | null) => pick(CONTEXT_SECTION_LABELS, key)

@@ -6,6 +6,8 @@ import { request, type AiTask, type Page, type TaskEvent, type TaskRun } from '.
 import { useWorkspaceId } from '../../lib/auth'
 import { OutputSummary, RawJson } from './OutputSummary'
 import { contextSectionLabel, eventLabel, taskTitle } from '../../lib/labels'
+import { MemoryCitations } from './MemoryCitations'
+import { parseMemoryCitation } from './memory-citations'
 
 export function TaskDetailPage() {
   const { taskId } = useParams<{ taskId: string }>()
@@ -39,7 +41,9 @@ export function TaskDetailPage() {
   if (task.isLoading) return <div className="mx-auto max-w-5xl px-8 py-10"><Skeleton className="h-64" /></div>
   if (task.isError) return <div className="mx-auto max-w-5xl px-8 py-10"><ErrorState error={task.error} onRetry={() => void task.refetch()} /></div>
   const t = task.data!
-  const latestRun = runs.data?.items[runs.data.items.length - 1]
+  const latestRun = [...(runs.data?.items ?? [])].sort((a, b) => b.attempt - a.attempt)[0]
+  const memory = parseMemoryCitation(latestRun?.context_snapshot?.sections.find((s) => s.key === 'memory')?.summary)
+  const memoryLoaded = latestRun?.context_snapshot?.sections.some((s) => s.key === 'memory' && s.status === 'loaded') ?? false
 
   return (
     <div className="space-y-6">
@@ -115,6 +119,11 @@ export function TaskDetailPage() {
         <Card className="p-4">
           <h2 className="font-display text-[16px] text-mist-100">上下文装配</h2>
           <p className="mt-1 text-[11.5px] text-fg-muted">Context Builder 实际加载了哪些章节</p>
+          {memory ? (
+            <MemoryCitations summary={memory} />
+          ) : memoryLoaded ? (
+            <p className="mt-3 text-[11.5px] text-gold-400">该历史快照没有可解析的来源明细，不能据此推断知识是否被引用。</p>
+          ) : null}
           <ul className="mt-3 space-y-1.5 text-[12.5px]">
             {latestRun?.context_snapshot?.sections.map((s) => (
               <li key={s.key} className="flex items-center justify-between gap-3">
