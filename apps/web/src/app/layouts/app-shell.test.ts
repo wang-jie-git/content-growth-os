@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  SIDEBAR_WIDTH,
+  clampSidebarWidth,
+  clearSidebarMode,
   isCompactViewport,
   isSidebarVisible,
   nextSidebarMode,
-  clearSidebarMode,
   normalizeSidebarMode,
   readSidebarMode,
+  readSidebarWidth,
+  writeSidebarWidth,
 } from './app-shell'
 
 describe('app shell sidebar mode', () => {
@@ -58,5 +62,31 @@ describe('app shell sidebar mode', () => {
     expect(nextSidebarMode('expanded', 390, true)).toBe('collapsed')
     expect(nextSidebarMode('collapsed', 1440, false)).toBe('expanded')
     expect(nextSidebarMode('auto_hidden', 390, true)).toBe('expanded')
+  })
+})
+
+describe('app shell sidebar width', () => {
+  it('clamps sidebar width to configured bounds', () => {
+    expect(clampSidebarWidth(120)).toBe(SIDEBAR_WIDTH.min)
+    expect(clampSidebarWidth(512)).toBe(SIDEBAR_WIDTH.max)
+    expect(clampSidebarWidth(300)).toBe(300)
+    expect(clampSidebarWidth(Number.NaN)).toBe(SIDEBAR_WIDTH.default)
+    expect(clampSidebarWidth(384, 640)).toBe(320)
+  })
+
+  it('reads and writes a persisted sidebar width safely', () => {
+    const values = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+    } as Pick<Storage, 'getItem' | 'setItem'>
+
+    expect(readSidebarWidth(storage)).toBe(SIDEBAR_WIDTH.default)
+    writeSidebarWidth(storage, 320)
+    expect(readSidebarWidth(storage)).toBe(320)
+    writeSidebarWidth(storage, Number.NaN)
+    expect(readSidebarWidth(storage)).toBe(SIDEBAR_WIDTH.default)
+    expect(() => writeSidebarWidth(undefined, 300)).not.toThrow()
+    expect(() => writeSidebarWidth({ setItem: () => { throw new Error('blocked') } } as never, 300)).not.toThrow()
   })
 })

@@ -8,9 +8,13 @@ import { roleLabel } from '../../lib/labels'
 import { ThemeSwitch } from '../../components/ui/ThemeSwitch'
 import {
   SIDEBAR_MODE_LABELS,
+  SIDEBAR_WIDTH,
+  clampSidebarWidth,
+  clearSidebarMode,
   isSidebarVisible,
   nextSidebarMode,
-  clearSidebarMode,
+  readSidebarWidth,
+  writeSidebarWidth,
   type SidebarMode,
 } from './app-shell'
 
@@ -42,13 +46,18 @@ export function AppShell() {
   const [isPortrait, setIsPortrait] = useState(() =>
     typeof window === 'undefined' ? false : window.matchMedia('(orientation: portrait)').matches,
   )
+  const [sidebarWidth, setSidebarWidth] = useState(() =>
+    typeof window === 'undefined' ? SIDEBAR_WIDTH.default : readSidebarWidth(window.localStorage),
+  )
 
   useEffect(() => {
     if (typeof window === 'undefined') return
     clearSidebarMode(window.localStorage)
     const onResize = () => {
-      setViewportWidth(window.innerWidth)
+      const width = window.innerWidth
+      setViewportWidth(width)
       setIsPortrait(window.matchMedia('(orientation: portrait)').matches)
+      setSidebarWidth((current) => clampSidebarWidth(current, width))
     }
     const media = window.matchMedia('(orientation: portrait)')
     media.addEventListener('change', onResize)
@@ -72,10 +81,75 @@ export function AppShell() {
     if (typeof window !== 'undefined') clearSidebarMode(window.localStorage)
   }
 
+  const setResizedWidth = (width: number, viewport = viewportWidth) => {
+    const next = clampSidebarWidth(width, viewport)
+    setSidebarWidth(next)
+    if (typeof window !== 'undefined') writeSidebarWidth(window.localStorage, next)
+  }
+
+  const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    const startX = event.clientX
+    const startWidth = sidebarWidth
+    let latestWidth = startWidth
+
+    const onMove = (moveEvent: PointerEvent) => {
+      latestWidth = clampSidebarWidth(startWidth + moveEvent.clientX - startX, window.innerWidth)
+      setSidebarWidth(latestWidth)
+    }
+    const finish = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', finish)
+      window.removeEventListener('pointercancel', finish)
+      document.body.style.removeProperty('cursor')
+      document.body.style.removeProperty('user-select')
+      writeSidebarWidth(window.localStorage, latestWidth)
+    }
+
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', finish)
+    window.addEventListener('pointercancel', finish)
+  }
+
+  const onResizeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      setResizedWidth(sidebarWidth - 16)
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      setResizedWidth(sidebarWidth + 16)
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      setResizedWidth(SIDEBAR_WIDTH.default)
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      setResizedWidth(SIDEBAR_WIDTH.max)
+    }
+  }
+
   return (
     <div className="grain flex h-screen overflow-hidden bg-ink-950">
       {visible ? (
-        <aside className="relative z-20 flex h-screen w-64 shrink-0 flex-col border-r border-ink-800 bg-ink-900/40">
+        <aside
+          className="relative z-20 flex h-screen shrink-0 flex-col border-r border-ink-800 bg-ink-900/40"
+          style={{ width: sidebarWidth }}
+        >
+          <div
+            role="separator"
+            aria-label="调节侧边栏宽度"
+            aria-orientation="vertical"
+            aria-valuemin={SIDEBAR_WIDTH.min}
+            aria-valuemax={SIDEBAR_WIDTH.max}
+            aria-valuenow={sidebarWidth}
+            tabIndex={0}
+            title="拖动调节宽度；双击恢复默认"
+            className="absolute inset-y-0 -right-1 z-30 w-2 cursor-col-resize outline-none hover:bg-ember-500/40 focus-visible:bg-ember-500/60"
+            onPointerDown={startResize}
+            onDoubleClick={() => setResizedWidth(SIDEBAR_WIDTH.default)}
+            onKeyDown={onResizeKeyDown}
+          />
           <div className="flex items-start justify-between px-5 pb-6 pt-7">
             <div>
               <p className="font-display text-[15px] tracking-[0.35em] text-mist-100">远山如</p>

@@ -1,6 +1,13 @@
 export type SidebarMode = 'expanded' | 'collapsed' | 'auto_hidden'
 
 const STORAGE_KEY = 'cgos.sidebar.mode'
+const WIDTH_STORAGE_KEY = 'cgos.sidebar.width'
+
+export const SIDEBAR_WIDTH = {
+  default: 256,
+  min: 208,
+  max: 384,
+} as const
 
 export function normalizeSidebarMode(value: string | null | undefined): SidebarMode {
   if (value === 'collapsed' || value === 'expanded' || value === 'auto_hidden') return value
@@ -20,6 +27,35 @@ export function clearSidebarMode(storage: Pick<Storage, 'removeItem'> | undefine
   if (!storage) return
   try {
     storage.removeItem(STORAGE_KEY)
+  } catch {
+    // Storage can be disabled; the current session still works.
+  }
+}
+
+export function clampSidebarWidth(value: number, viewportWidth = Number.POSITIVE_INFINITY): number {
+  if (!Number.isFinite(value)) return SIDEBAR_WIDTH.default
+  const upperBound = Math.min(
+    SIDEBAR_WIDTH.max,
+    Math.max(SIDEBAR_WIDTH.min, viewportWidth - 320),
+  )
+  return Math.min(upperBound, Math.max(SIDEBAR_WIDTH.min, Math.round(value)))
+}
+
+export function readSidebarWidth(storage: Pick<Storage, 'getItem'> | undefined): number {
+  if (!storage) return SIDEBAR_WIDTH.default
+  try {
+    const raw = storage.getItem(WIDTH_STORAGE_KEY)
+    if (raw === null) return SIDEBAR_WIDTH.default
+    return clampSidebarWidth(Number(raw))
+  } catch {
+    return SIDEBAR_WIDTH.default
+  }
+}
+
+export function writeSidebarWidth(storage: Pick<Storage, 'setItem'> | undefined, width: number): void {
+  if (!storage) return
+  try {
+    storage.setItem(WIDTH_STORAGE_KEY, String(clampSidebarWidth(width)))
   } catch {
     // Storage can be disabled; the current session still works.
   }
