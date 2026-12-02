@@ -943,8 +943,10 @@ function AiActions({
   const [sectionIndex, setSectionIndex] = useState(0)
   const [variantNote, setVariantNote] = useState('')
   const [variantCount, setVariantCount] = useState(3)
+  const [selectedAction, setSelectedAction] = useState<Exclude<AiActionKind, 'rewrite_section'> | null>(null)
   const text = instruction.trim() || undefined
   const variantsHint = variantNote.trim() || undefined
+  const selected = ACTIONS.find((a) => a.key === selectedAction) ?? null
   return (
     <Card className="p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -957,10 +959,30 @@ function AiActions({
       </div>
       <div className="mt-3 flex flex-wrap gap-1.5">
         {ACTIONS.map((a) => (
-          <Button key={a.key} size="sm" variant="outline" disabled={busy} onClick={() => onAction(a.key, text)} title={a.hint}>
+          <Button
+            key={a.key}
+            size="sm"
+            variant={selectedAction === a.key ? 'primary' : 'outline'}
+            aria-pressed={selectedAction === a.key}
+            disabled={busy}
+            onClick={() => setSelectedAction((current) => (current === a.key ? null : (a.key as Exclude<AiActionKind, 'rewrite_section'>)))}
+            title={a.hint}
+          >
             {a.label}
           </Button>
         ))}
+      </div>
+      <p className="mt-2 text-[11.5px] text-fg-muted">
+        {selected ? `当前动作：${selected.label}。${selected.hint}` : '先选择一个动作，再点下方的「执行所选动作」。'}
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          disabled={busy || !selectedAction}
+          onClick={() => selectedAction && onAction(selectedAction, text)}
+        >
+          执行所选动作
+        </Button>
       </div>
       <div className="mt-3 grid gap-2 sm:grid-cols-[180px_1fr]">
         <select className={inputClass} value={sectionIndex} onChange={(e) => setSectionIndex(Number(e.target.value))} disabled={busy}>
