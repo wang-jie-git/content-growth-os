@@ -16,10 +16,10 @@ export function readSidebarMode(storage: Pick<Storage, 'getItem'> | undefined): 
   }
 }
 
-export function writeSidebarMode(storage: Pick<Storage, 'setItem'> | undefined, mode: SidebarMode): void {
+export function clearSidebarMode(storage: Pick<Storage, 'removeItem'> | undefined): void {
   if (!storage) return
   try {
-    storage.setItem(STORAGE_KEY, mode)
+    storage.removeItem(STORAGE_KEY)
   } catch {
     // Storage can be disabled; the current session still works.
   }

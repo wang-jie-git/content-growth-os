@@ -3,9 +3,9 @@ import {
   isCompactViewport,
   isSidebarVisible,
   nextSidebarMode,
+  clearSidebarMode,
   normalizeSidebarMode,
   readSidebarMode,
-  writeSidebarMode,
 } from './app-shell'
 
 describe('app shell sidebar mode', () => {
@@ -19,17 +19,18 @@ describe('app shell sidebar mode', () => {
     expect(readSidebarMode({ getItem: () => { throw new Error('blocked') } } as never)).toBe('auto_hidden')
   })
 
-  it('persists sidebar mode without throwing when storage is unavailable', () => {
-    const values = new Map<string, string>()
+  it('clears stale persisted modes without throwing when storage is unavailable', () => {
+    const values = new Map<string, string>([['cgos.sidebar.mode', 'collapsed']])
     const storage = {
       getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => void values.set(key, value),
-    } as Pick<Storage, 'getItem' | 'setItem'>
+      removeItem: (key: string) => void values.delete(key),
+    } as Pick<Storage, 'getItem' | 'removeItem'>
 
-    writeSidebarMode(storage, 'collapsed')
     expect(readSidebarMode(storage)).toBe('collapsed')
-    expect(() => writeSidebarMode(undefined, 'expanded')).not.toThrow()
-    expect(() => writeSidebarMode({ setItem: () => { throw new Error('blocked') } } as never, 'expanded')).not.toThrow()
+    clearSidebarMode(storage)
+    expect(readSidebarMode(storage)).toBe('auto_hidden')
+    expect(() => clearSidebarMode(undefined)).not.toThrow()
+    expect(() => clearSidebarMode({ removeItem: () => { throw new Error('blocked') } } as never)).not.toThrow()
   })
 
   it('treats phone width and narrow portrait as compact viewports', () => {

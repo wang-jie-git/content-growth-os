@@ -10,8 +10,7 @@ import {
   SIDEBAR_MODE_LABELS,
   isSidebarVisible,
   nextSidebarMode,
-  readSidebarMode,
-  writeSidebarMode,
+  clearSidebarMode,
   type SidebarMode,
 } from './app-shell'
 
@@ -34,9 +33,9 @@ export const NAV_ITEMS: NavItem[] = [
 export function AppShell() {
   const { me, workspace, memberships, logout, selectWorkspace } = useAuth()
   const navigate = useNavigate()
-  const [mode, setMode] = useState<SidebarMode>(() =>
-    typeof window === 'undefined' ? 'auto_hidden' : readSidebarMode(window.localStorage),
-  )
+  // 每次加载都从自适应开始：桌面展开、手机/竖屏折叠。
+  // 旧版本曾把手动状态写入 localStorage，这里主动清理，避免刷新后仍是折叠。
+  const [mode, setMode] = useState<SidebarMode>('auto_hidden')
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window === 'undefined' ? 1440 : window.innerWidth,
   )
@@ -46,6 +45,7 @@ export function AppShell() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return
+    clearSidebarMode(window.localStorage)
     const onResize = () => {
       setViewportWidth(window.innerWidth)
       setIsPortrait(window.matchMedia('(orientation: portrait)').matches)
@@ -67,7 +67,9 @@ export function AppShell() {
   const toggleSidebar = () => {
     const next = nextSidebarMode(mode, viewportWidth, isPortrait)
     setMode(next)
-    if (typeof window !== 'undefined') writeSidebarMode(window.localStorage, next)
+    // 刷新后恢复自适应：桌面展开、手机/竖屏折叠。
+    // 不把手动状态写死，否则在桌面刷新时会保留上一次的“收起”。
+    if (typeof window !== 'undefined') clearSidebarMode(window.localStorage)
   }
 
   return (
