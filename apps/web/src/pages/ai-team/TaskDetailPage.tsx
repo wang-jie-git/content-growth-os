@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { Button, Card, ErrorState, Skeleton, StatusPill, formatTime } from '../../components/ui/primitives'
-import { request, type AiTask, type Page, type TaskEvent, type TaskRun } from '../../lib/api-client'
-import { useWorkspaceId } from '../../lib/auth'
+import { request, type AiTask, type CitationDecision, type CitationFeedback, type Page, type TaskEvent, type TaskRun } from '../../lib/api-client'
+import { useAuth, useWorkspaceId } from '../../lib/auth'
 import { OutputSummary, RawJson } from './OutputSummary'
 import { contextSectionLabel, eventLabel, taskTitle } from '../../lib/labels'
 import { MemoryCitations } from './MemoryCitations'
@@ -13,6 +13,7 @@ export function TaskDetailPage() {
   const { taskId } = useParams<{ taskId: string }>()
   const ws = useWorkspaceId()
   const qc = useQueryClient()
+  const { workspace } = useAuth()
 
   const task = useQuery({
     queryKey: ['task', ws, taskId],
@@ -23,6 +24,10 @@ export function TaskDetailPage() {
   const events = useQuery({
     queryKey: ['events', ws, taskId],
     queryFn: () => request<Page<TaskEvent>>(`/api/v1/workspaces/${ws}/ai-tasks/${taskId}/events`),
+  })
+  const citationFeedback = useQuery({
+    queryKey: ['task-citation-feedback', ws, taskId],
+    queryFn: () => request<CitationFeedback[]>(`/api/v1/workspaces/${ws}/ai-tasks/${taskId}/citation-feedback`),
   })
 
   const retry = useMutation({
@@ -44,6 +49,7 @@ export function TaskDetailPage() {
   const latestRun = [...(runs.data?.items ?? [])].sort((a, b) => b.attempt - a.attempt)[0]
   const memory = parseMemoryCitation(latestRun?.context_snapshot?.sections.find((s) => s.key === 'memory')?.summary)
   const memoryLoaded = latestRun?.context_snapshot?.sections.some((s) => s.key === 'memory' && s.status === 'loaded') ?? false
+  const canEdit = ['owner', 'admin', 'editor'].includes(workspace?.role ?? '')
 
   return (
     <div className="space-y-6">
@@ -120,7 +126,17 @@ export function TaskDetailPage() {
           <h2 className="font-display text-[16px] text-mist-100">上下文装配</h2>
           <p className="mt-1 text-[11.5px] text-fg-muted">Context Builder 实际加载了哪些章节</p>
           {memory ? (
-            <MemoryCitations summary={memory} />
+            <MemoryCitations summary={memory}>
+              {(item) => (
+                <CitationJudge
+                  ws={ws}
+                  taskId={t.id}
+                  item={item}
+                  existing={citationFeedback.data?.find((row) => row.citation_id === String(item.id ?? ''))}
+                  canEdit={canEdit}
+                />
+              )}
+            </MemoryCitations>
           ) : memoryLoaded ? (
             <p className="mt-3 text-[11.5px] text-gold-400">该历史快照没有可解析的来源明细，不能据此推断知识是否被引用。</p>
           ) : null}
@@ -186,6 +202,88 @@ export function TaskDetailPage() {
           </table>
         </div>
       </section>
+    </div>
+  )
+}
+
+
+const CITATION_DECISIONS: { value: CitationDecision; label: string }[] = [
+  { value: 'used', label: '有用/采用' },
+  { value: 'not_used', label: '未采用' },
+  { value: 'uncertain', label: '不确定' },
+]
+
+function CitationJudge({
+  ws,
+  taskId,
+  item,
+  existing,
+  canEdit,
+}: {
+  ws: string
+  taskId: string
+  item: { id?: unknown }
+  existing?: CitationFeedback | undefined
+  canEdit: boolean
+}) {
+  const qc = useQueryClient()
+  const [decision, setDecision] = useState<CitationDecision>(existing?.decision ?? 'uncertain')
+  const [note, setNote] = useState(existing?.note ?? '')
+  const current = existing?.decision ?? 'uncertain'
+  const dirty = decision !== current || note !== (existing?.note ?? '')
+  const citationId = typeof item.id === 'string' ? item.id : ''
+  const save = useMutation({
+    mutationFn: () =>
+      request<CitationFeedback>(`/api/v1/workspaces/${ws}/ai-tasks/${taskId}/citation-feedback`, {
+        method: 'PUT',
+        body: JSON.stringify({ citation_id: citationId, decision, note: note.trim() || null }),
+      }),
+    onSuccess: (saved) => {
+      qc.setQueryData<CitationFeedback[]>(['task-citation-feedback', ws, taskId], (rows) => [
+        ...(rows ?? []).filter((row) => row.citation_id !== saved.citation_id),
+        saved,
+      ])
+      setNote(saved.note ?? '')
+    },
+  })
+  return (
+    <div className="mt-2 border-t border-ink-800 pt-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] text-fg-muted">人工引用判断（观察证据）</span>
+        {CITATION_DECISIONS.map((option) => (
+          <label key={option.value} className="text-[11.5px] text-mist-300">
+            <input
+              type="radio"
+              name={`citation-${taskId}-${citationId}`}
+              value={option.value}
+              checked={decision === option.value}
+              disabled={!canEdit}
+              onChange={() => setDecision(option.value)}
+              className="mr-1"
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          disabled={!canEdit}
+          placeholder="可选说明（最多 2000 字）"
+          maxLength={2000}
+          className="min-w-56 flex-1 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[11.5px] text-mist-100"
+        />
+        {canEdit ? (
+          <Button size="sm" variant="outline" loading={save.isPending} disabled={!citationId || !dirty} onClick={() => save.mutate()}>
+            保存判断
+          </Button>
+        ) : null}
+        <span className="text-[11px] text-fg-muted">
+          {existing ? `已判断：${CITATION_DECISIONS.find((d) => d.value === current)?.label ?? current}` : '尚未判断'}
+        </span>
+      </div>
+      {save.isError ? <p className="mt-1 text-[11.5px] text-ember-400">保存失败，请检查权限或任务状态。</p> : null}
     </div>
   )
 }

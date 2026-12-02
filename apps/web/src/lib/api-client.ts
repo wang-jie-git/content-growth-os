@@ -259,6 +259,36 @@ export type FeedbackSummaryGroup = {
 }
 export type FeedbackSummary = { items: FeedbackSummaryGroup[]; total: number; next_cursor: string | null }
 
+// V1.1 Phase 29 — human judgement about citations shown in a task run (ADR-0033).
+export type CitationDecision = 'used' | 'not_used' | 'uncertain'
+export type CitationFeedback = {
+  id: string
+  task_id: string
+  citation_id: string
+  citation_title: string
+  source_type: 'knowledge' | 'memory'
+  agent_key: string
+  agent_version_id: string | null
+  decision: CitationDecision
+  note: string | null
+  created_by: string
+  created_at: string
+  updated_at: string
+}
+export type CitationFeedbackCreate = { citation_id: string; decision: CitationDecision; note?: string | null }
+export type CitationSummaryGroup = {
+  agent_key: string
+  agent_version_id: string | null
+  version_label: string | null
+  total: number
+  used: number
+  not_used: number
+  uncertain: number
+  used_rate: number | null
+  decisions: { decision: CitationDecision; count: number }[]
+}
+export type CitationSummary = { items: CitationSummaryGroup[]; total: number; next_cursor: string | null }
+
 // V1.1 Phase 5 — controlled Director proposals (ADR-0013)
 export type DirectorAction = {
   key: string

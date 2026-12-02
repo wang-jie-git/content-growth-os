@@ -238,6 +238,23 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 - 汇总项：`total`、`useful_count`、`not_useful_count`、`useful_rate`（无评分时为 `null`）、`outcomes[]`、`tags[]`。`agent_version_id=null` 表示无法确认版本的旧任务，单独分组，不能当作特定版本的趋势。
 - 反馈是解释性人工证据，**不会**自动训练模型、修改 prompt/Skill、调整模型路由、推进内容状态或替代离线评测与人工审批。
 
+## 引用判断（V1.1 Phase 29 / ADR-0033）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| PUT | `/workspaces/{id}/ai-tasks/{task_id}/citation-feedback` | upsert 当前用户对运行快照引用的判断（`200`）；`editor+` |
+| GET | `/workspaces/{id}/ai-tasks/{task_id}/citation-feedback` | 读取该任务全部引用判断；`viewer+` |
+| GET | `/workspaces/{id}/agent-citation-feedback/summary?limit=&offset=` | 按 Agent / 版本分组的引用判断观察值；`viewer+` |
+
+请求体：
+```json
+{"citation_id": "k-1", "decision": "used", "note": "正文采用了配色约束"}
+```
+
+- `decision`：`used` / `not_used` / `uncertain`；只允许判断成功运行快照 `memory` 章节中实际存在的引用。
+- `citation_title`、`source_type`、`agent_key`、`agent_version_id` 全部由服务端从运行快照与任务解析，客户端传入会被拒绝。
+- `used_rate` 是人工标注的观察值，不是模型采纳率、质量分、通过率或自动优化依据；无版本快照的任务单独分组。
+
 ## Agent 版本与离线评测（V1.1 Phase 1）
 
 | 方法 | 路径 | 说明 |

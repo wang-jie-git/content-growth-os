@@ -13,7 +13,14 @@ from fastapi import APIRouter, Depends, Query
 from app.api.pagination import Pagination, pagination
 from app.core.dependencies import DbSession, WsCtx
 from app.domains.feedback import service
-from app.domains.feedback.schemas import FeedbackCreateIn, FeedbackOut, FeedbackSummaryOut
+from app.domains.feedback.schemas import (
+    CitationFeedbackCreateIn,
+    CitationFeedbackOut,
+    CitationSummaryOut,
+    FeedbackCreateIn,
+    FeedbackOut,
+    FeedbackSummaryOut,
+)
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["agent-feedback"])
 
@@ -58,3 +65,44 @@ def summarize_feedback(
     )
     return FeedbackSummaryOut(items=items, total=total, next_cursor=page.next_cursor(total))
 
+
+
+@router.put("/ai-tasks/{task_id}/citation-feedback", response_model=CitationFeedbackOut)
+def upsert_citation_feedback(
+    task_id: uuid.UUID,
+    payload: CitationFeedbackCreateIn,
+    db: DbSession,
+    ctx: WsCtx,
+) -> CitationFeedbackOut:
+    ctx.require("editor")
+    row = service.upsert_citation_feedback(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        task_id=task_id,
+        data=payload,
+    )
+    return CitationFeedbackOut.model_validate(row)
+
+
+@router.get("/ai-tasks/{task_id}/citation-feedback", response_model=list[CitationFeedbackOut])
+def list_task_citation_feedback(task_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> list[CitationFeedbackOut]:
+    return [
+        CitationFeedbackOut.model_validate(row)
+        for row in service.list_citation_feedback(db, ctx.workspace.id, task_id)
+    ]
+
+
+@router.get("/agent-citation-feedback/summary", response_model=CitationSummaryOut)
+def summarize_citation_feedback(
+    db: DbSession,
+    ctx: WsCtx,
+    page: Pagination = Depends(pagination),
+) -> CitationSummaryOut:
+    items, total = service.summarize_citation_feedback(
+        db,
+        ctx.workspace.id,
+        limit=page.limit,
+        offset=page.offset,
+    )
+    return CitationSummaryOut(items=items, total=total, next_cursor=page.next_cursor(total))

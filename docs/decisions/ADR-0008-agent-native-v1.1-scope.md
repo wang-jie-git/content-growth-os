@@ -147,7 +147,8 @@ V1.0 保留以下能力：
 - **V1.1 Phase 26 — 知识检索质量回归集：已落地（ADR-0030）。** 固定 known queries 与真实 PostgreSQL 黄金语料，覆盖关键词 AND、标题优先排序、批准/过期/归档过滤、跨品牌隔离、非法超限查询 fail closed 与字面通配符；作为 pytest 发布门禁的一部分。它只证明确定性字面检索，不是语义检索或 live-model 评测，不新增表或迁移。
 - **V1.1 Phase 27 — 五类记忆独立生命周期：已落地（ADR-0031）。** 复用 `agent_memories`，落地 working/project/brand/production/growth 五类记忆的服务、审批、复评过期、作用域隔离、审计与经验库控制台；持久记忆仅以已批准、未过期条目进入 Agent 上下文，working 不进入持久上下文。不新增迁移，仍不包含向量/语义检索。
 - **V1.1 Phase 28 — 有界语义重排与显式向量回填：已落地（ADR-0032）。** 知识与四类持久记忆新增部署级可选的 JSONB 向量列；检索先执行原有作用域/批准/有效期/关键词过滤，再只对最多 100 条已授权候选做 Python 余弦重排。语义只在关键词命中数相同时参与排序，引用轨迹只有在实际存向量参与时才标记 `hybrid`。向量仅由 admin+ 的显式回填或运维脚本生成，列表读取与审批不触发外部模型调用；默认 `disabled`，`hash` 只用于离线测试。**这不等于 pgvector/ANN 索引、无界语义搜索或 live-model 质量评测**。
-- 仍未交付：**模型自主规划、任意 DAG/模板上传、超过一轮的无人值守 Revision Loop、live-model 评测/LLM-as-judge、工作区自建 Provider 凭据、pgvector/ANN 向量索引、跨 Agent 引用采纳追溯、自动回归拦截/预算自动调节**。Workflow H 只提供受约束的意图入口，不等于完整自主 Agent Native；人工审批、只读步骤白名单与固定执行事实源仍是当前边界。
+- V1.1 Phase 29 — 跨 Agent 引用判断证据与汇总：已落地（ADR-0033）。只采集人工对运行快照引用的 used / not_used / uncertain 判断，按 Agent / 版本汇总为观察值；不推断模型因果采纳，不做训练、质量门禁或自动优化。
+- 仍未交付：**模型自主规划、任意 DAG/模板上传、超过一轮的无人值守 Revision Loop、live-model 评测/LLM-as-judge、工作区自建 Provider 凭据、pgvector/ANN 向量索引、自动回归拦截/预算自动调节**。Workflow H 只提供受约束的意图入口，不等于完整自主 Agent Native；人工审批、只读步骤白名单与固定执行事实源仍是当前边界。
 - **Agent 数量与能力口径：** 当前注册表共 25 个 key = 23 个业务角色 + `runtime_probe` 系统自检 + `workflow_h_intake` 解析器（解析器不增加业务角色）。这不表示每个角色都已完成 live-model 校准、独立评测或完整控制台能力；角色级验收仍以真实 API、测试、评测与 ADR-0008 阶段为准。
 ## 验收门槛
 

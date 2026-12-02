@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -16,10 +17,11 @@ from app.core.errors import Conflict, NotFound, ValidationFailed
 from app.domains import audit
 from app.domains.ai_runtime.models import AgentTask
 from app.domains.evals.models import AgentVersion
-from app.domains.feedback.models import AgentFeedback
-from app.domains.feedback.schemas import FeedbackCreateIn
+from app.domains.feedback.models import AgentCitationFeedback, AgentFeedback
+from app.domains.feedback.schemas import CitationFeedbackCreateIn, FeedbackCreateIn
 
 _TERMINAL_TASK_STATUSES = ("succeeded", "failed", "cancelled")
+_CITATION_TERMINAL_TASK_STATUSES = _TERMINAL_TASK_STATUSES
 
 
 def _execution_version(db: Session, workspace_id: uuid.UUID, task: AgentTask) -> uuid.UUID | None:
@@ -233,3 +235,189 @@ def summarize_feedback(
 
 def count_feedback(db: Session, workspace_id: uuid.UUID) -> int:
     return int(db.scalar(select(func.count()).select_from(AgentFeedback).where(AgentFeedback.workspace_id == workspace_id)) or 0)
+
+
+def _normalize_citation_source(value: str) -> str:
+    source = value.strip().lower()
+    if source == "memory":
+        return "memory"
+    return "knowledge"
+
+
+def upsert_citation_feedback(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    user_id: uuid.UUID,
+    task_id: uuid.UUID,
+    data: CitationFeedbackCreateIn,
+) -> AgentCitationFeedback:
+    """Record cross-Agent lineage evidence for one citation shown in a task.
+
+    The citation must be present in the latest successful run snapshot. Attribution is
+    server-owned; a client cannot supply an Agent, version, or arbitrary citation id.
+    """
+    task = db.scalar(select(AgentTask).where(AgentTask.workspace_id == workspace_id, AgentTask.id == task_id))
+    if task is None:
+        raise NotFound("任务不存在")
+    if task.status not in _CITATION_TERMINAL_TASK_STATUSES:
+        raise ValidationFailed("只能对已结束的任务记录引用判断", details={"status": task.status})
+    from app.domains.ai_runtime.models import AgentTaskRun
+
+    run = db.scalar(
+        select(AgentTaskRun)
+        .where(
+            AgentTaskRun.task_id == task_id,
+            AgentTaskRun.status == "succeeded",
+        )
+        .order_by(AgentTaskRun.attempt.desc())
+    )
+    if run is None:
+        raise ValidationFailed("任务没有成功的运行记录，无法核验引用")
+    sections = (run.context_snapshot or {}).get("sections") or []
+    memory = next(
+        (
+            section.get("summary")
+            for section in sections
+            if section.get("key") == "memory"
+            and section.get("status") == "loaded"
+            and isinstance(section.get("summary"), dict)
+        ),
+        None,
+    )
+    citation = None
+    if memory:
+        citation = next(
+            (
+                item
+                for item in (memory.get("items") or [])
+                if str((item or {}).get("id") or "") == data.citation_id
+            ),
+            None,
+        )
+    if citation is None:
+        raise NotFound("该引用不在此任务的运行快照中")
+    source_type = _normalize_citation_source(str(citation.get("source_type") or ""))
+    version_id = _execution_version(db, workspace_id, task)
+    row = db.scalar(
+        select(AgentCitationFeedback).where(
+            AgentCitationFeedback.workspace_id == workspace_id,
+            AgentCitationFeedback.task_id == task_id,
+            AgentCitationFeedback.citation_id == data.citation_id,
+            AgentCitationFeedback.created_by == user_id,
+        )
+    )
+    created = row is None
+    if row is None:
+        row = AgentCitationFeedback(
+            workspace_id=workspace_id,
+            task_id=task_id,
+            citation_id=data.citation_id,
+            citation_title=str(citation.get("title") or "")[:240],
+            source_type=source_type,
+            agent_key=task.agent_key,
+            agent_version_id=version_id,
+            decision=data.decision,
+            note=data.note,
+            created_by=user_id,
+        )
+        db.add(row)
+    else:
+        row.decision = data.decision
+        row.note = data.note
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise Conflict("同一用户对该引用的判断已存在，请重试") from exc
+    audit.record(
+        db,
+        workspace_id=workspace_id,
+        action="agent_citation_feedback.created" if created else "agent_citation_feedback.updated",
+        entity_type="agent_citation_feedback",
+        entity_id=row.id,
+        actor_user_id=user_id,
+        metadata={
+            "task_id": str(task_id),
+            "citation_id": data.citation_id,
+            "agent_key": task.agent_key,
+            "agent_version_id": str(version_id) if version_id else None,
+            "decision": data.decision,
+        },
+    )
+    db.commit()
+    return row
+
+
+def list_citation_feedback(db: Session, workspace_id: uuid.UUID, task_id: uuid.UUID) -> list[AgentCitationFeedback]:
+    exists = db.scalar(select(AgentTask.id).where(AgentTask.workspace_id == workspace_id, AgentTask.id == task_id))
+    if exists is None:
+        raise NotFound("任务不存在")
+    return list(
+        db.scalars(
+            select(AgentCitationFeedback)
+            .where(AgentCitationFeedback.workspace_id == workspace_id, AgentCitationFeedback.task_id == task_id)
+            .order_by(AgentCitationFeedback.created_at.asc(), AgentCitationFeedback.id.asc())
+        )
+    )
+
+
+def summarize_citation_feedback(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    limit: int,
+    offset: int,
+) -> tuple[list[dict], int]:
+    rows = db.execute(
+        select(
+            AgentCitationFeedback.agent_key,
+            AgentCitationFeedback.agent_version_id,
+            AgentVersion.version_label,
+            AgentCitationFeedback.decision,
+        )
+        .outerjoin(
+            AgentVersion,
+            (AgentVersion.id == AgentCitationFeedback.agent_version_id)
+            & (AgentVersion.workspace_id == workspace_id),
+        )
+        .where(AgentCitationFeedback.workspace_id == workspace_id)
+        .order_by(AgentCitationFeedback.agent_key.asc(), AgentCitationFeedback.agent_version_id.asc())
+    ).all()
+    grouped: dict[tuple[str, uuid.UUID | None], dict[str, Any]] = {}
+    for agent_key, version_id, version_label, decision in rows:
+        group = grouped.setdefault(
+            (agent_key, version_id),
+            {"label": version_label, "decisions": []},
+        )
+        if group["label"] is None and version_label:
+            group["label"] = version_label
+        group["decisions"].append(decision)
+    keys = sorted(grouped, key=lambda key: (key[0], str(key[1] or "")))
+    items: list[dict] = []
+    for key in keys[offset : offset + limit]:
+        agent_key, version_id = key
+        group = grouped[key]
+        decisions = group["decisions"]
+        counts = Counter(decisions)
+        used = counts["used"]
+        not_used = counts["not_used"]
+        uncertain = counts["uncertain"]
+        total = len(decisions)
+        items.append(
+            {
+                "agent_key": agent_key,
+                "agent_version_id": version_id,
+                "version_label": group["label"],
+                "total": total,
+                "used": used,
+                "not_used": not_used,
+                "uncertain": uncertain,
+                "used_rate": round(used / total, 4) if total else None,
+                "decisions": [
+                    {"decision": decision, "count": counts[decision]}
+                    for decision in ("used", "not_used", "uncertain")
+                ],
+            }
+        )
+    return items, len(keys)

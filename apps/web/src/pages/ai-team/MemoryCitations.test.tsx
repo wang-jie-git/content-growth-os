@@ -34,7 +34,8 @@ describe('task memory citations', () => {
     expect(html).toContain('来源引用 1 条，另有 8 条未带入')
     expect(html).toContain('通勤裤配色经验')
     expect(html).toContain('不代表模型实际采纳或遵循')
-    expect(html).toContain('不是语义搜索')
+    expect(html).toContain('有界检索')
+    expect(html).toContain('字面检索')
     expect(html).toContain('长期')
   })
 

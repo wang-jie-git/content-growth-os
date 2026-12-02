@@ -17,6 +17,8 @@ from app.db.base import Base, TimestampMixin, fk, uuid_pk
 
 FEEDBACK_RATINGS = ("useful", "not_useful")
 FEEDBACK_OUTCOMES = ("accepted", "rejected", "edited", "reported", "none")
+CITATION_DECISIONS = ("used", "not_used", "uncertain")
+CITATION_SOURCE_TYPES = ("knowledge", "memory")
 
 
 class AgentFeedback(Base, TimestampMixin):
@@ -44,4 +46,47 @@ class AgentFeedback(Base, TimestampMixin):
     outcome: Mapped[str] = mapped_column(String(24), default="none", nullable=False)
     tags: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
     comment: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID] = fk("users.id", nullable=False, ondelete="CASCADE")
+
+
+class AgentCitationFeedback(Base, TimestampMixin):
+    """Operator judgement that a shown citation was actually used (ADR-0033).
+
+    This is not causal attribution and is never produced by the model. It records a
+    human decision about one citation in one completed task, attributed to the Agent
+    version that actually ran when that information is available.
+    """
+
+    __tablename__ = "agent_citation_feedback"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "task_id",
+            "citation_id",
+            "created_by",
+            name="uq_agent_citation_feedback_ws_task_citation_user",
+        ),
+        CheckConstraint(
+            "decision IN ('used','not_used','uncertain')",
+            name="ck_agent_citation_feedback_decision",
+        ),
+        CheckConstraint(
+            "source_type IN ('knowledge','memory')",
+            name="ck_agent_citation_feedback_source_type",
+        ),
+        Index("ix_agent_citation_feedback_ws_agent", "workspace_id", "agent_key"),
+        Index("ix_agent_citation_feedback_ws_citation", "workspace_id", "citation_id"),
+        Index("ix_agent_citation_feedback_ws_task", "workspace_id", "task_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = fk("workspaces.id", ondelete="CASCADE")
+    task_id: Mapped[uuid.UUID] = fk("agent_tasks.id", ondelete="CASCADE")
+    citation_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    citation_title: Mapped[str] = mapped_column(String(240), default="", nullable=False)
+    source_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    agent_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    agent_version_id: Mapped[uuid.UUID | None] = fk("agent_versions.id", nullable=True, ondelete="RESTRICT")
+    decision: Mapped[str] = mapped_column(String(24), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[uuid.UUID] = fk("users.id", nullable=False, ondelete="CASCADE")

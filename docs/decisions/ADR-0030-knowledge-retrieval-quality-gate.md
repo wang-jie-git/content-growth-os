@@ -52,7 +52,7 @@
 
 - 向量/语义检索与 keyword + vector + metadata 混合检索；
 - Working / Project / Brand / Production / Growth 五类记忆的独立生命周期（现有实现只有 workspace / brand / project 三档作用域，分类可借 `category` 表达，但不等于独立记忆类型）；
-- 跨 Agent 的引用采纳追溯与批量记忆工作台。
+- 模型采纳因果归因与批量记忆工作台；人工引用判断已由 ADR-0033 交付，但不能解释为模型采纳。
 
 ## 验收
 

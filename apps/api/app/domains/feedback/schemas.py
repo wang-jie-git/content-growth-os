@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 FeedbackRating = Literal["useful", "not_useful"]
 FeedbackOutcome = Literal["accepted", "rejected", "edited", "reported", "none"]
+CitationDecision = Literal["used", "not_used", "uncertain"]
+CitationSourceType = Literal["knowledge", "memory"]
 _FEEDBACK_TAG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
@@ -77,5 +79,61 @@ class FeedbackGroupOut(BaseModel):
 
 class FeedbackSummaryOut(BaseModel):
     items: list[FeedbackGroupOut]
+    total: int
+    next_cursor: str | None = None
+
+
+class CitationFeedbackCreateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    citation_id: str = Field(min_length=1, max_length=64)
+    decision: CitationDecision
+    note: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("citation_id")
+    @classmethod
+    def _valid_citation_id(cls, value: str) -> str:
+        value = value.strip()
+        if not value or any(c in value for c in ("\n", "\r", "\t")):
+            raise ValueError("citation_id 不能为空或包含控制字符")
+        return value
+
+
+class CitationFeedbackOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    task_id: uuid.UUID
+    citation_id: str
+    citation_title: str
+    source_type: CitationSourceType
+    agent_key: str
+    agent_version_id: uuid.UUID | None
+    decision: CitationDecision
+    note: str | None
+    created_by: uuid.UUID
+    created_at: datetime
+    updated_at: datetime
+
+
+class CitationDecisionBucketOut(BaseModel):
+    decision: CitationDecision
+    count: int
+
+
+class CitationAgentGroupOut(BaseModel):
+    agent_key: str
+    agent_version_id: uuid.UUID | None
+    version_label: str | None
+    total: int
+    used: int
+    not_used: int
+    uncertain: int
+    used_rate: float | None
+    decisions: list[CitationDecisionBucketOut]
+
+
+class CitationSummaryOut(BaseModel):
+    items: list[CitationAgentGroupOut]
     total: int
     next_cursor: str | None = None

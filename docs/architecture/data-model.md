@@ -24,6 +24,7 @@
 | `agent_tool_runs` | tool_key, arguments, outcome(ok/denied/error), duration_ms | 工具调用审计 |
 | `agent_usage_records` | provider, model, tokens, latency, request_id | 每次 provider 调用 |
 | `agent_memories` | memory_type∈working/project/brand/production/growth, approval_status, provenance, confidence, expires_at, embedding/embedding_model | 五类记忆生命周期（ADR-0031）；仅有资格且已显式回填的持久记忆带向量（ADR-0032） |
+| `agent_citation_feedback` | workspace/task/citation_id, decision∈used/not_used/uncertain, source_type, agent/version, created_by | 人工引用判断观察证据（ADR-0033）；不做因果采纳或训练 |
 
 ## knowledge
 
