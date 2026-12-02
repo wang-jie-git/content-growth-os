@@ -4,6 +4,7 @@ import { cx } from '../../components/ui/primitives'
 import { request, type AgentEvaluation, type AgentSkillBinding, type Page } from '../../lib/api-client'
 import { agentLabel, taskTypeLabel } from '../../lib/labels'
 import { regressionGateStatusLabel, regressionGateSummary, type AiRegressionGate } from '../../lib/ai-regression-gate'
+import { comparableEvaluations, evidenceChainSummary } from '../../lib/evidence-chain'
 
 export function EvidenceChainPanel({ ws }: { ws: string }) {
   const evals = useQuery({
@@ -72,6 +73,7 @@ export function EvidenceChainPanel({ ws }: { ws: string }) {
                       {e.suite_key} · {taskTypeLabel(e.task_type)} · {e.passed_count}/{e.case_count} 通过
                     </p>
                     <p className="mt-1 text-[10.5px] text-fg-muted">{formatTime(e.created_at)} · {e.runner}/{e.provider}</p>
+                    <p className="mt-1 text-[10.5px] text-fg-muted">{evidenceChainSummary(comparableEvaluations(e, evals.data?.items ?? []).length)}</p>
                   </li>
                 ))}
               </ul>
