@@ -7,6 +7,7 @@ import { request, type AgentCard, type AiTask, type Page, type ToolCard } from '
 import { useAuth, useWorkspaceId } from '../../lib/auth'
 import { TaskDetailPage } from './TaskDetailPage'
 import { AuditChainNotice } from './AuditChainNotice'
+import { AgentCoverageMatrix } from './AgentCoverageMatrix'
 import { EvaluationCenter } from './EvaluationCenter'
 import { SkillsLibrary } from './SkillsLibrary'
 import { FeedbackSummaryPanel } from './FeedbackSummaryPanel'
@@ -22,6 +23,7 @@ const TABS = [
   { key: 'dynamic', label: '动态草案' },
   { key: 'tasks', label: '任务中心' },
   { key: 'agents', label: 'Agent 团队' },
+  { key: 'coverage', label: '覆盖矩阵' },
   { key: 'tools', label: '工具注册表' },
   { key: 'evaluations', label: '评测中心' },
   { key: 'skills', label: 'Skills 库' },
@@ -36,6 +38,7 @@ const TAB_CONTENT: Record<(typeof TABS)[number]['key'], (ws: string) => ReactEle
   dynamic: (ws) => <DynamicPlanner ws={ws} />,
   tasks: (ws) => <TaskList ws={ws} />,
   agents: (ws) => <AgentList ws={ws} />,
+  coverage: (ws) => <AgentCoverageMatrix ws={ws} />,
   tools: (ws) => <ToolList ws={ws} />,
   evaluations: (ws) => <EvaluationCenter ws={ws} />,
   skills: (ws) => <SkillsLibrary ws={ws} />,
