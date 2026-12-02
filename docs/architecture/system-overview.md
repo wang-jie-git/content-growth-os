@@ -45,6 +45,10 @@ PostgreSQL 16 (15532)    Redis 7 (16379)
 - `POST /ai-tasks` 与外部副作用端点支持 `Idempotency-Key` 头。
 - Celery worker 不直接改 ORM 状态，一律调用 domain service。
 
+## 管理入口边界
+
+CGOS 当前没有独立系统管理后台。工作区设置、成员与权限、审计日志、数据导出位于 `/settings`；AI 任务、Agent、Skills、评测、用量与 AI Settings 位于 `/ai-team`；部署级密钥只存在于服务端环境变量。NocoBase（`18000/18001`）是独立系统，不属于 CGOS。若未来新增 `/admin` 系统管理台，按 ADR-0041 作为 V1.2+ 蓝图外能力推进。
+
 ## 部署
 
 `docker-compose.yml`：`db`(pg16) / `redis` / `api` / `worker` / `web`。
