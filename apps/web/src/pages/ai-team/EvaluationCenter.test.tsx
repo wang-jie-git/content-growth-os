@@ -20,6 +20,10 @@ const suites: EvalSuite[] = [
   { key: 'v1/strategy_generate', task_type: 'strategy_generate', rubric_version: 'deterministic-schema-v1' },
   { key: 'v1/script_generate', task_type: 'script_generate', rubric_version: 'deterministic-schema-v1' },
   { key: 'v1/script_variants', task_type: 'script_variants', rubric_version: 'deterministic-schema-v1' },
+  { key: 'v1/research_brief', task_type: 'research_brief', rubric_version: 'deterministic-schema-v1' },
+  { key: 'v1/diagnosis', task_type: 'diagnosis', rubric_version: 'deterministic-schema-v1' },
+  { key: 'v1/knowledge_extraction', task_type: 'knowledge_extraction', rubric_version: 'deterministic-schema-v1' },
+  { key: 'v1/ai_quality_audit', task_type: 'ai_quality_audit', rubric_version: 'deterministic-schema-v1' },
 ]
 
 const agents: AgentCard[] = [
@@ -44,6 +48,62 @@ const agents: AgentCard[] = [
     category: '',
     version: '1',
     task_types: ['script_generate', 'script_variants'],
+    artifact_type: '',
+    allowed_tools: [],
+    human_review_policy: 'required',
+    default_max_tokens: 1000,
+    default_timeout_seconds: 30,
+    enabled: true,
+  },
+  {
+    agent_key: 'content_researcher',
+    name: '研究 Agent',
+    description: '',
+    category: '',
+    version: '1',
+    task_types: ['research_brief'],
+    artifact_type: '',
+    allowed_tools: [],
+    human_review_policy: 'required',
+    default_max_tokens: 1000,
+    default_timeout_seconds: 30,
+    enabled: true,
+  },
+  {
+    agent_key: 'diagnostician',
+    name: '诊断 Agent',
+    description: '',
+    category: '',
+    version: '1',
+    task_types: ['diagnosis'],
+    artifact_type: '',
+    allowed_tools: [],
+    human_review_policy: 'required',
+    default_max_tokens: 1000,
+    default_timeout_seconds: 30,
+    enabled: true,
+  },
+  {
+    agent_key: 'knowledge_curator',
+    name: '知识沉淀 Agent',
+    description: '',
+    category: '',
+    version: '1',
+    task_types: ['knowledge_extraction'],
+    artifact_type: '',
+    allowed_tools: [],
+    human_review_policy: 'required',
+    default_max_tokens: 1000,
+    default_timeout_seconds: 30,
+    enabled: true,
+  },
+  {
+    agent_key: 'ai_quality_auditor',
+    name: 'AI 质量审计 Agent',
+    description: '',
+    category: '',
+    version: '1',
+    task_types: ['ai_quality_audit'],
     artifact_type: '',
     allowed_tools: [],
     human_review_policy: 'required',
@@ -90,6 +150,9 @@ describe('EvaluationCenter', () => {
       expect(html).toContain(suite.key)
     }
     expect(html).toContain('生成策略')
+    expect(html).toContain('核心内容生产')
+    expect(html).toContain('洞察与证据边界')
+    expect(html).toContain('质量与发布边界')
     expect(html).toContain('离线回归基线，不代表线上模型质量')
   })
 })

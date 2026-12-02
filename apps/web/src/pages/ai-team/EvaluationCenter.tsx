@@ -23,7 +23,7 @@ import {
 } from '../../lib/api-client'
 import { useAuth } from '../../lib/auth'
 import { agentLabel, taskTypeLabel } from '../../lib/labels'
-import { evalTrendSegments, evaluationCreateBody, regressionCaseStatusLabel, regressionStatusLabel, regressionSummaryText } from '../../lib/agent-console'
+import { evalTrendSegments, evaluationCreateBody, groupEvalSuites, regressionCaseStatusLabel, regressionStatusLabel, regressionSummaryText } from '../../lib/agent-console'
 
 const PAGE = 20
 const EVAL_STATUS_LABELS: Record<string, string> = { running: '运行中', succeeded: '已通过基线', failed: '运行失败' }
@@ -71,6 +71,7 @@ export function EvaluationCenter({ ws }: { ws: string }) {
   })
 
   const suitesByKey = new Map((suites.data?.items ?? []).map((s) => [s.key, s]))
+  const suiteGroups = groupEvalSuites(suites.data?.items ?? [])
   const visibleSuiteKey = suiteKey || suites.data?.items[0]?.key || ''
   const visibleSuite = suitesByKey.get(visibleSuiteKey)
   const compatibleAgents = visibleSuite
@@ -114,7 +115,11 @@ export function EvaluationCenter({ ws }: { ws: string }) {
                 setAgentKey('')
               }}>
                 <option value="">请选择评测套件</option>
-                {(suites.data?.items ?? []).map((s) => <option key={s.key} value={s.key}>{s.key}</option>)}
+                {suiteGroups.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.suites.map((s) => <option key={s.key} value={s.key}>{s.key}</option>)}
+                  </optgroup>
+                ))}
               </select>
             </Field>
           </div>

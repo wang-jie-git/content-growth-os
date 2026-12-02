@@ -1,5 +1,51 @@
 import type { EvalSuite } from './api-client'
 
+export type EvalSuiteGroup = {
+  label: string
+  suites: EvalSuite[]
+}
+
+const OFFLINE_SUITE_GROUPS: { label: string; taskTypes: string[] }[] = [
+  {
+    label: '核心内容生产',
+    taskTypes: [
+      'strategy_generate',
+      'topic_generate',
+      'script_generate',
+      'script_variants',
+      'production_plan',
+      'content_repurpose',
+    ],
+  },
+  {
+    label: '洞察与证据边界',
+    taskTypes: ['research_brief', 'audience_insight', 'community_insight', 'diagnosis'],
+  },
+  {
+    label: '质量与发布边界',
+    taskTypes: ['script_review', 'publishing_readiness', 'ai_quality_audit'],
+  },
+  { label: '编排与提案', taskTypes: ['content_director_proposal'] },
+]
+
+/**
+ * Group suites for display only. The server remains the source of suite identity
+ * and task type; grouping never changes the evaluation request body.
+ */
+export function groupEvalSuites(suites: EvalSuite[]): EvalSuiteGroup[] {
+  const grouped: EvalSuiteGroup[] = []
+  const groupedTaskTypes = new Set<string>()
+  for (const group of OFFLINE_SUITE_GROUPS) {
+    const members = suites.filter((suite) => group.taskTypes.includes(suite.task_type))
+    if (!members.length) continue
+    grouped.push({ label: group.label, suites: members })
+    for (const taskType of group.taskTypes) groupedTaskTypes.add(taskType)
+  }
+  const other = suites.filter((suite) => !groupedTaskTypes.has(suite.task_type))
+  if (other.length) grouped.push({ label: '其他离线套件', suites: other })
+  return grouped
+}
+
 /** Forward only server-owned suite identity; never send hashes or version IDs. */
 export function evaluationCreateBody(
   agentKey: string,

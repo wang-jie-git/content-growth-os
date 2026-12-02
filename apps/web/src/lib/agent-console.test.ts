@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { evalTrendLabel, evalTrendSegments, evaluationCreateBody, type EvalTrendPoint } from './agent-console'
+import type { EvalSuite } from './api-client'
+import { evalTrendLabel, evalTrendSegments, evaluationCreateBody, groupEvalSuites, type EvalTrendPoint } from './agent-console'
 
 function point(overrides: Partial<EvalTrendPoint>): EvalTrendPoint {
   return {
@@ -63,5 +64,32 @@ describe('evaluation create body', () => {
 
   it('does not guess a task type when the suite is missing', () => {
     expect(() => evaluationCreateBody('test_agent', undefined)).toThrow('请选择 Agent 和评测套件')
+  })
+})
+
+
+describe('evaluation suite grouping', () => {
+  const suite = (key: string, task_type: string): EvalSuite => ({
+    key,
+    task_type,
+    rubric_version: 'deterministic-schema-v1',
+  })
+
+  it('groups server-listed suites for display without changing their identity', () => {
+    const groups = groupEvalSuites([
+      suite('v1/script_generate', 'script_generate'),
+      suite('v1/diagnosis', 'diagnosis'),
+      suite('v1/ai_quality_audit', 'ai_quality_audit'),
+    ])
+    expect(groups.map((group) => group.label)).toEqual(['核心内容生产', '洞察与证据边界', '质量与发布边界'])
+    expect(groups[0].suites[0]).toEqual(suite('v1/script_generate', 'script_generate'))
+    expect(groups[1].suites[0]).toEqual(suite('v1/diagnosis', 'diagnosis'))
+    expect(groups[2].suites[0]).toEqual(suite('v1/ai_quality_audit', 'ai_quality_audit'))
+  })
+
+  it('puts unknown suites in an other group instead of dropping them', () => {
+    expect(groupEvalSuites([suite('v1/new_task', 'new_task')])).toEqual([
+      { label: '其他离线套件', suites: [suite('v1/new_task', 'new_task')] },
+    ])
   })
 })
