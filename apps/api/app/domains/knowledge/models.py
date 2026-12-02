@@ -55,6 +55,10 @@ class KnowledgeItem(Base, TimestampMixin):
     owner_user_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True, ondelete="SET NULL")
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # ADR-0032: optional deployment-generated vector. JSONB avoids a pgvector hard dependency;
+    # absence means lexical retrieval remains available.
+    embedding: Mapped[list[float] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    embedding_model: Mapped[str | None] = mapped_column(String(80), nullable=True)
     approved_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True, ondelete="SET NULL")
     task_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     created_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True, ondelete="SET NULL")

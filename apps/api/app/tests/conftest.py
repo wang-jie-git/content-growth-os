@@ -14,6 +14,8 @@ os.environ.setdefault("JWT_SECRET", "test-secret-0123456789abcdef")
 os.environ["LLM_PROVIDER"] = "mock"
 # Tests must never reach the network: no web search, ever.
 os.environ["SEARCH_PROVIDER"] = "none"
+# Semantic ranking is opt-in by deployment; tests set it explicitly in the focused suite.
+os.environ["EMBEDDING_BACKEND"] = "disabled"
 # Request limits are exercised with an in-memory Redis double in test_phase19_rate_limit;
 # using the developer Redis from tests would make runs order-dependent.
 os.environ["RATE_LIMIT_AUTH_PER_MINUTE"] = "0"

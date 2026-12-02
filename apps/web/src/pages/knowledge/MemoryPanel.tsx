@@ -4,6 +4,7 @@ import { Button, Card, EmptyState, ErrorState, Skeleton } from '../../components
 import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
 import {
+  EMBEDDING_STATUS_LABELS,
   MEMORY_STATUS_LABELS,
   MEMORY_TYPE_LABELS,
   type MemoryItem,
@@ -150,7 +151,8 @@ export function MemoryPanel() {
                   <p className="mt-1 text-[12px] text-mist-300">{item.content}</p>
                   <p className="mt-1 text-[11px] text-fg-muted">
                     {MEMORY_TYPE_LABELS[item.memory_type]} · {MEMORY_STATUS_LABELS[item.approval_status]} · 置信度 {item.confidence} · 复评{' '}
-                    {item.expires_at ? new Date(item.expires_at).toLocaleString() : '无'}
+                    {item.expires_at ? new Date(item.expires_at).toLocaleString() : '无'} ·{' '}
+                    {EMBEDDING_STATUS_LABELS[item.embedding_status ?? 'unavailable']}
                   </p>
                 </div>
                 <div className="ml-auto flex shrink-0 flex-wrap gap-1">

@@ -539,7 +539,11 @@ class TaskRunner:
                 project_id=scope_project,
                 limit=retrieval_trace.ACTIVE_SCAN_LIMIT,
             )
-            items = knowledge_items + memory_items
+            items = knowledge_service.rank_hybrid(
+                knowledge_items + memory_items,
+                query=search,
+                ranking_query=ranking_query,
+            )
             # Give the model and the operator the same bounded, traceable view.
             extra.pop("knowledge", None)
             extra["memory"] = retrieval_trace.cite(

@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 
 class MemoryCreateIn(BaseModel):
@@ -51,3 +51,12 @@ class MemoryOut(BaseModel):
     expires_at: datetime | None
     source_task_id: uuid.UUID | None
     created_at: datetime
+    embedding: list[float] | None = Field(default=None, exclude=True)
+    embedding_model: str | None = None
+
+    @computed_field
+    @property
+    def embedding_status(self) -> str:
+        from app.domains.knowledge import semantic
+
+        return semantic.status_for(self, self.memory_type)

@@ -172,3 +172,20 @@ def extract_knowledge(project_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Any:
     from app.api.v1.endpoints.projects import _plan_detail
 
     return _plan_detail(db, ctx.workspace.id, plan.id)
+
+
+@router.get("/knowledge-embeddings/status")
+def embedding_status(db: DbSession, ctx: WsCtx) -> Any:
+    """Auditable vector coverage; never triggers a provider call or returns a vector."""
+    from app.domains.knowledge import semantic
+
+    return semantic.summary(db, ctx.workspace.id)
+
+
+@router.post("/knowledge-embeddings/backfill")
+def backfill_embeddings(db: DbSession, ctx: WsCtx) -> Any:
+    """Explicit, bounded refresh after approval/edit; owner/admin only (ADR-0032)."""
+    from app.domains.knowledge import semantic
+
+    ctx.require("admin")
+    return semantic.backfill(db, ctx.workspace.id, user_id=ctx.user.id)

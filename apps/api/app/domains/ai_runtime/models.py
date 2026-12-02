@@ -265,3 +265,5 @@ class AgentMemory(Base, TimestampMixin):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source_task_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agent_tasks.id", ondelete="SET NULL"), nullable=True)
+    embedding: Mapped[list[float] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    embedding_model: Mapped[str | None] = mapped_column(String(80), nullable=True)

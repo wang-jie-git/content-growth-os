@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Conflict, NotFound
 from app.domains import audit
 from app.domains.ai_runtime.models import AgentMemory
+from app.domains.knowledge import semantic
 from app.domains.knowledge.service import resolve_brand
 
 MEMORY_TYPES = ("working", "project", "brand", "production", "growth")
@@ -277,6 +278,7 @@ def update(
             row.provenance = value or {}
         else:
             setattr(row, key, value[:240] if key == "title" else value)
+    semantic.invalidate(row)
     audit.record(
         db,
         workspace_id=workspace_id,
@@ -330,6 +332,7 @@ def archive(db: Session, *, workspace_id: uuid.UUID, memory_id: uuid.UUID, user_
     if row.approval_status == "expired" and row.memory_type == "working":
         raise Conflict("working 临时记忆已结束，无需归档")
     row.approval_status = "expired"
+    semantic.invalidate(row)
     if row.memory_type == "working":
         row.expires_at = _now()
     audit.record(
@@ -381,6 +384,7 @@ def retrieval_rows(
             "source_type": "memory",
             "approved_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
             "expires_at": r.expires_at.isoformat() if r.expires_at else None,
+            "embedding": semantic.validate_embedding_json(r.embedding),
         }
         for r in rows
     ]

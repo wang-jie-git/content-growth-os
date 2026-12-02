@@ -62,6 +62,16 @@ class Settings(BaseSettings):
     # Missing models are reported as "price unavailable", not cost 0.
     llm_pricing_json: str = ""
 
+    # --- semantic knowledge retrieval (ADR-0032) ---
+    # disabled = lexical only (default). hash is deterministic and must never be sold
+    # as semantic quality in production. openai_compatible uses a deployment-owned endpoint.
+    embedding_backend: Literal["disabled", "hash", "openai_compatible"] = "disabled"
+    embedding_base_url: str = ""
+    embedding_api_key: str = ""
+    embedding_model: str = ""
+    embedding_dimensions: int = 128
+    embedding_timeout_seconds: float = 30.0
+
     # --- external research. wigolo is a local CLI/MCP; quality is limited (see research/wigolo.py). ---
     search_provider: Literal["none", "wigolo", "tavily"] = "none"
     tavily_api_key: str = ""

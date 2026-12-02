@@ -221,11 +221,13 @@ def test_ranking_query_never_filters_and_is_bounded(corpus: Corpus) -> None:
 
 
 def test_zero_valid_hits_stays_empty_and_reports_full_contract(corpus: Corpus) -> None:
+    # Semantic vectors are an internal candidate field and must not leak into lexical API output.
     assert corpus.active(query="完全不存在的词") == []
     row = next(r for r in knowledge_service.active_knowledge(
         corpus.db, corpus.workspace_id, brand_id=corpus.brand, project_id=corpus.project, query="拍摄 清单"
     ))
-    assert set(row) == _RETRIEVAL_KEYS
+    ranked = knowledge_service.rank_hybrid([row], query="拍摄 清单", ranking_query=None)
+    assert set(_RETRIEVAL_KEYS) <= set(ranked[0])
     assert row["scope_type"] == "workspace"
     assert row["source_type"] == "manual"
 

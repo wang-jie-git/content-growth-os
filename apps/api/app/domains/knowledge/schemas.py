@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 
 class KnowledgeCreateIn(BaseModel):
@@ -54,3 +54,12 @@ class KnowledgeOut(BaseModel):
     expires_at: datetime | None
     approved_at: datetime | None
     created_at: datetime
+    embedding: list[float] | None = Field(default=None, exclude=True)
+    embedding_model: str | None = None
+
+    @computed_field
+    @property
+    def embedding_status(self) -> str:
+        from app.domains.knowledge import semantic
+
+        return semantic.status_for(self, self.category)

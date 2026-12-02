@@ -56,14 +56,27 @@ def cite(
         }
         for item in items[:bounded_limit]
     ]
+    retrieval = "lexical"
+    if items:
+        mode = str(items[0].get("_retrieval_mode", ""))
+        if mode.startswith("hybrid"):
+            retrieval = "hybrid"
+        elif mode.endswith("semantic_unavailable"):
+            retrieval = "lexical_semantic_unavailable"
     return {
         "items": cited,
         "total_available": len(items),
         "not_included": None if truncated else max(0, len(items) - len(cited)),
         "truncated": truncated,
         "ranking_query": _query(ranking_query),
-        "mode": "literal_title_hits",
-        "retrieval": "lexical",
+        "mode": (
+            "literal_title_hits"
+            if retrieval == "lexical"
+            else "semantic_unavailable"
+            if retrieval.endswith("unavailable")
+            else "keyword_plus_semantic"
+        ),
+        "retrieval": retrieval,
     }
 
 

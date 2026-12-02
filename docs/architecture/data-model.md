@@ -23,7 +23,15 @@
 | `agent_events` | event_type, payload | 只追加生命周期 |
 | `agent_tool_runs` | tool_key, arguments, outcome(ok/denied/error), duration_ms | 工具调用审计 |
 | `agent_usage_records` | provider, model, tokens, latency, request_id | 每次 provider 调用 |
-| `agent_memories` | memory_type∈working/project/brand/production/growth, approval_status, provenance, confidence, expires_at | 五类记忆生命周期（ADR-0031；Phase 27 启用） |
+| `agent_memories` | memory_type∈working/project/brand/production/growth, approval_status, provenance, confidence, expires_at, embedding/embedding_model | 五类记忆生命周期（ADR-0031）；仅有资格且已显式回填的持久记忆带向量（ADR-0032） |
+
+## knowledge
+
+| 表 | 关键字段 | 说明 |
+|---|---|---|
+| `knowledge_items` | scope_type/scope_id, category, status, approved_at/expires_at, embedding/embedding_model | 批准门禁与出处；`embedding` 是可空的检索重排数据，不是对外 API 字段（ADR-0032） |
+
+> ADR-0032 不新增 pgvector 扩展或 ANN 索引：只在最多 100 条已授权候选内做 Python 余弦重排。向量由显式回填生成，读取路径不调用 embedding provider。
 
 ## 后续 Phase（已定契约，未建表）
 `brands` / `brand_profiles` / `content_projects` / `project_strategies` / `content_pillars` / `topics` / `contents` / `content_versions` / `production_plans` / `production_checklist_items` / `assets` / `publishing_records` / `content_metrics` / `reviews` / `insights` —— 字段以蓝图 §7 为基线，落地时随 Phase 迁移。

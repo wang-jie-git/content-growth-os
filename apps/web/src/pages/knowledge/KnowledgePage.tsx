@@ -7,6 +7,7 @@ import { KnowledgeInspectionPanel } from './KnowledgeInspectionPanel'
 import { MemoryPanel } from './MemoryPanel'
 import {
   CATEGORY_LABELS,
+  EMBEDDING_STATUS_LABELS,
   SCOPE_LABELS,
   SOURCE_LABELS,
   STATUS_LABELS,
@@ -301,6 +302,8 @@ export function KnowledgePage() {
                       <dd>{item.approved_at ? new Date(item.approved_at).toLocaleString() : '未批准'}</dd>
                       <dt className="text-fg-muted">进入上下文</dt>
                       <dd>{item.status === 'approved' && !isExpired(item) ? '是（已批准且未过期）' : '否'}</dd>
+                      <dt className="text-fg-muted">语义向量</dt>
+                      <dd>{EMBEDDING_STATUS_LABELS[item.embedding_status ?? 'unavailable']}</dd>
                     </dl>
                     <KnowledgeInspectionPanel itemId={item.id} />
 

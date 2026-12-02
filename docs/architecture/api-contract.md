@@ -297,10 +297,11 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 - `GET /knowledge?active_only=true` 仅返回 `approved` 且未过期的条目，用于展示「当前真正进入 AI 上下文」的经验，不绕过审批。
 - `query` 是确定性的字面检索：对 `title` / `body` 做大小写不敏感的关键词匹配，多个空格分隔词按 AND（每个词都须命中标题或正文），`%`、`_`、`\` 按普通字符匹配；结果按标题命中数降序。空 `query` 保持原有全量列表路径。
 - 检索最多接受 8 个词、单词 80 字符、总长 200 字符；超出时返回空列表与 `total=0`，不退化为全量。检索仍叠加状态、作用域与 `active_only` 过滤，且不新增索引或迁移。
-- Prompt 上下文：显式 `user_instruction` 作为严格检索条件；普通任务描述只用于排序标题命中，不会因缺少文字重合而丢弃合法已批准知识。
+- Prompt 上下文：显式 `user_instruction` 作为严格检索条件；普通任务描述只用于排序标题命中，不会因缺少文字重合而丢弃合法已批准知识。ADR-0032 启用且已显式回填向量时，仅在同关键词命中数时用已存向量做有界语义重排；不扩大权限、作用域、批准或显式关键词过滤范围。
 - 记忆控制（ADR-0031）：`GET/POST /workspaces/{id}/memories`、`PATCH /workspaces/{id}/memories/{memory_id}`、`POST .../status`、`POST .../archive`。五类 `memory_type` 中 `working` 为 24 小时默认 TTL、无需人工批准且不进入持久上下文；其余四类新建为 `proposed`，批准必须有未来 `expires_at`，编辑已批准内容会退回 `proposed`。作用域同知识库（workspace / brand / project），读取要求工作区成员，写入要求 `editor+`。审计记录创建、编辑、批准、拒绝、归档与系统过期。归档复用 `expired` 状态，但审计动作独立。
-- 引用追踪（ADR-0029）：Agent 的 Prompt `## memory` 分区与运行快照 `context_snapshot.sections[].summary`（`key=memory`）使用同一份有界视图：`items[]`（最多 8 条；知识项含 `id` `title` `scope_type` `category` `confidence` `source_type` `approved_at` `expires_at`；已批准持久记忆以 `source_type=memory` 且额外带 `memory_type` 进入同一视图）、`total_available`（本次评估窗口内观察到的有效条目数）、`not_included`、`truncated`、`ranking_query`（最多 40 字符）、`retrieval=lexical`。检索窗口（最多 100 条）耗尽时 `truncated=true`、`not_included=null`，不伪造遗漏数。该信息只证明知识已提供给模型，不是模型实际采纳或因果归因，也不表示已实现语义检索。
-- 这不是向量/语义检索，也不提供知识图谱或 LLM 相关性裁决；这些仍留在未交付清单。
+- 引用追踪（ADR-0029 / ADR-0032）：Agent 的 Prompt `## memory` 分区与运行快照 `context_snapshot.sections[].summary`（`key=memory`）使用同一份有界视图：`items[]`（最多 8 条；知识项含 `id` `title` `scope_type` `category` `confidence` `source_type` `approved_at` `expires_at`；已批准持久记忆以 `source_type=memory` 且额外带 `memory_type` 进入同一视图）、`total_available`（本次评估窗口内观察到的有效条目数）、`not_included`、`truncated`、`ranking_query`（最多 40 字符）、`retrieval`。检索窗口（最多 100 条）耗尽时 `truncated=true`、`not_included=null`，不伪造遗漏数。`retrieval=hybrid` / `mode=keyword_plus_semantic` 只在至少一条已存向量实际参与比较时出现；`lexical` 表示纯词法，`lexical_semantic_unavailable` 表示 provider 传输故障已回退词法。该信息只证明知识已提供给模型，不是模型实际采纳或因果归因。
+- `embedding_status`（ADR-0032）：知识/记忆列表与详情只返回 `ready|missing|stale|unavailable|not_eligible`，不返回原始向量；`GET /workspaces/{id}/knowledge-embeddings/status` 返回部署后端、模型、候选数量与状态统计。`POST /workspaces/{id}/knowledge-embeddings/backfill`（`admin+`）显式回填最多 100 条已批准未过期候选并写审计；GET/审批/编辑不隐式调用外部嵌入模型。`EMBEDDING_BACKEND=disabled` 为默认词法模式，`hash` 仅用于离线测试。
+- 这不提供 pgvector/ANN 索引、无界语义搜索、知识图谱或 LLM 相关性裁决；它们仍留在后续清单。
 - 不提供物理删除；"delete" 由归档承担，以保证历史出处可追溯。编辑写 `knowledge.updated`（记录字段名与前后值），归档写 `knowledge.archived`。
 - `inspection` 返回 `provenance`（每项 `resolved/stale/archived/missing/wrong_type/cross_workspace/manual`）、`provenance_summary`、`replacement`、`conflicts` 与 `context_eligible`。跨工作区来源只报 `cross_workspace`，不返回对方标题。检查只读、不写审计、不改变状态，也不自动移出上下文（ADR-0017）。
 

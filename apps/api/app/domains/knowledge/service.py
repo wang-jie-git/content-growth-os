@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, NotFound
 from app.domains import audit
+from app.domains.knowledge import semantic
 from app.domains.knowledge.models import (
     KNOWLEDGE_CATEGORIES,
     KNOWLEDGE_STATUSES,
@@ -328,6 +329,7 @@ def update_item(
 
     for field, value in changed.items():
         setattr(item, field, value)
+    semantic.invalidate(item)
     reopened = item.status == "approved"
     if reopened:
         item.status = "proposed"
@@ -359,6 +361,7 @@ def archive_item(db: Session, *, workspace_id: uuid.UUID, item_id: uuid.UUID, us
     item.status = "archived"
     item.approved_at = None
     item.approved_by = None
+    semantic.invalidate(item)
     audit.record(
         db,
         workspace_id=workspace_id,
@@ -421,6 +424,28 @@ def active_knowledge(
             # Let the prompt tell an old-but-valid rule from a current one (ADR-0017).
             "approved_at": r.approved_at.isoformat() if r.approved_at else None,
             "expires_at": r.expires_at.isoformat() if r.expires_at else None,
+            # Read-only retrieval: vectors must come from an explicit backfill/log ingestion.
+            "embedding": retrieval_vector(r),
         }
         for r in rows
     ]
+
+
+def retrieval_vector(row: Any) -> list[float] | None:
+    """Internal-only vector read; callers must strip it before prompt/citation output."""
+    return semantic.validate_embedding_json(getattr(row, "embedding", None))
+
+
+def rank_hybrid(
+    items: list[dict[str, Any]],
+    *,
+    query: str | None,
+    ranking_query: str | None,
+    embedder: semantic.Embedder | None = None,
+) -> list[dict[str, Any]]:
+    """Order the bounded, already authorized candidate set (ADR-0032).
+
+    Lexical rows are always retained. When an embedder is configured, similarity is
+    only a tie-break within equal keyword rank; an outage falls back to lexical order.
+    """
+    return semantic.rank(items, query or "", ranking_query, embedder=embedder)

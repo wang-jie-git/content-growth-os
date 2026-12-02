@@ -14,6 +14,8 @@ export type KnowledgeItem = {
   expires_at: string | null
   approved_at: string | null
   created_at: string
+  /** ADR-0032: explicit vector coverage; never a promise that semantic search is enabled. */
+  embedding_status?: 'ready' | 'missing' | 'stale' | 'unavailable' | 'not_eligible'
 }
 
 export type ProvenanceStatus =
@@ -107,6 +109,7 @@ export type MemoryItem = {
   expires_at: string | null
   source_task_id: string | null
   created_at: string
+  embedding_status?: 'ready' | 'missing' | 'stale' | 'unavailable' | 'not_eligible'
 }
 
 export const MEMORY_TYPE_LABELS: Record<MemoryItem['memory_type'], string> = {
@@ -115,6 +118,14 @@ export const MEMORY_TYPE_LABELS: Record<MemoryItem['memory_type'], string> = {
   brand: '品牌记忆',
   production: '生产记忆',
   growth: '增长记忆',
+}
+
+export const EMBEDDING_STATUS_LABELS: Record<NonNullable<KnowledgeItem['embedding_status']>, string> = {
+  ready: '语义向量就绪',
+  missing: '待生成向量',
+  stale: '向量已过期',
+  unavailable: '语义检索未启用',
+  not_eligible: '不参与语义检索',
 }
 
 export const MEMORY_STATUS_LABELS: Record<MemoryItem['approval_status'], string> = {
