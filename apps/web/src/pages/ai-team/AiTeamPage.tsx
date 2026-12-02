@@ -6,6 +6,7 @@ import { cx } from '../../components/ui/primitives'
 import { request, type AgentCard, type AiTask, type Page, type ToolCard } from '../../lib/api-client'
 import { useAuth, useWorkspaceId } from '../../lib/auth'
 import { TaskDetailPage } from './TaskDetailPage'
+import { AuditChainNotice } from './AuditChainNotice'
 import { EvaluationCenter } from './EvaluationCenter'
 import { SkillsLibrary } from './SkillsLibrary'
 import { FeedbackSummaryPanel } from './FeedbackSummaryPanel'
@@ -328,6 +329,7 @@ function KnowledgeAndMemoryPanel() {
           </Link>
         </div>
       </Card>
+      <AuditChainNotice kind="knowledge" />
       <MemoryPanel />
     </div>
   )

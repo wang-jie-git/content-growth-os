@@ -5,6 +5,7 @@ import { request, type CitationSummary, type FeedbackSummary } from '../../lib/a
 import { useWorkspaceId } from '../../lib/auth'
 import { agentLabel } from '../../lib/labels'
 import { Pager } from './EvaluationCenter'
+import { AuditChainNotice } from './AuditChainNotice'
 
 const PAGE = 20
 const OUTCOME_LABELS: Record<string, string> = {
@@ -26,6 +27,7 @@ export function FeedbackSummaryPanel() {
 
   return (
     <div className="space-y-4">
+      <AuditChainNotice kind="feedback" />
       <Card className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div>

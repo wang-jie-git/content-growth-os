@@ -4,6 +4,7 @@ import { Card, ErrorState, Skeleton } from '../../components/ui/primitives'
 import { request } from '../../lib/api-client'
 import { formatCost, formatLatency, type UsageSummary } from '../../lib/ai-usage'
 import { agentLabel } from '../../lib/labels'
+import { AuditChainNotice } from './AuditChainNotice'
 
 export function UsagePanel({ ws }: { ws: string }) {
   const [groupBy, setGroupBy] = useState<'model' | 'agent'>('model')
@@ -48,6 +49,7 @@ export function UsagePanel({ ws }: { ws: string }) {
         </div>
       </Card>
 
+      <AuditChainNotice kind="usage" />
       {usage.isLoading ? (
         <Skeleton className="h-40" />
       ) : usage.isError ? (
