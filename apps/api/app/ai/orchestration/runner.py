@@ -120,6 +120,8 @@ class TaskRunner:
         self._provider_switched = False
         # Set by ``_execute_once`` before a fallback call; a second failure is final.
         self._fallback_attempted = False
+        # A workspace-owned provider must never silently use the deployment fallback.
+        self._workspace_provider_used = False
 
     @property
     def provider(self) -> AIProvider:
@@ -176,6 +178,7 @@ class TaskRunner:
                 and not self._provider_injected
                 and not self._provider_switched
                 and not self._fallback_attempted
+                and not self._workspace_provider_used
                 and task.status == "running"
                 and not task.cancel_requested
             ):
@@ -327,6 +330,7 @@ class TaskRunner:
         # Workspace routing wins over deployment defaults. The provider connection itself
         # stays deployment-owned; a workspace can only choose among the documented tiers.
         from app.domains.identity.model_routing import provider_for_routing, resolve_routing
+        from app.domains.identity.workspace_provider import active_spec
 
         requested_tier = task.input_json.get("model_tier")
         if requested_tier not in (None, "", "default", "fast"):
@@ -340,9 +344,30 @@ class TaskRunner:
             routing = resolve_routing(workspace).for_agent(spec.key, requested_tier)
         except ValidationFailed as exc:
             raise ProviderError_("MODEL_ROUTING_INVALID", exc.message) from exc
+        settings = get_settings()
+        workspace_spec = None
+        if self._provider is None and routing.provider_mode != "mock":
+            workspace_spec = active_spec(self.db, workspace.id, settings)
         if self._provider is None:
-            self._provider = get_provider(provider=provider_for_routing(routing.provider_mode, get_settings()))
+            if workspace_spec is not None:
+                from app.ai.providers.registry import build_openai_compatible_provider
+
+                self._provider = build_openai_compatible_provider(
+                    base_url=workspace_spec.base_url,
+                    api_key=workspace_spec.api_key,
+                    default_model=workspace_spec.default_model,
+                    fast_model=workspace_spec.fast_model,
+                    timeout=routing.timeout_seconds,
+                    max_tokens=routing.max_tokens,
+                )
+                self._workspace_provider_used = True
+            else:
+                self._provider = get_provider(provider=provider_for_routing(routing.provider_mode, settings))
         model = routing.model
+        if workspace_spec is not None:
+            # Workspace provider owns both tiers; a name from deployment routing must
+            # never be sent to a different vendor's endpoint.
+            model = workspace_spec.default_model if routing.tier == "default" else workspace_spec.fast_model
         # The fallback endpoint may only serve its configured model, never a workspace
         # model name that belongs to the primary provider.
         if self._provider_switched:
@@ -357,6 +382,7 @@ class TaskRunner:
             "source": routing.source,
             "agent_key": routing.agent_key,
             "provider_mode": routing.provider_mode,
+            "provider_source": "workspace" if self._workspace_provider_used else "deployment",
             "max_tokens": routing.max_tokens,
             "timeout_seconds": routing.timeout_seconds,
         }

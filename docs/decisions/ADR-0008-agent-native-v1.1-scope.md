@@ -150,7 +150,9 @@ V1.0 保留以下能力：
 - V1.1 Phase 29 — 跨 Agent 引用判断证据与汇总：已落地（ADR-0033）。只采集人工对运行快照引用的 used / not_used / uncertain 判断，按 Agent / 版本汇总为观察值；不推断模型因果采纳，不做训练、质量门禁或自动优化。
 - **V1.1 Phase 30 — `script_revision_loop` 有界两轮返修：已落地（ADR-0034）。** 只在 `script_revision_loop` 开放第 2 轮，自动续轮必须显式 opt-in、有完整复查证据、未达 2 轮且通过预算闸门；所有终点停在人工抽查，不自动批准、不自动发布。超过 2 轮或其他工作流复用仍需单独 ADR。
 - **V1.1 Phase 31 — AI 内容团队 Knowledge & Memory 入口：已落地（ADR-0035）。** AI 内容团队新增 `Knowledge & Memory` 标签，复用现有经验库入口与五类记忆面板；不新增 API、表或前端假数据。经验条目的详情、审批、归档、引用与冲突检查仍在经验库页面维护，避免统一控制台与领域页重复编辑。
-- 仍未交付：**模型自主规划、任意 DAG/模板上传、超过两轮/无人工抽查点/无显式 opt-in 的无人值守 Revision Loop、live-model 评测/LLM-as-judge、工作区自建 Provider 凭据、pgvector/ANN 向量索引、自动回归拦截扩展到内容任务或版本晋升、预算自动调节**。Workflow H 只提供受约束的意图入口，不等于完整自主 Agent Native；人工审批、只读步骤白名单与固定执行事实源仍是当前边界。
+- 仍未交付：**模型自主规划、任意 DAG/模板上传、超过两轮/无人工抽查点/无显式 opt-in 的无人值守 Revision Loop、live-model 评测/LLM-as-judge、pgvector/ANN 向量索引、自动回归拦截扩展到内容任务或版本晋升、预算自动调节**。Workflow H 只提供受约束的意图入口，不等于完整自主 Agent Native；人工审批、只读步骤白名单与固定执行事实源仍是当前边界。
+- **工作区自建 Provider 凭据：** 已按 ADR-0036 落地，但仅 OpenAI-compatible、host allowlist/https、加密存储、只读暴露、审计、workspace fallback 默认关闭。
+
 - **Agent 数量与能力口径：** 当前注册表共 25 个 key = 23 个业务角色 + `runtime_probe` 系统自检 + `workflow_h_intake` 解析器（解析器不增加业务角色）。这不表示每个角色都已完成 live-model 校准、独立评测或完整控制台能力；角色级验收仍以真实 API、测试、评测与 ADR-0008 阶段为准。
 ## 验收门槛
 

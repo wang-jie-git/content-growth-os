@@ -32,6 +32,18 @@ from app.domains.identity.model_routing_schemas import (
     AiRoutingOut,
     ProviderConnectionOut,
 )
+from app.domains.identity.workspace_provider import (
+    decrypt_api_key,
+    encrypt_api_key,
+    get_connection,
+    remove_connection,
+    save_connection,
+    validate_base_url,
+)
+from app.domains.identity.workspace_provider_schemas import (
+    WorkspaceProviderConnectionIn,
+    WorkspaceProviderConnectionOut,
+)
 
 router = APIRouter(tags=["ai"])
 
@@ -211,6 +223,118 @@ def put_routing(payload: AiRoutingConfig, db: DbSession, ctx: WsCtx) -> AiRoutin
     clear_provider_cache()
     db.refresh(ctx.workspace)
     return _routing_out(ctx.workspace, True)
+
+
+@router.get(
+    "/workspaces/{workspace_id}/ai-settings/provider-connection",
+    response_model=WorkspaceProviderConnectionOut,
+)
+def get_provider_connection(db: DbSession, ctx: WsCtx) -> WorkspaceProviderConnectionOut:
+    s = get_settings()
+    row = get_connection(db, ctx.workspace.id)
+    if row is None:
+        return WorkspaceProviderConnectionOut(
+            provider="openai_compatible",
+            base_url=s.llm_base_url,
+            has_api_key=bool(s.llm_api_key),
+            default_model=s.llm_default_model,
+            fast_model=s.llm_fast_model,
+            enabled=False,
+            source="deployment",
+            can_edit=ctx.role in ("owner", "admin"),
+        )
+    return WorkspaceProviderConnectionOut(
+        provider=row.provider,
+        base_url=row.base_url,
+        has_api_key=bool(row.encrypted_api_key),
+        default_model=row.default_model,
+        fast_model=row.fast_model,
+        enabled=row.enabled,
+        source="workspace",
+        can_edit=ctx.role in ("owner", "admin"),
+    )
+
+
+@router.put(
+    "/workspaces/{workspace_id}/ai-settings/provider-connection",
+    response_model=WorkspaceProviderConnectionOut,
+)
+def put_provider_connection(
+    payload: WorkspaceProviderConnectionIn, db: DbSession, ctx: WsCtx
+) -> WorkspaceProviderConnectionOut:
+    if ctx.role not in ("owner", "admin"):
+        raise Forbidden("只有 owner/admin 可以修改工作区 Provider 连接")
+    s = get_settings()
+    validate_base_url(payload.base_url, s)
+    if payload.api_key.strip():
+        # Verify early that saved credentials can be decrypted later, before changing DB state.
+        decrypt_api_key(encrypt_api_key(payload.api_key.strip(), s), s)
+    previous = get_connection(db, ctx.workspace.id)
+    before = {
+        "source": "workspace" if previous else "deployment",
+        "has_api_key": bool(previous.encrypted_api_key) if previous else bool(s.llm_api_key),
+        "base_url": previous.base_url if previous else s.llm_base_url,
+        "enabled": previous.enabled if previous else False,
+    }
+    row = save_connection(
+        db,
+        workspace_id=ctx.workspace.id,
+        actor_id=ctx.user.id,
+        payload=payload,
+        settings=s,
+    )
+    after = {
+        "source": "workspace",
+        "has_api_key": True,
+        "base_url": row.base_url,
+        "enabled": row.enabled,
+        "default_model": row.default_model,
+        "fast_model": row.fast_model,
+    }
+    audit.record(
+        db,
+        workspace_id=ctx.workspace.id,
+        action="workspace.provider_connection.updated",
+        entity_type="workspace",
+        entity_id=ctx.workspace.id,
+        actor_user_id=ctx.user.id,
+        metadata={"from": before, "to": after},
+    )
+    db.commit()
+    clear_provider_cache()
+    db.refresh(row)
+    return get_provider_connection(db, ctx)
+
+
+@router.delete(
+    "/workspaces/{workspace_id}/ai-settings/provider-connection",
+    response_model=WorkspaceProviderConnectionOut,
+)
+def delete_provider_connection(db: DbSession, ctx: WsCtx) -> WorkspaceProviderConnectionOut:
+    if ctx.role not in ("owner", "admin"):
+        raise Forbidden("只有 owner/admin 可以删除工作区 Provider 连接")
+    previous = get_connection(db, ctx.workspace.id)
+    if previous is not None:
+        audit.record(
+            db,
+            workspace_id=ctx.workspace.id,
+            action="workspace.provider_connection.deleted",
+            entity_type="workspace",
+            entity_id=ctx.workspace.id,
+            actor_user_id=ctx.user.id,
+            metadata={
+                "from": {
+                    "source": "workspace",
+                    "has_api_key": bool(previous.encrypted_api_key),
+                    "base_url": previous.base_url,
+                    "enabled": previous.enabled,
+                }
+            },
+        )
+    remove_connection(db, ctx.workspace.id)
+    db.commit()
+    clear_provider_cache()
+    return get_provider_connection(db, ctx)
 
 
 @router.get("/workspaces/{workspace_id}/ai-settings/capabilities")

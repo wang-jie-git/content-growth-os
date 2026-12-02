@@ -89,3 +89,40 @@ export function routingSummary(routing: AiRouting | undefined): string {
   const agents = overridden ? ` · ${overridden} 个 Agent 已覆盖` : ''
   return `默认 ${routing.models.default} · 快速 ${routing.models.fast} · 上限 ${routing.max_tokens} tokens / ${routing.timeout_seconds}s${agents}`
 }
+
+export type AiProviderConnection = {
+  provider: string
+  base_url: string
+  has_api_key: boolean
+  default_model: string
+  fast_model: string
+  enabled: boolean
+  source: 'deployment' | 'workspace'
+  can_edit: boolean
+}
+
+export type AiProviderConnectionBody = {
+  provider: 'openai_compatible'
+  base_url: string
+  api_key: string
+  default_model: string
+  fast_model: string
+  enabled: boolean
+}
+
+export function providerConnectionBody(input: {
+  baseUrl: string
+  apiKey: string
+  defaultModel: string
+  fastModel: string
+  enabled: boolean
+}): AiProviderConnectionBody {
+  return {
+    provider: 'openai_compatible',
+    base_url: input.baseUrl.trim(),
+    api_key: input.apiKey,
+    default_model: input.defaultModel.trim(),
+    fast_model: input.fastModel.trim(),
+    enabled: input.enabled,
+  }
+}

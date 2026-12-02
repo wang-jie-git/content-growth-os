@@ -18,6 +18,7 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin, fk, uuid_pk
@@ -90,3 +91,34 @@ class AuditEvent(Base):
     entity_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     metadata_: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+class WorkspaceProviderConnection(Base, TimestampMixin):
+    """Encrypted, workspace-owned OpenAI-compatible connection (ADR-0036).
+
+    The API key is only ever stored encrypted. Read APIs expose presence, never the
+    plaintext or a masked fragment. This is a separate table because Workspace.settings
+    is plain JSONB and must never contain secrets.
+    """
+
+    __tablename__ = "workspace_provider_connections"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", name="uq_workspace_provider_connection_workspace"),
+        CheckConstraint("provider = 'openai_compatible'", name="ck_workspace_provider_connection_provider"),
+        Index("ix_workspace_provider_connections_ws_enabled", "workspace_id", "enabled"),
+        Index("ix_workspace_provider_connections_workspace_id", "workspace_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("workspaces.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    provider: Mapped[str] = mapped_column(String(32), default="openai_compatible", nullable=False)
+    base_url: Mapped[str] = mapped_column(String(512), nullable=False)
+    encrypted_api_key: Mapped[str] = mapped_column(Text, nullable=False)
+    default_model: Mapped[str] = mapped_column(String(120), nullable=False)
+    fast_model: Mapped[str] = mapped_column(String(120), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True, ondelete="SET NULL")
+    updated_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True, ondelete="SET NULL")

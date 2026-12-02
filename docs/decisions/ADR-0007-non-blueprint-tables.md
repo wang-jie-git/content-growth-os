@@ -20,6 +20,7 @@
 | `agent_memories` | 蓝图 §12 的上下文装配需要跨任务保留结论（如「这个品牌不接受 XX 风格」） | 每次都从零推理，同样的结论重复得出 |
 | `agent_feedback` | 蓝图 §27.4 要求反馈驱动改进；需保存人工评分、结果与版本归因，供后续解释版本差异 | 反馈只能停留在会话内，无法关联 Agent 版本或形成可审计证据 |
 | `agent_workflow_versions` | ADR-0011 要求工作区级、不可变的工作流拓扑快照，并让计划绑定模板版本与 SHA；蓝图 §27.6 的编排需要可追溯的模板身份 | 模板只能随代码发版变化，无法判断计划执行时依据的是哪一版拓扑，也无法在漂移时失败关闭 |
+| `workspace_provider_connections` | ADR-0036 / §27.8 要求工作区自建 OpenAI-compatible Provider 凭据；API key 必须加密存储且不能放入普通 JSONB | 只能把密钥放 `Workspace.settings`，会泄漏到读接口/审计/前端缓存，且无法安全轮换 |
 
 ## 边界
 

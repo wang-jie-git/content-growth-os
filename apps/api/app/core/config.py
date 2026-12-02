@@ -62,6 +62,14 @@ class Settings(BaseSettings):
     # Missing models are reported as "price unavailable", not cost 0.
     llm_pricing_json: str = ""
 
+    # --- workspace-owned provider connection (ADR-0036) ---
+    # Secret used only to encrypt API keys stored for workspace provider connections.
+    # It is deployment-owned and must be set before a workspace can save or use one.
+    workspace_provider_secret_key: str = ""
+    # Comma-separated allowlist of hostnames a workspace-owned provider may call.
+    # Production fails closed when this is empty to prevent arbitrary SSRF endpoints.
+    workspace_provider_allowed_hosts: str = ""
+
     # --- semantic knowledge retrieval (ADR-0032) ---
     # disabled = lexical only (default). hash is deterministic and must never be sold
     # as semantic quality in production. openai_compatible uses a deployment-owned endpoint.

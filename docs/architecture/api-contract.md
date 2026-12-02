@@ -350,6 +350,10 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 |---|---|---|---|
 | GET | `/api/v1/workspaces/{workspace_id}/ai-settings/routing` | viewer+ | Effective routing, inherited deployment models, deployment caps, provider capability |
 | PUT | `/api/v1/workspaces/{workspace_id}/ai-settings/routing` | owner/admin | Persists `workspaces.settings.ai_routing`; writes `workspace.ai_routing.updated` |
+| GET | `/api/v1/workspaces/{workspace_id}/ai-settings/provider-connection` | viewer+ | Workspace-owned provider status: provider/base URL/has key/models/enabled/source; never returns secrets |
+| PUT | `/api/v1/workspaces/{workspace_id}/ai-settings/provider-connection` | owner/admin | Saves encrypted workspace-owned OpenAI-compatible provider connection and writes audit |
+| DELETE | `/api/v1/workspaces/{workspace_id}/ai-settings/provider-connection` | owner/admin | Deletes workspace-owned provider connection and reverts to deployment provider |
+
 | GET | `/api/v1/workspaces/{workspace_id}/ai-settings/capabilities` | viewer+ | Registered/enabled agent counts |
 
 `PUT` body: `{"models":{"default":"...","fast":"..."},"max_tokens":1024|null,"timeout_seconds":60|null,"provider_mode":"deployment"|"mock","agent_overrides":{"content_auditor":{"tier":"fast","max_tokens":512,"timeout_seconds":10}}}`. `null` bounds inherit deployment limits; Agent caps may only tighten the workspace cap. Unknown Agent keys return `404`; provider/base URL fields inside an Agent override return `422`. `GET` returns `agent_overrides` plus `agent_routing` for every registered Agent (`tier`, `model`, `source`, effective `max_tokens`, `timeout_seconds`). Task `model_tier` overrides the Agent tier; otherwise Agent tier overrides workspace default. `GET /agents` exposes `default_max_tokens` and `default_timeout_seconds` so the UI can show the actual per-Agent ceiling. API keys are never returned; only `provider.has_api_key` is exposed. Task creation validates `model_tier` before queueing, and `TaskRunner` records `_routing_snapshot` on every attempt.

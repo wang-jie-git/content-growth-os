@@ -35,6 +35,33 @@ def _build_uncached(
     )
 
 
+def build_openai_compatible_provider(
+    *,
+    base_url: str,
+    api_key: str,
+    default_model: str,
+    fast_model: str,
+    timeout: float,
+    max_tokens: int,
+) -> AIProvider:
+    """Build a workspace-owned OpenAI-compatible provider (ADR-0036).
+
+    Unlike deployment config this path is intentionally not cached: workspace secrets
+    are encrypted at rest and decrypted per run, and a cached instance would outlive
+    credential rotation until ``clear_provider_cache()`` is called.
+    """
+    if not api_key:
+        raise ValueError("workspace provider api_key is empty")
+    return _build_uncached(
+        "openai_compatible",
+        base_url,
+        api_key,
+        default_model,
+        timeout,
+        max_tokens,
+    )
+
+
 def get_provider(settings: Settings | None = None, *, provider: str | None = None) -> AIProvider:
     s = settings or get_settings()
     selected = provider or s.llm_provider

@@ -22,6 +22,10 @@ import {
   type AiRegressionGate,
 } from '../../lib/ai-regression-gate'
 import { useAuth } from '../../lib/auth'
+import {
+  providerConnectionBody,
+  type AiProviderConnection,
+} from '../../lib/ai-routing'
 
 export function AiSettings({ ws }: { ws: string }) {
   const qc = useQueryClient()
@@ -42,6 +46,10 @@ export function AiSettings({ ws }: { ws: string }) {
   const gate = useQuery({
     queryKey: ['ai-regression-gate', ws],
     queryFn: () => request<AiRegressionGate>(`/api/v1/workspaces/${ws}/ai-settings/regression-gate`),
+  })
+  const providerConnection = useQuery({
+    queryKey: ['ai-provider-connection', ws],
+    queryFn: () => request<AiProviderConnection>(`/api/v1/workspaces/${ws}/ai-settings/provider-connection`),
   })
   const [draft, setDraft] = useState<ReturnType<typeof routingForm>>(routingForm(undefined))
   const [loadedRevision, setLoadedRevision] = useState<string | null>(null)
@@ -69,6 +77,27 @@ export function AiSettings({ ws }: { ws: string }) {
     setGateRevision(gateServerRevision)
     setGateDraft(regressionGateForm(gate.data))
   }
+  const [providerDraft, setProviderDraft] = useState({
+    baseUrl: '',
+    apiKey: '',
+    defaultModel: '',
+    fastModel: '',
+    enabled: false,
+  })
+  const [providerRevision, setProviderRevision] = useState<string | null>(null)
+  const providerServerRevision = providerConnection.data
+    ? JSON.stringify([providerConnection.data.base_url, providerConnection.data.default_model, providerConnection.data.fast_model, providerConnection.data.enabled])
+    : null
+  if (providerServerRevision && providerServerRevision !== providerRevision) {
+    setProviderRevision(providerServerRevision)
+    setProviderDraft({
+      baseUrl: providerConnection.data?.base_url ?? '',
+      apiKey: '',
+      defaultModel: providerConnection.data?.default_model ?? '',
+      fastModel: providerConnection.data?.fast_model ?? '',
+      enabled: providerConnection.data?.enabled ?? false,
+    })
+  }
 
   const save = useMutation({
     mutationFn: () =>
@@ -90,6 +119,27 @@ export function AiSettings({ ws }: { ws: string }) {
       void qc.invalidateQueries({ queryKey: ['ai-regression-gate', ws] })
     },
   })
+  const saveProviderConnection = useMutation({
+    mutationFn: () =>
+      request<AiProviderConnection>(`/api/v1/workspaces/${ws}/ai-settings/provider-connection`, {
+        method: 'PUT',
+        body: providerConnectionBody(providerDraft),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['ai-provider-connection', ws] })
+      void qc.invalidateQueries({ queryKey: ['ai-routing', ws] })
+    },
+  })
+  const deleteProviderConnection = useMutation({
+    mutationFn: () =>
+      request<AiProviderConnection>(`/api/v1/workspaces/${ws}/ai-settings/provider-connection`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['ai-provider-connection', ws] })
+      void qc.invalidateQueries({ queryKey: ['ai-routing', ws] })
+    },
+  })
   const saveBudget = useMutation({
     mutationFn: () =>
       request<AiBudget>(`/api/v1/workspaces/${ws}/ai-settings/budget`, {
@@ -106,11 +156,12 @@ export function AiSettings({ ws }: { ws: string }) {
     },
   })
 
-  if (routing.isLoading || budget.isLoading || gate.isLoading) return <Skeleton className="h-40" />
+  if (routing.isLoading || budget.isLoading || gate.isLoading || providerConnection.isLoading) return <Skeleton className="h-40" />
   if (routing.isError) return <ErrorState error={routing.error} onRetry={() => void routing.refetch()} />
   if (budget.isError) return <ErrorState error={budget.error} onRetry={() => void budget.refetch()} />
   if (gate.isError) return <ErrorState error={gate.error} onRetry={() => void gate.refetch()} />
-  if (!routing.data || !budget.data || !gate.data) return null
+  if (providerConnection.isError) return <ErrorState error={providerConnection.error} onRetry={() => void providerConnection.refetch()} />
+  if (!routing.data || !budget.data || !gate.data || !providerConnection.data) return null
   const data = routing.data
 
   return (
@@ -120,7 +171,7 @@ export function AiSettings({ ws }: { ws: string }) {
           <div>
             <h2 className="font-display text-lg text-mist-100">工作区模型路由</h2>
             <p className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">
-              只选择模型与执行上限；API 地址和密钥由部署环境管理，工作区无法读取或覆盖。
+              工作区可选择部署 Provider，也可启用自己的 OpenAI-compatible 连接；密钥永不回显，仅显示是否已配置。
             </p>
           </div>
           <span className="shrink-0 rounded-full border border-ink-700 px-2.5 py-1 text-[11.5px] text-mist-300">
@@ -190,9 +241,88 @@ export function AiSettings({ ws }: { ws: string }) {
       </Card>
 
       <Card className="p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h3 className="font-display text-[15px] text-mist-100">工作区自建 Provider</h3>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">
+              仅 OpenAI-compatible；生产需 https 与部署白名单。密钥加密存储、不回显；留空表示保留旧密钥。启用后该工作区任务使用自建连接，失败不切部署备用端点。
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full border border-ink-700 px-2.5 py-1 text-[11.5px] text-mist-300">
+            {providerConnection.data.source === 'workspace' ? '工作区连接' : '部署连接'}
+          </span>
+        </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <Field label="Base URL" hint="例如 https://llm.example.com/v1">
+            <input
+              className={inputClass}
+              value={providerDraft.baseUrl}
+              onChange={(e) => setProviderDraft({ ...providerDraft, baseUrl: e.target.value })}
+              disabled={!canEdit}
+            />
+          </Field>
+          <Field label="API key" hint="为空表示保留旧 key；保存后不会回显">
+            <input
+              className={inputClass}
+              type="password"
+              autoComplete="off"
+              value={providerDraft.apiKey}
+              onChange={(e) => setProviderDraft({ ...providerDraft, apiKey: e.target.value })}
+              disabled={!canEdit}
+            />
+          </Field>
+          <Field label="默认模型">
+            <input
+              className={inputClass}
+              value={providerDraft.defaultModel}
+              onChange={(e) => setProviderDraft({ ...providerDraft, defaultModel: e.target.value })}
+              disabled={!canEdit}
+            />
+          </Field>
+          <Field label="快速模型">
+            <input
+              className={inputClass}
+              value={providerDraft.fastModel}
+              onChange={(e) => setProviderDraft({ ...providerDraft, fastModel: e.target.value })}
+              disabled={!canEdit}
+            />
+          </Field>
+        </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <Field label="启用工作区连接">
+            <select
+              className={inputClass}
+              value={providerDraft.enabled ? 'true' : 'false'}
+              onChange={(e) => setProviderDraft({ ...providerDraft, enabled: e.target.value === 'true' })}
+              disabled={!canEdit}
+            >
+              <option value="false">关闭（使用部署连接）</option>
+              <option value="true">启用（本工作区任务使用自建连接）</option>
+            </select>
+          </Field>
+          <div className="flex items-end gap-3">
+            <Button onClick={() => saveProviderConnection.mutate()} disabled={!canEdit || saveProviderConnection.isPending} loading={saveProviderConnection.isPending}>
+              保存 Provider
+            </Button>
+            {providerConnection.data.source === 'workspace' ? (
+              <Button variant="ghost" onClick={() => deleteProviderConnection.mutate()} disabled={!canEdit || deleteProviderConnection.isPending}>
+                删除
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-[12.5px]">
+          <span className="text-fg-muted">{providerConnection.data.has_api_key ? '密钥已配置' : '密钥未配置'}</span>
+          {saveProviderConnection.isSuccess ? <span className="text-moss-400">已保存，后续本工作区 AI 任务使用新连接</span> : null}
+          {saveProviderConnection.isError ? <span className="text-ember-400">{(saveProviderConnection.error as Error).message}</span> : null}
+          {deleteProviderConnection.isError ? <span className="text-ember-400">{(deleteProviderConnection.error as Error).message}</span> : null}
+        </div>
+      </Card>
+
+      <Card className="p-5">
         <h3 className="font-display text-[15px] text-mist-100">按 Agent 覆盖模型</h3>
         <p className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">
-          日常运营默认使用工作区默认模型；可把单个 Agent 切到快速模型。任务显式指定的层级优先，API 地址与密钥仍由部署管理。
+          日常运营默认使用工作区默认模型；可把单个 Agent 切到快速模型。任务显式指定的层级优先；自建 Provider 启用后仅影响本工作区且不走部署 fallback。
         </p>
         {agents.isLoading ? (
           <Skeleton className="mt-4 h-24" />
