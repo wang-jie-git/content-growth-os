@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evalTrendLabel, evalTrendSegments, type EvalTrendPoint } from './agent-console'
+import { evalTrendLabel, evalTrendSegments, evaluationCreateBody, type EvalTrendPoint } from './agent-console'
 
 function point(overrides: Partial<EvalTrendPoint>): EvalTrendPoint {
   return {
@@ -28,5 +28,29 @@ describe('eval trend timeline', () => {
 
   it('labels a point by time and passed cases', () => {
     expect(evalTrendLabel(point({ passed_count: 3, case_count: 4 }))).toContain('3/4')
+  })
+})
+
+
+describe('evaluation create body', () => {
+  it('forwards every server-listed suite without a hardcoded key map', () => {
+    const suites = [
+      { key: 'v1/strategy_generate', task_type: 'strategy_generate' },
+      { key: 'v1/script_review', task_type: 'script_review' },
+      { key: 'v1/community_insight', task_type: 'community_insight' },
+      { key: 'v1/publishing_readiness', task_type: 'publishing_readiness' },
+      { key: 'v1/audience_insight', task_type: 'audience_insight' },
+    ]
+    for (const suite of suites) {
+      expect(evaluationCreateBody('test_agent', suite)).toEqual({
+        agent_key: 'test_agent',
+        task_type: suite.task_type,
+        suite_key: suite.key,
+      })
+    }
+  })
+
+  it('does not guess a task type when the suite is missing', () => {
+    expect(() => evaluationCreateBody('test_agent', undefined)).toThrow('请选择 Agent 和评测套件')
   })
 })

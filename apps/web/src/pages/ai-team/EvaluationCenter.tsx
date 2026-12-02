@@ -86,7 +86,7 @@ export function EvaluationCenter({ ws }: { ws: string }) {
       if (!suite) throw new Error('请选择评测套件')
       return request<AgentEvaluationDetail>(`/api/v1/workspaces/${ws}/agent-evaluations`, {
         method: 'POST',
-        body: evaluationCreateBody(activeAgentKey, suite.key),
+        body: evaluationCreateBody(activeAgentKey, suite),
       })
     },
     onSuccess: (data) => {

@@ -11,7 +11,10 @@ describe('agent console helpers', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('builds only the server-owned evaluation fields', () => {
-    expect(evaluationCreateBody('content_strategist', 'v1/strategy_generate')).toEqual({
+    expect(evaluationCreateBody('content_strategist', {
+      key: 'v1/strategy_generate',
+      task_type: 'strategy_generate',
+    })).toEqual({
       agent_key: 'content_strategist',
       task_type: 'strategy_generate',
       suite_key: 'v1/strategy_generate',
