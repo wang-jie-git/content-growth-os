@@ -27,6 +27,7 @@ import {
 import type { Content } from '../../lib/content-types'
 import type { Approval, Plan, Project } from '../../lib/project-types'
 import { Pager } from './EvaluationCenter'
+import { EvidenceChainPanel } from './EvidenceChainPanel'
 
 const PAGE = 10
 const PLAN_STATUS_LABELS: Record<string, string> = {
@@ -221,6 +222,8 @@ export function CommandCenter({ ws }: { ws: string }) {
         <span className="font-medium text-gold-400">受控计划提案，不是自主执行。</span>{' '}
         目标只会映射到服务端已登记的工作流；创建后等待人工批准，不调用模型、不写业务产物，也不会自动审批或发布。
       </Card>
+
+      <EvidenceChainPanel ws={ws} />
 
       <Card className="border-ember-400/20 p-4">
         <h2 className="font-display text-[17px] text-mist-100">自然语言指令 · 仅解析预览</h2>

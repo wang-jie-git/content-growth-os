@@ -56,6 +56,8 @@ describe('Director command center helpers', () => {
       </QueryClientProvider>,
     )
     expect(html).toContain('受控计划提案，不是自主执行')
+    expect(html).toContain('AI 证据链总览 · 只读')
+    expect(html).toContain('不拦截内容任务、不是部署门禁，也不代表线上模型质量')
     expect(html).not.toContain('生成计划提案</button>')
   })
 })

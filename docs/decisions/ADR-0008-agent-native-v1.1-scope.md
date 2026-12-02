@@ -159,6 +159,7 @@ V1.0 保留以下能力：
 - **V1.1 Phase 40 — 高频评测套件前端覆盖：已落地。** Evaluation Center 继续使用服务端返回的套件生成下拉项，没有前端硬编码套件映射；前端测试覆盖新增高频套件标识与服务端身份透传，确认 `v1/script_generate`、`v1/topic_generate`、`v1/production_plan`、`v1/growth_review`、`v1/content_repurpose`、`v1/script_variants`、`v1/content_director_proposal` 可沿用统一运行链路。本轮只补可见性与请求体测试，不新增 live-model / LLM-as-judge 能力。
 - **V1.1 Phase 41 — 中高风险 Agent 离线评测套件扩展：已落地（ADR-0039）。** 固定套件从 12 个扩展到 16 个，新增研究简报、诊断、知识沉淀与 AI 质量审计。新增 task 使用评测服务显式注入的固定夹具，不加入 `MockProvider._fixture_for()`；`diagnosis` 生产/动态计划缺少全局 fixture 时仍诚实失败。套件只验证证据边界、字段完整性、人工审批提示与确定性 rubric，不衡量 live-model 质量；不自动批准、发布、晋升或部署。
 - **V1.1 Phase 42 — 评测套件控制台分组展示：已落地。** Evaluation Center 仍从服务端读取 16 个套件身份，只按 task type 做显示分组：核心内容生产、洞察与证据边界、质量与发布边界、编排与提案；未知套件进入“其他离线套件”，不会被丢弃。分组不改变请求体、套件身份或门禁语义，不新增 live-model / LLM-as-judge 能力。
+- **V1.1 Phase 43 — AI Command Center 证据链只读总览：已落地。** Command Center 汇总工作区内最近成功离线评测、regression gate 当前摘要与已启用 Skill 绑定；仅复用现有 API，不新增表、字段、权限或拦截范围。界面明确提示门禁只作用于 Skill 绑定启用，不拦截内容任务、不是部署门禁、不自动晋升，也不代表线上模型质量。
 
 - **Agent 数量与能力口径：** 当前注册表共 25 个 key = 23 个业务角色 + `runtime_probe` 系统自检 + `workflow_h_intake` 解析器（解析器不增加业务角色）。这不表示每个角色都已完成 live-model 校准、独立评测或完整控制台能力；角色级验收仍以真实 API、测试、评测与 ADR-0008 阶段为准。
 ## 验收门槛
