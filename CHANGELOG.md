@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-rc12] — 2026-12-03
+
+### Added — 版本信息与升级基线
+- 新增根目录 `VERSION`，统一 API / Web / Docker 构建版本。
+- `/healthz` 与「设置 → 系统状态」显示 API 与前端版本。
+- 新增 `docs/runbooks/upgrade.md`，明确发布、升级、回滚与版本规则。
+- 新增 `make version`，便于本地核对仓库、API 与前端版本。
+
 ## [1.0.0-rc11] — 2026-12-01
 
 ### Added — 蓝图对照审计与使用帮助

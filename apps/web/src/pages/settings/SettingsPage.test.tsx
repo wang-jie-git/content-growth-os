@@ -50,6 +50,8 @@ describe('settings page', () => {
     expect(html).toContain('审计日志')
     expect(html).toContain('团队与权限')
     expect(html).toContain('添加成员')
+    expect(html).toContain('API 版本')
+    expect(html).toContain('前端版本')
   })
 
   it('hides the audit trail from a viewer', () => {

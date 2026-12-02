@@ -4,6 +4,7 @@ import { Button, Card, EmptyState, ErrorState, Field, Skeleton, formatTime, inpu
 import { downloadFile, request, type Page } from '../../lib/api-client'
 import { useAuth, useWorkspaceId } from '../../lib/auth'
 import { providerLabel, roleLabel } from '../../lib/labels'
+import { APP_VERSION } from '../../lib/version'
 
 type Health = { status: string; db: string; provider: string; env: string; version: string }
 type Workspace = { id: string; name: string; slug: string; timezone: string }
@@ -209,6 +210,14 @@ export function SettingsPage() {
           <div className="flex justify-between border-b border-ink-800 pb-2">
             <dt className="text-fg-muted">环境</dt>
             <dd className="text-mist-200">{health.data?.env ?? '—'}</dd>
+          </div>
+          <div className="flex justify-between border-b border-ink-800 pb-2">
+            <dt className="text-fg-muted">API 版本</dt>
+            <dd className="text-mist-200">{health.data?.version ?? '—'}</dd>
+          </div>
+          <div className="flex justify-between border-b border-ink-800 pb-2">
+            <dt className="text-fg-muted">前端版本</dt>
+            <dd className="text-mist-200">{APP_VERSION}</dd>
           </div>
         </dl>
         <p className="mt-4 text-[12px] leading-relaxed text-fg-muted">

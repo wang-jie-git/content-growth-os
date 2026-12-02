@@ -2,10 +2,15 @@ SHELL := /bin/bash
 API := apps/api
 WEB := apps/web
 
-.PHONY: help dev dev-up dev-down api web db-up db-down migrate test lint typecheck contract fmt check e2e
+.PHONY: help version dev dev-up dev-down api web db-up db-down migrate test lint typecheck contract fmt check e2e
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+
+version: ## 显示仓库版本、API 版本、前端版本
+	@echo "VERSION    $$(cat VERSION)"
+	@echo "API        $$(cd $(API) && uv run python -c 'from app.core.config import get_settings; print(get_settings().app_version)')"
+	@echo "WEB        $$(node -p "require('./apps/web/package.json').version")"
 
 db-up: ## 启动 PostgreSQL + Redis 容器（首次会拉起镜像）
 	docker start cgos-db cgos-redis 2>/dev/null || true

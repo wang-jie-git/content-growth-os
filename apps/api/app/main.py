@@ -31,7 +31,7 @@ def create_app() -> FastAPI:
     configure_logging("DEBUG" if settings.debug else "INFO")
     app = FastAPI(
         title=settings.app_name,
-        version="0.1.0",
+        version=settings.app_version,
         docs_url="/docs" if settings.app_env != "prod" else None,
         openapi_url="/openapi.json" if settings.app_env != "prod" else None,
     )

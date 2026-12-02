@@ -18,6 +18,7 @@ def test_healthz_reports_ok_when_database_works() -> None:
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == "ok" and body["db"] == "ok"
+    assert body["version"] == shared_app.version
 
 
 def test_healthz_returns_503_when_database_is_down(monkeypatch) -> None:
