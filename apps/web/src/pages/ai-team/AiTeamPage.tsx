@@ -13,6 +13,7 @@ import { CommandCenter } from './CommandCenter'
 import { DynamicPlanner } from './DynamicPlanner'
 import { AiSettings } from './AiSettings'
 import { UsagePanel } from './UsagePanel'
+import { MemoryPanel } from '../knowledge/MemoryPanel'
 import { agentLabel, artifactLabel, taskStatusLabel, taskTypeLabel } from '../../lib/labels'
 
 const TABS = [
@@ -23,6 +24,7 @@ const TABS = [
   { key: 'tools', label: '工具注册表' },
   { key: 'evaluations', label: '评测中心' },
   { key: 'skills', label: 'Skills 库' },
+  { key: 'memories', label: 'Knowledge & Memory' },
   { key: 'feedback', label: '反馈汇总' },
   { key: 'usage', label: '用量与成本' },
   { key: 'settings', label: 'AI 设置' },
@@ -36,6 +38,7 @@ const TAB_CONTENT: Record<(typeof TABS)[number]['key'], (ws: string) => ReactEle
   tools: (ws) => <ToolList ws={ws} />,
   evaluations: (ws) => <EvaluationCenter ws={ws} />,
   skills: (ws) => <SkillsLibrary ws={ws} />,
+  memories: () => <KnowledgeAndMemoryPanel />,
   feedback: () => <FeedbackSummaryPanel />,
   usage: (ws) => <UsagePanel ws={ws} />,
   settings: (ws) => <AiSettings ws={ws} />,
@@ -305,6 +308,27 @@ function ToolList({ ws }: { ws: string }) {
           ))}
         </tbody>
       </table>
+    </div>
+  )
+}
+
+function KnowledgeAndMemoryPanel() {
+  return (
+    <div className="space-y-4">
+      <Card className="p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="font-display text-[17px] text-mist-100">经验库与引用检查</p>
+            <p className="mt-1 text-[12px] text-fg-muted">
+              在经验库中维护已批准知识、查看出处和冲突证据；本页集中管理持久记忆与临时上下文。
+            </p>
+          </div>
+          <Link to="/knowledge" className="text-[12.5px] text-ember-400 hover:underline">
+            打开经验库 →
+          </Link>
+        </div>
+      </Card>
+      <MemoryPanel />
     </div>
   )
 }

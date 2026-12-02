@@ -13,6 +13,7 @@ vi.mock('./SkillsLibrary', () => ({ SkillsLibrary: () => <div /> }))
 vi.mock('./FeedbackSummaryPanel', () => ({ FeedbackSummaryPanel: () => <div /> }))
 vi.mock('./AiSettings', () => ({ AiSettings: () => <div /> }))
 vi.mock('./UsagePanel', () => ({ UsagePanel: () => <div /> }))
+vi.mock('../knowledge/MemoryPanel', () => ({ MemoryPanel: () => <div /> }))
 
 const workspace = {
   workspace: {
@@ -62,7 +63,7 @@ describe('AI team page', () => {
   it('opens on the command center and exposes the complete console tabs', () => {
     const html = renderPage()
     expect(html).toContain('AI 内容团队')
-    for (const label of ['Command Center', 'Agent 团队', '评测中心', 'Skills 库', 'AI 设置']) {
+    for (const label of ['Command Center', 'Agent 团队', '评测中心', 'Skills 库', 'Knowledge &amp; Memory', 'AI 设置']) {
       expect(html).toContain(label)
     }
   })
