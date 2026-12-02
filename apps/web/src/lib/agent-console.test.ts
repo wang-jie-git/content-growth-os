@@ -37,6 +37,13 @@ describe('evaluation create body', () => {
     const suites = [
       { key: 'v1/strategy_generate', task_type: 'strategy_generate' },
       { key: 'v1/script_review', task_type: 'script_review' },
+      { key: 'v1/script_generate', task_type: 'script_generate' },
+      { key: 'v1/topic_generate', task_type: 'topic_generate' },
+      { key: 'v1/production_plan', task_type: 'production_plan' },
+      { key: 'v1/growth_review', task_type: 'growth_review' },
+      { key: 'v1/content_repurpose', task_type: 'content_repurpose' },
+      { key: 'v1/script_variants', task_type: 'script_variants' },
+      { key: 'v1/content_director_proposal', task_type: 'content_director_proposal' },
       { key: 'v1/community_insight', task_type: 'community_insight' },
       { key: 'v1/publishing_readiness', task_type: 'publishing_readiness' },
       { key: 'v1/audience_insight', task_type: 'audience_insight' },
