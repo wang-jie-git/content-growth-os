@@ -18,6 +18,7 @@ import {
 import {
   regressionGateBody,
   regressionGateForm,
+  regressionGateStatusLabel,
   regressionGateSummary,
   type AiRegressionGate,
 } from '../../lib/ai-regression-gate'
@@ -497,7 +498,15 @@ export function AiSettings({ ws }: { ws: string }) {
               aria-label="适用 Agent"
               className={inputClass}
               value={gateDraft.agent_key ?? ''}
-              onChange={(e) => setGateDraft({ ...gateDraft, agent_key: e.target.value || null })}
+              onChange={(e) => {
+                const agentKey = e.target.value || null
+                setGateDraft({
+                  ...gateDraft,
+                  agent_key: agentKey,
+                  baseline_evaluation_id: null,
+                  candidate_evaluation_id: null,
+                })
+              }}
               disabled={!canEdit}
             >
               <option value="">所有 Agent</option>
@@ -518,7 +527,9 @@ export function AiSettings({ ws }: { ws: string }) {
               disabled={!canEdit}
             >
               <option value="">请选择评测</option>
-              {(evals.data?.items ?? []).map((item) => (
+              {(evals.data?.items ?? [])
+                .filter((item) => !gateDraft.agent_key || item.agent_key === gateDraft.agent_key)
+                .map((item) => (
                 <option key={item.id} value={item.id}>
                   {formatTime(item.created_at)} · {item.agent_key} · {item.suite_key} · {item.passed_count}/{item.case_count} · {item.id.slice(0, 8)}
                 </option>
@@ -535,7 +546,9 @@ export function AiSettings({ ws }: { ws: string }) {
               disabled={!canEdit}
             >
               <option value="">请选择评测</option>
-              {(evals.data?.items ?? []).map((item) => (
+              {(evals.data?.items ?? [])
+                .filter((item) => !gateDraft.agent_key || item.agent_key === gateDraft.agent_key)
+                .map((item) => (
                 <option key={item.id} value={item.id}>
                   {formatTime(item.created_at)} · {item.agent_key} · {item.suite_key} · {item.passed_count}/{item.case_count} · {item.id.slice(0, 8)}
                 </option>
@@ -546,7 +559,9 @@ export function AiSettings({ ws }: { ws: string }) {
         <div className="mt-3 grid gap-2 text-[12.5px] md:grid-cols-3">
           <div className="flex justify-between border-b border-ink-800 pb-1.5">
             <dt className="text-fg-muted">上次比较</dt>
-            <dd className="text-mist-200">{gate.data.last_status ?? '—'}</dd>
+            <dd className="text-mist-200">
+              {gate.data.last_status ? regressionGateStatusLabel(gate.data.last_status) : '—'}
+            </dd>
           </div>
           <div className="flex justify-between border-b border-ink-800 pb-1.5">
             <dt className="text-fg-muted">基线版本</dt>
@@ -559,6 +574,10 @@ export function AiSettings({ ws }: { ws: string }) {
             <dd className="max-w-[60%] truncate font-mono text-mist-200" title={gate.data.candidate_version_id ?? ''}>
               {gate.data.candidate_version_id ?? '—'}
             </dd>
+          </div>
+          <div className="flex justify-between border-b border-ink-800 pb-1.5 md:col-span-3">
+            <dt className="text-fg-muted">不可比较原因</dt>
+            <dd className="text-mist-200">{gate.data.last_reason ?? '—'}</dd>
           </div>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">

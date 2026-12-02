@@ -138,3 +138,4 @@ class AgentRegressionGateOut(AgentRegressionGateConfig):
     baseline_version_id: uuid.UUID | None = None
     candidate_version_id: uuid.UUID | None = None
     last_status: str | None = None
+    last_reason: str | None = None

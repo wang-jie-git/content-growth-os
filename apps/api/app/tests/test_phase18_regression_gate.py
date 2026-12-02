@@ -66,6 +66,18 @@ def test_gate_is_off_by_default_and_viewer_is_read_only(gate_ctx) -> None:
     assert _put_gate({**c, "h": viewer}, {"enabled": False}).status_code == 403
 
 
+def test_gate_description_reports_invalid_evidence_reason(gate_ctx) -> None:
+    c = gate_ctx
+    missing = str(uuid.uuid4())
+    _enable_gate(c, missing, str(uuid.uuid4()))
+
+    response = c["client"].get(f"/api/v1/workspaces/{c['ws']}{GATE_URL}", headers=c["h"])
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["last_status"] == "invalid"
+    assert "证据不可核实" in body["last_reason"]
+
+
 def test_enable_requires_complete_evidence_pair(gate_ctx) -> None:
     c = gate_ctx
     assert _put_gate(c, {"enabled": True}).status_code == 422

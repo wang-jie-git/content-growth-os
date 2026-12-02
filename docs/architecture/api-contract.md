@@ -267,6 +267,8 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | GET | `/workspaces/{id}/agent-evaluations/{evaluation_id}` | 评测详情，含逐用例 `case_results`；跨工作区 `404` |
 | GET | `/workspaces/{id}/agent-evaluations/{baseline_id}/compare/{candidate_id}` | V1.1 Phase 7：两次**不同 Agent 版本**、已成功、同 Agent/任务类型/套件 SHA/rubric/runner/provider/model 的离线评测比较；`viewer+`；只读，不构成晋升或部署门禁 |
 
+live-model 评测与 LLM-as-judge 当前未实现，边界见 `docs/decisions/ADR-0037-live-model-evaluation-boundary.md`；不得与 `offline_mock` compare 混用或作为部署/内容审批依据。
+
 创建评测请求体：
 ```json
 {"agent_key":"content_strategist","task_type":"strategy_generate","suite_key":"v1/strategy_generate"}

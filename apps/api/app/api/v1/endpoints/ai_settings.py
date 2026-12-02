@@ -105,13 +105,16 @@ def get_budget(ctx: WsCtx) -> AiBudgetOut:
 
 @router.get("/workspaces/{workspace_id}/ai-settings/regression-gate", response_model=AgentRegressionGateOut)
 def get_regression_gate(db: DbSession, ctx: WsCtx) -> AgentRegressionGateOut:
-    config, last_status, baseline_version_id, candidate_version_id = describe_gate(db, ctx.workspace)
+    config, last_status, last_reason, baseline_version_id, candidate_version_id = describe_gate(
+        db, ctx.workspace
+    )
     return AgentRegressionGateOut(
         **config.model_dump(),
         can_edit=ctx.role in ("owner", "admin"),
         baseline_version_id=baseline_version_id,
         candidate_version_id=candidate_version_id,
         last_status=last_status,
+        last_reason=last_reason,
     )
 
 

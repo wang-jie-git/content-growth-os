@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { regressionGateBody, regressionGateSummary, type AiRegressionGate } from './ai-regression-gate'
+import {
+  regressionGateBody,
+  regressionGateStatusLabel,
+  regressionGateSummary,
+  type AiRegressionGate,
+} from './ai-regression-gate'
 
 function gate(overrides: Partial<AiRegressionGate> = {}): AiRegressionGate {
   return {
@@ -11,13 +16,14 @@ function gate(overrides: Partial<AiRegressionGate> = {}): AiRegressionGate {
     baseline_version_id: null,
     candidate_version_id: null,
     last_status: 'regressed',
+    last_reason: null,
     ...overrides,
   }
 }
 
 describe('workspace regression gate helpers', () => {
   it('exposes which evidence pair is enforced', () => {
-    expect(regressionGateSummary(gate())).toBe('content_strategist · regressed · 11111111 → 22222222')
+    expect(regressionGateSummary(gate())).toBe('content_strategist · 发现退化 · 11111111 → 22222222')
   })
 
   it('normalizes blank IDs to null so the server does not receive empty UUIDs', () => {
@@ -33,4 +39,10 @@ describe('workspace regression gate helpers', () => {
       candidate_evaluation_id: '22222222-2222-4222-8222-222222222222',
     })
   })
+  it('shows why a gate state is not comparable', () => {
+    expect(regressionGateStatusLabel('invalid')).toBe('证据不可核实')
+    expect(regressionGateSummary(gate({ last_status: 'invalid', last_reason: '证据不可核实：评测不在同一工作区' })))
+      .toContain('证据不可核实：评测不在同一工作区')
+  })
+
 })

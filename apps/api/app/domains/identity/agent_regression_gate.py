@@ -46,11 +46,17 @@ def resolve_gate(workspace: Workspace | None) -> AgentRegressionGateConfig:
 
 def describe_gate(
     db: Session, workspace: Workspace
-) -> tuple[AgentRegressionGateConfig, str | None, uuid.UUID | None, uuid.UUID | None]:
+) -> tuple[
+    AgentRegressionGateConfig,
+    str | None,
+    str | None,
+    uuid.UUID | None,
+    uuid.UUID | None,
+]:
     """Return config plus read-only context for the settings console."""
     config = resolve_gate(workspace)
     if config.baseline_evaluation_id is None or config.candidate_evaluation_id is None:
-        return config, None, None, None
+        return config, None, "尚未配置基线与对照评测", None, None
 
     from app.domains.evals.service import compare_evaluations, get_evaluation
 
@@ -58,9 +64,15 @@ def describe_gate(
         baseline = get_evaluation(db, workspace.id, config.baseline_evaluation_id)
         candidate = get_evaluation(db, workspace.id, config.candidate_evaluation_id)
         result = compare_evaluations(db, workspace.id, baseline.id, candidate.id)
-        return config, str(result["status"]), baseline.agent_version_id, candidate.agent_version_id
-    except AppError:
-        return config, "invalid", None, None
+        return (
+            config,
+            str(result["status"]),
+            None,
+            baseline.agent_version_id,
+            candidate.agent_version_id,
+        )
+    except AppError as exc:
+        return config, "invalid", f"证据不可核实：{exc.message}", None, None
 
 
 def evaluate_binding_enable(
