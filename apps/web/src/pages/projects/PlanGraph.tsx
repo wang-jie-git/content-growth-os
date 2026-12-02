@@ -32,8 +32,8 @@ const LOOP_STAGE: Record<string, string> = {
   revision_decision: '审核要求修改，等待你决定是否返修',
   revision: '返修草稿生成中',
   re_review: '复查返修稿中',
-  human_spot_check: '自动返修已完成，等待人工抽查',
-  awaiting_next_cycle: '本轮已完成，继续返修需另建计划',
+  human_spot_check: '自动返修已停止，等待人工抽查或人工决定',
+  awaiting_next_cycle: '本轮已完成，继续返修需人工另建计划',
   stopped: '本循环已停止',
   cancelled: '本循环已取消',
   failed: '本循环有步骤失败',
@@ -142,8 +142,8 @@ export function PlanGraph({
           </p>
           <p className="mt-1 text-[11.5px]">
             {loop.automatic_revision
-              ? '本轮已在批准计划时预授权自动返修 1 次；复查后停在人工抽查点，不会自动继续、批准或发布。'
-              : '返修必须人工批准；复查后不会自动继续，也不会自动批准或发布。'}
+              ? '计划批准时预授权最多 2 轮自动返修；仅在复查仍要求修改时继续，达到上限或预算闸门拦截即停，不会自动批准或发布。'
+              : '每轮返修都必须人工批准；复查后不会自动继续，也不会自动批准或发布。'}
             {loop.stop_reason ? ` ${loop.stop_reason}` : ''}
           </p>
         </div>

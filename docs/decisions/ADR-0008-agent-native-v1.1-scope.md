@@ -32,7 +32,7 @@ V1.0 保留以下能力：
 | 范围 | 延期内容 | 不在 V1.0 中伪造的替代 |
 |---|---|---|
 | 角色与协作 | 补齐 §27.3 全部 23 个角色，新增独立 `content_director` 及 §27 列出的专职角色 | 不把固定工作流中的某一步包装成独立 Agent |
-| 动态编排 | 开放式自主规划、自然语言 Workflow H 入口、超过 1 轮的自动循环 | 已交付的 Phase 23 只允许从已登记只读步骤生成 2–5 步草案，必须人工批准；审核返修仍需逐轮人工批准 |
+| 动态编排 | 开放式自主规划、任意 DAG、超过 2 轮的返修循环、无限自主循环 | Phase 23 只允许从已登记只读步骤生成 2–5 步草案，必须人工批准；Phase 30 仅对 `script_revision_loop` 开放最多 2 轮，自动续轮需显式 opt-in 且受预算/证据闸门限制，终点必为人工抽查 |
 | Skills | `agent_skills`、`agent_skill_bindings` 与可版本化 Skill 包 | 不将 prompt 模板宣称为 Skill 系统 |
 | 版本与评测 | `agent_versions`、`agent_evaluations`、固定评测集、离线基线与版本对比；Phase 1 已落地不可变版本快照与离线执行 API（见下方进度） | 不把单次任务成功率当作评测 |
 | 反馈 | `agent_feedback` 与反馈驱动改进闭环 | 不在无持久化模型时展示「已学习」 |
@@ -46,7 +46,7 @@ V1.0 保留以下能力：
 1. **先闭环评测基线**：固定评测集、评分 rubric、离线运行与版本对比；先建立 `agent_versions` / `agent_evaluations`，不先做控制台。
 2. **再补 Skills**：定义可复用 Skill 契约、绑定与权限，明确 Skill 变更对 Agent 版本的影响。
 3. **再做反馈**：把人工反馈与评测结果关联，先能解释，再讨论自动优化。
-4. **先做有界返修，再扩角色与动态编排**：Phase 6 只开放固定拓扑、1 轮、逐轮人工批准的返修；Phase 23 开放确定性、只读、快照化并人工批准的动态草案；超过 1 轮的循环、模型自主规划与 Workflow H 仍延后。
+4. **先做有界返修，再扩角色与动态编排**：Phase 6 先开放固定拓扑、1 轮、逐轮人工批准的返修，Phase 30 扩展为最多 2 轮且自动续轮必须显式 opt-in；Phase 23 开放确定性、只读、快照化并人工批准的动态草案；超过 2 轮的循环、任意动态 DAG 与自主审批仍不开放（Workflow H 已在 ADR-0028 落地为受限入口）。
 5. **控制台随能力落地**：只为已经持久化、可审计的能力提供 UI，避免空壳入口。
 
 ## 实施进度（2026-12-01）
@@ -94,7 +94,7 @@ V1.0 保留以下能力：
 - 按 ADR-0014 增加服务端登记的 `script_revision_loop` 模板（`review` → 人工决定 → `revision` → `re_review`）；迁移 `0f1e2d3c4b5a` 只为 `agent_task_nodes` 增加 `metadata_json` 人工批准标记，不新增表。
 - 审核结论不会触发返修；`editor+` 调用现有 `POST /plans/{id}/revisions` 才会推进唯一一轮返修。返修产出新草稿版本，复查绑定该版本；复查后计划停在 `paused`，不自动追加第二轮、不自动批准或发布。
 - 计划详情 `revision_suggestion.loop` 返回服务端阶段、轮次、上限、最近结论与停止原因；项目页只展示该状态并保留人工批准入口。
-- 仍未交付：开放式动态 DAG、并行规划、超过 1 轮的循环、Workflow H、23-Agent 完整团队。Phase 6 不授权任何后续阶段。
+- 仍未交付：开放式动态 DAG、并行规划、超过 2 轮的循环、23-Agent 完整团队。Workflow H 见 ADR-0028；Phase 30 不授权任何自动批准或发布。
 
 **V1.1 Phase 7 — 跨版本回归证据：已落地，仍不是自动回归门禁。**
 
@@ -137,7 +137,7 @@ V1.0 保留以下能力：
 - **V1.1 Phase 18 — Agent 工作区级启停与审计：已落地。** `GET /agents` 对无覆盖记录的 Agent 默认显示启用；owner/admin 可通过 `PATCH /agents/{agent_key}/enabled` 停用或启用业务 Agent，任务创建服务端会拒绝停用 Agent，系统自检 Agent 不可停用，每次切换写审计。启停控制的是固定工作流与动态草案步骤是否可发起，不改变注册、权限审批或既有计划的执行边界。
 - **V1.1 Phase 19 — API 请求限流：已落地（ADR-0023）。** 认证接口按客户端地址、AI 任务创建按工作区+用户，经 Redis 共享固定窗口限流；429 带 `Retry-After`，Redis 不可用 fail closed 503。不声称已实现网关级 DDoS 防护。
 - **V1.1 Phase 20 — 工作区成员管理与角色边界：已落地（ADR-0024）。** owner/admin 可通过设置页或 `GET/POST/PATCH /workspaces/{id}/members` 管理已注册账号的成员关系与 editor/viewer/admin 角色，每次变更写审计；owner 角色不可通过接口变更，admin 不能授予或调整 admin。不支持邮件邀请、成员移除、owner 转让、SSO/SCIM。
-- **V1.1 Phase 17 — 有界单轮自动返修：已落地（迁移 `b7c3e1a2d4f6`）。** 用户仅可对 `script_revision_loop` 提交 `auto_revise=true`；创建时按 `script_writer` 实际工作区预算预检并记录 `auto_revision_estimate`，不足即 `409 AI_BUDGET_EXCEEDED`，不生成计划。计划审批时刷新计划级 `auto_revision_at` 作为审批证明，节点 `auto_approved` 标记单独无效。首审 `revise` 后自动执行恰好一轮 `script_action`，强制 `re_review`，终点 `human_spot_check`；不自动批准、发布，也不进入第 2 轮。非 opt-in 循环仍逐轮人工决定。
+- **V1.1 Phase 30 — 有界两轮自动返修：已落地（ADR-0034，迁移 `b7c3e1a2d4f6`）。** 取代 Phase 17 的单轮上限。 用户仅可对 `script_revision_loop` 提交 `auto_revise=true`；创建时按 `script_writer` 实际工作区预算预检并记录 `auto_revision_estimate`，不足即 `409 AI_BUDGET_EXCEEDED`，不生成计划。计划审批时刷新计划级 `auto_revision_at` 作为审批证明，节点 `auto_approved` 标记单独无效。首审 `revise` 后自动执行第 1 轮 `script_action`；仅当复查仍为 `revise`、未达 2 轮且预算/证据可核实时才创建第 2 轮。`pass`、达到 2 轮、预算不足或证据缺失都会停在 `human_spot_check`。不自动批准或发布；非 opt-in 循环仍逐轮人工决定。
 - **Director 控制面可用性增补：** Command Center 对需要内容引用的动作使用所选项目的内容下拉，要求明确选择，项目变更即清空选择；`director_brief` 不再伪造项目或内容绑定。成功响应的 `detail_url` 指向 Director 计划列表，响应也不再需要调用方猜测 `project_id`。运行态自检由编辑者显式发起真实 `runtime_probe`，只在成功后展示证据，并计入用量与预算；不在生命周期钩子中自动调用模型。`GET /ai-tasks` 支持 `task_type` 与 `agent_key`/`status` 组合筛选。这些均不扩张为开放式动态规划。
 - **V1.1 Phase 21 — S3 兼容素材存储：已落地（ADR-0025）。** `STORAGE_BACKEND=local|s3` 由统一存储门面切换；S3 使用 15 分钟预签名 PUT/GET URL、`HeadObject` 完成确认与启动 `HeadBucket` fail-closed 校验，素材下载走 `download-url` 接口。
 - **V1.1 Phase 22 — AI Provider 有界自动降级：已落地（ADR-0026）。** 主 Provider 出现可重试故障时，可在部署级配置的备用端点上重试一次；注入 Provider、不可重试错误与取消不切换，备用失败即终态。默认关闭，工作区不可编辑凭据。

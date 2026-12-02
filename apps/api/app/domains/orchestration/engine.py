@@ -55,7 +55,7 @@ class WorkflowTemplate:
 
 
 REVISION_POLICY_KEYS = {"enabled", "audit_node", "revision_node", "max_rounds"}
-LOOP_REVISION_POLICY_KEYS = {*REVISION_POLICY_KEYS, "re_review_node"}
+LOOP_REVISION_POLICY_KEYS = {*REVISION_POLICY_KEYS, "re_review_node", "auto_revision_rounds"}
 MAX_REVISION_ROUNDS = 3
 SCRIPT_REVIEW_VERDICTS = ("pass", "revise", "block")
 
@@ -281,8 +281,8 @@ WORKFLOWS: dict[str, WorkflowTemplate] = {
             "audit_node": "review",
             "revision_node": "revision",
             "re_review_node": "re_review",
-            "max_rounds": 1,
-            "auto_revision_rounds": 1,
+            "max_rounds": 2,
+            "auto_revision_rounds": 2,
         },
     ),
     # ---------------------------------------------------------------- §27.3 specialist workflows
@@ -515,9 +515,9 @@ def _topology_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _policy_keys(policy: dict[str, Any]) -> set[str]:
-    # The opt-in automation flag belongs to the immutable loop snapshot, so it is a
-    # valid policy key even when its value is 0 (disabled).
-    return set(policy) - {"auto_revision_rounds"}
+    # ``auto_revision_rounds`` belongs to the immutable loop snapshot: the plan's
+    # approval opts into exactly the allowance that was validated and displayed.
+    return set(policy)
 
 
 def _validate_topology(payload: dict[str, Any]) -> None:
@@ -562,18 +562,13 @@ def _validate_topology(payload: dict[str, Any]) -> None:
         visit(key)
     if not policy:
         return
-    if (
-        _policy_keys(policy) not in (REVISION_POLICY_KEYS, LOOP_REVISION_POLICY_KEYS)
-        or policy.get("enabled") is not True
-    ):
+    if _policy_keys(policy) not in (REVISION_POLICY_KEYS, LOOP_REVISION_POLICY_KEYS) or policy.get("enabled") is not True:
         raise Conflict("返修策略字段不完整或未启用")
     auto_rounds = policy.get("auto_revision_rounds", 0)
-    if not isinstance(auto_rounds, int) or isinstance(auto_rounds, bool) or auto_rounds not in (0, 1):
-        raise Conflict("自动返修只允许关闭或 1 轮")
+    if not isinstance(auto_rounds, int) or isinstance(auto_rounds, bool) or auto_rounds not in (0, 1, 2):
+        raise Conflict("自动返修只允许关闭、1 轮或 2 轮")
     if auto_rounds and "re_review_node" not in policy:
         raise Conflict("自动返修必须声明复查节点，以便人工抽查")
-    # A template may advertise support for at most one automatic round, but only
-    # the plan-level approval stamp opts a specific plan in.
     if policy.get("audit_node") not in known or policy.get("revision_node") not in known:
         raise Conflict("返修策略必须引用本模板中的审核与返修节点")
     if "re_review_node" in policy and policy["re_review_node"] not in known:
@@ -585,8 +580,13 @@ def _validate_topology(payload: dict[str, Any]) -> None:
     rounds = policy.get("max_rounds")
     if not isinstance(rounds, int) or isinstance(rounds, bool) or not 1 <= rounds <= MAX_REVISION_ROUNDS:
         raise Conflict(f"返修轮次上限必须为 1–{MAX_REVISION_ROUNDS}")
-    if "re_review_node" in policy and rounds != 1:
-        raise Conflict("有界循环模板只允许 1 轮返修")
+    if "re_review_node" in policy and rounds != 2:
+        raise Conflict("有界循环模板必须允许至多 2 轮返修")
+    if auto_rounds and rounds != 2:
+        # The pre-approved automation snapshot and the hard stop must be one number.
+        # Otherwise a template could promise two calls and silently execute one, or
+        # advertise a cap that omits the opt-in allowance.
+        raise Conflict("自动返修轮次必须使用至多 2 轮的循环模板")
     audit = next(step for step in steps if step["key"] == policy["audit_node"])
     revision = next(step for step in steps if step["key"] == policy["revision_node"])
     if audit["task_type"] != "script_review" or revision["task_type"] not in ("script_action", "script_generate"):
@@ -731,7 +731,15 @@ def _verify_template_binding(row: AgentWorkflowVersion, pinned_sha: str | None) 
 
 
 def _loop_last_verdict(db: Session, plan: AgentTaskPlan, policy: dict[str, Any]) -> str | None:
+    """Newest verdict from this loop.
+
+    Audit nodes are ordered by execution, not by their ``-rN`` key: a later round's
+    initial ``review-r2`` can legitimately complete after its predecessor's
+    ``re_review``. The old file-order scan read the stale earlier review and could
+    offer a revision on a pass. The newest audit task is the authoritative verdict.
+    """
     from app.ai.schemas.agent_outputs import ScriptReviewDraft
+    from app.domains.ai_runtime.models import AgentTask
 
     audits = [
         n
@@ -742,10 +750,31 @@ def _loop_last_verdict(db: Session, plan: AgentTaskPlan, policy: dict[str, Any])
     ]
     if not audits:
         return None
+    audits.sort(key=lambda n: n.finished_at or n.started_at or n.created_at)
+    newest = audits[-1]
+    task = db.get(AgentTask, newest.task_id) if newest.task_id is not None else None
+    output = task.output_json if task is not None and task.output_json else newest.output_json
     try:
-        return str(ScriptReviewDraft.model_validate(audits[0].output_json).model_dump().get("verdict"))
+        return str(ScriptReviewDraft.model_validate(output).model_dump().get("verdict"))
     except Exception:
         return None
+
+
+def _result_requests_revision(verdict: str | None) -> bool:
+    return verdict in SCRIPT_REVIEW_VERDICTS and verdict != "pass"
+
+
+def _latest_succeeded_loop_audit(
+    db: Session, plan: AgentTaskPlan, policy: dict[str, Any], round_number: int
+) -> AgentTaskNode | None:
+    """The newest successful review/re-review of exactly one round."""
+    review_key, _, re_review_key = _loop_round_key(policy, round_number)
+    nodes = {n.key: n for n in plan_nodes(db, plan.id)}
+    for key in (re_review_key, review_key):
+        node = nodes.get(key)
+        if node is not None and node.status == "succeeded":
+            return node
+    return None
 
 
 def plan_loop_summary(db: Session, workspace_id: uuid.UUID, plan: AgentTaskPlan) -> dict[str, Any] | None:
@@ -754,17 +783,20 @@ def plan_loop_summary(db: Session, workspace_id: uuid.UUID, plan: AgentTaskPlan)
     policy = template.revision_policy
     if not policy or "re_review_node" not in policy:
         return None
-    nodes = plan_nodes(db, plan.id)
-    review = next((n for n in nodes if n.key == policy["audit_node"]), None)
-    revision = next((n for n in nodes if n.key == policy["revision_node"]), None)
-    re_review = next((n for n in nodes if n.key == policy["re_review_node"]), None)
+    rounds = _revision_rounds(db, plan.id, str(policy["revision_node"]))
+    rounds_used = len(rounds)
+    current_round = _current_loop_round_number(db, plan, policy)
+    latest_round = 1
+    for candidate in range(1, int(policy["max_rounds"]) + 1):
+        if any(n is not None for n in _loop_nodes_for_round(db, plan.id, policy, candidate)):
+            latest_round = candidate
+    opened_round = max(latest_round, rounds_used, current_round)
+    review, revision, re_review = _loop_nodes_for_round(db, plan.id, policy, current_round)
     verdict = _loop_last_verdict(db, plan, policy)
-    # A successful audit is the only fact that may open a decision gate. Without it
-    # (e.g. the plan was paused during the model call), ``awaiting_decision`` must
-    # stay false and no revision can be requested.
     audited = review is not None and review.status == "succeeded"
-    # Older loop plans used ``succeeded`` for the pause. Treat that as a decision gate
-    # only while the pending revision carries no approval marker; this keeps upgrades safe.
+    audit_phase = _loop_audit_phase(review, re_review)
+    if audit_phase != "pending":
+        audited = True
     legacy_pause = (
         plan.status == "succeeded"
         and revision is not None
@@ -772,69 +804,89 @@ def plan_loop_summary(db: Session, workspace_id: uuid.UUID, plan: AgentTaskPlan)
         and not (revision.metadata_json or {}).get("approved_by")
     )
     waiting = plan.status == "paused" or legacy_pause
-    # An explicitly pre-approved revision is the plan's single opt-in automatic
-    # round; it must not be mistaken for a human decision gate after the first audit.
-    automatic_pending = (
-        revision is not None
-        and revision.status == "pending"
-        and _revision_is_approved(plan, revision)
+    round_record = max(
+        (r for r in rounds if (r.metadata_json or {}).get("loop_round") is not None),
+        key=lambda r: int(r.metadata_json["loop_round"]),
+        default=None,
     )
+    automatic_pending = revision is not None and revision.status == "pending" and _revision_is_approved(plan, revision)
+    max_rounds = int(policy["max_rounds"])
+    auto_target = _loop_auto_target(db, plan, template)
     if plan.status == "cancelled":
-        stage, decision, reason = "cancelled", False, "计划已取消"
-    elif (
-        waiting
-        and audited
-        and re_review is not None
-        and re_review.status == "succeeded"
-        and plan.auto_revision_at is not None
-    ):
-        stage, decision = "human_spot_check", False
-        reason = "自动返修已完成并复查；需人工抽查后决定是否继续或批准内容"
+        stage, decision = "cancelled", False
+        reason = "计划已取消"
     elif plan.status == "failed":
-        stage, decision, reason = "failed", False, "循环中有步骤失败"
+        stage, decision = "failed", False
+        reason = "循环中有步骤失败"
     elif review is not None and review.status in ("pending", "queued", "running"):
-        stage, decision, reason = "initial_review", False, "等待首轮审核"
+        stage, decision = "initial_review", False
+        reason = f"等待第 {current_round} 轮审核"
     elif review is not None and review.status != "succeeded":
-        stage, decision, reason = "stopped", False, "首轮审核未成功"
+        stage, decision = "stopped", False
+        reason = f"第 {current_round} 轮审核未成功"
+    elif waiting and audited and automatic_pending:
+        stage, decision = "revision", False
+        reason = f"已获批的自动返修等待执行（第 {current_round} 轮，最多 {auto_target} 轮）"
+    elif waiting and audited and verdict == "revise" and revision is not None and revision.status == "pending":
+        stage, decision = "revision_decision", True
+        reason = "审核要求修改；需人工决定是否返修"
     elif (
         waiting
         and audited
-        and verdict == "revise"
-        and revision is not None
-        and revision.status == "pending"
-        and not automatic_pending
+        and round_record is not None
+        and int(round_record.metadata_json["loop_round"]) > rounds_used
+        and round_record.status not in TERMINAL_NODE
     ):
-        stage, decision, reason = "revision_decision", True, "审核要求修改；需人工决定是否返修"
-    elif waiting and audited and automatic_pending:
-        stage, decision, reason = "revision", False, "已获批的自动返修等待执行（仅 1 轮）"
+        # A human explicitly opened this round and its revision is already claimed.
+        # It must not be reported as an exhausted earlier round.
+        stage, decision = "revision", False
+        reason = (
+            f"第 {round_record.metadata_json['loop_round']} / {max_rounds} 轮已开启并执行；达到人工终点，不会自动继续、批准或发布"
+        )
+    elif waiting and audited and opened_round >= max_rounds:
+        stage, decision = "human_spot_check", False
+        reason = f"已完成 {opened_round} / {max_rounds} 轮，达到人工终点；不会自动继续、批准或发布"
+    elif waiting and audited and rounds_used > 0 and plan.auto_revision_at is not None:
+        # The allowance was approved, not necessarily consumed: a pass on round 1
+        # also ends at a spot-check before any round 2 is created.
+        stage, decision = "human_spot_check", False
+        reason = "自动返修已停止；需人工抽查后决定是否继续或批准内容"
+    elif waiting and audited and rounds_used > 0 and rounds_used < max_rounds:
+        stage, decision = "human_spot_check", False
+        reason = f"已完成 {rounds_used} / {max_rounds} 轮；审核仍要求修改，需人工决定是否开启最后一轮"
+    elif waiting and audited and rounds_used > 0:
+        stage, decision = "awaiting_next_cycle", False
+        reason = "本轮返修与复查已完成；继续返修需人工另建计划"
     elif waiting and audited:
-        stage, decision, reason = "awaiting_next_cycle", False, "本轮审核已完成；是否返修需人工另建计划"
+        stage, decision = "awaiting_next_cycle", False
+        reason = "本轮审核已完成；是否返修需人工另建计划"
     elif waiting:
-        stage, decision, reason = "stopped", False, "计划处于暂停状态，但当前没有可用的审核结论"
+        stage, decision = "stopped", False
+        reason = "计划处于暂停状态，但当前没有可用的审核结论"
     elif revision is not None and revision.status in ("pending", "queued", "running"):
-        stage, decision, reason = "revision", False, "返修已获人工批准，正在生成草稿"
+        stage, decision = "revision", False
+        reason = f"返修已获人工批准，正在生成草稿（第 {current_round} / {max_rounds} 轮）"
     elif revision is not None and revision.status != "succeeded":
-        stage, decision, reason = "stopped", False, "返修未成功"
-    elif re_review is not None and re_review.status in ("pending", "queued", "running"):
-        stage, decision, reason = "re_review", False, "返修稿等待复查"
+        stage, decision = "stopped", False
+        reason = "返修未成功"
+    elif audit_phase == "review" and re_review is not None and re_review.status in ("pending", "queued", "running"):
+        stage, decision = "re_review", False
+        reason = "返修稿等待复查"
     elif re_review is not None and re_review.status == "succeeded" and waiting:
         stage, decision = "human_spot_check", False
         reason = "自动返修已完成并复查；需人工抽查后决定是否继续或批准内容"
     else:
-        stage, decision, reason = "stopped", False, "返修循环已停止"
+        stage, decision = "stopped", False
+        reason = "返修循环已停止"
     return {
         "enabled": True,
         "stage": stage,
-        "round": 1 if revision is not None and revision.status != "pending" else 0,
-        "max_rounds": int(policy["max_rounds"]),
+        "round": opened_round,
+        "max_rounds": max_rounds,
         "awaiting_decision": decision,
         "last_verdict": verdict,
         "automatic_revision": bool(policy.get("auto_revision_rounds")) and plan.auto_revision_at is not None,
-        "stop_reason": (
-            None
-            if decision or stage in ("initial_review", "revision", "re_review", "human_spot_check")
-            else reason
-        ),
+        "stop_reason": (None if decision or stage in ("initial_review", "revision", "re_review") else reason),
     }
 
 
@@ -845,43 +897,448 @@ def _revision_is_approved(plan: AgentTaskPlan, node: AgentTaskNode) -> bool:
     if not marker.get("auto_approved"):
         return True
     # An auto-approved marker is only honoured for a plan whose approval explicitly
-    # opted into one automatic round. Hand-added rounds never carry auto_approved.
+    # opted into the bounded allowance. Hand-added rounds never carry auto_approved.
+    return _loop_is_opted_in(plan)
+
+
+def _loop_round_key(policy: dict[str, Any], round_number: int) -> tuple[str, str]:
+    """Return the immutable base key and the concrete node key for one loop round.
+
+    Round 1 is the topology's original ``review``/``revision``/``re_review`` nodes.
+    Later rounds are appended in the same order with ``-r2`` suffixes, so every audit,
+    revision and re-review stays a normal dependency-checked plan node.
+    """
+    review = str(policy["audit_node"])
+    revision = str(policy["revision_node"])
+    re_review = str(policy["re_review_node"])
+    if round_number == 1:
+        return review, revision, re_review
+    return f"{review}-r{round_number}", f"{revision}-r{round_number}", f"{re_review}-r{round_number}"
+
+
+def _loop_auto_target(db: Session, plan: AgentTaskPlan, template: WorkflowTemplate) -> int:
+    """Rounds the approving human opted into, always bounded by the template cap.
+
+    ``auto_revision_at`` is the approved snapshot. It must survive an in-pass
+    temporary transition to ``running``; using the current status as the opt-in
+    proof let a review gate consume the allowance and then start the revision in
+    the same pass, before the approval endpoint could commit.
+    """
+    policy = template.revision_policy
+    if not policy or "re_review_node" not in policy or not _loop_is_opted_in(plan):
+        return 0
+    return min(int(policy.get("auto_revision_rounds", 0)), int(policy["max_rounds"]))
+
+
+def _loop_is_opted_in(plan: AgentTaskPlan) -> bool:
     return plan.auto_revision_at is not None
 
 
-def _finish_loop_review(db: Session, plan: AgentTaskPlan, template: WorkflowTemplate) -> None:
-    """Pause after an audit unless this plan's single automatic round is pre-approved."""
+def _loop_nodes_for_round(db: Session, plan_id: uuid.UUID, policy: dict[str, Any], round_number: int):
+    nodes = plan_nodes(db, plan_id)
+    by_key = {n.key: n for n in nodes}
+    review_key, revision_key, re_review_key = _loop_round_key(policy, round_number)
+    return by_key.get(review_key), by_key.get(revision_key), by_key.get(re_review_key)
+
+
+def _loop_audit_phase(
+    review: AgentTaskNode | None,
+    re_review: AgentTaskNode | None,
+) -> str:
+    """Which audit gate is current after an audit finished.
+
+    Every loop round starts with a review node, then revision, then re-review. A
+    successful ``review`` opens a human revision decision unless auto-approval was
+    opted in; a successful ``re_review`` ends the round. Within one round the
+    re-review is always the later audit, so it must take precedence over the
+    already-successful review. Checking review first misclassified every finished
+    re-review as an initial review and skipped the round-2 continuation gate.
+    """
+    if re_review is not None and re_review.status == "succeeded":
+        return "re_review"
+    if review is not None and review.status == "succeeded":
+        return "review"
+    return "pending"
+
+
+def loop_audit_nodes(policy: dict[str, Any]) -> tuple[str | None, ...]:
+    return (policy.get("audit_node"), policy.get("re_review_node"))
+
+
+def _loop_last_round_number(db: Session, plan: AgentTaskPlan, policy: dict[str, Any]) -> int:
+    rounds = _revision_rounds(db, plan.id, str(policy["revision_node"]))
+    return max(1, len(rounds))
+
+
+def _current_loop_round_number(db: Session, plan: AgentTaskPlan, policy: dict[str, Any]) -> int:
+    """The round the frontier is working on, which may be one revision ahead.
+
+    Rounds count revisions that have left ``pending``. A later round is appended only
+    when its predecessor's re-review succeeds, so an existing later-round node is
+    authoritative. The highest ``loop_round`` metadata must not be used: round 1's
+    revision node is pre-created as a human gate and its metadata would otherwise
+    mask round 1's in-flight review.
+    """
+    for round_number in range(int(policy["max_rounds"]), 1, -1):
+        review, revision, re_review = _loop_nodes_for_round(db, plan.id, policy, round_number)
+        if any(n is not None and n.status != "succeeded" for n in (review, revision, re_review)):
+            return round_number
+    return 1
+
+
+def _latest_round_audit_verdict(db: Session, plan: AgentTaskPlan, policy: dict[str, Any], round_number: int) -> str | None:
+    """Verdict from the newest completed audit of one round, never an older round."""
+    from app.ai.schemas.agent_outputs import ScriptReviewDraft
+
+    node = _latest_succeeded_loop_audit(db, plan, policy, round_number)
+    if node is None or not node.output_json:
+        return None
+    try:
+        return str(ScriptReviewDraft.model_validate(node.output_json).model_dump().get("verdict"))
+    except Exception:
+        return None
+
+
+def _loop_round_result(db: Session, plan: AgentTaskPlan, policy: dict[str, Any], round_number: int) -> tuple[str | None, bool]:
+    """Return (verdict, complete) using only audits from the requested round."""
+    from app.ai.schemas.agent_outputs import ScriptReviewDraft
+
+    _, _, re_review_key = _loop_round_key(policy, round_number)
+    nodes = {n.key: n for n in plan_nodes(db, plan.id)}
+    audit = nodes.get(re_review_key)
+    if audit is None or audit.status != "succeeded" or not audit.output_json:
+        return None, False
+    try:
+        verdict = str(ScriptReviewDraft.model_validate(audit.output_json).model_dump().get("verdict"))
+    except Exception:
+        return None, True
+    return verdict, True
+
+
+def _result_requests_revision(verdict: str | None) -> bool:
+    return verdict in SCRIPT_REVIEW_VERDICTS and verdict != "pass"
+
+
+def _automatic_revision_allowed(db: Session, plan: AgentTaskPlan, template: WorkflowTemplate) -> bool:
+    """Budget check for the next automatic call; never create a task that the runner will reject."""
     policy = template.revision_policy
-    nodes = plan_nodes(db, plan.id)
-    re_review = next((n for n in nodes if n.key == policy.get("re_review_node")), None)
-    first_review = next((n for n in nodes if n.key == policy["audit_node"]), None)
-    revision = next((n for n in nodes if n.key == policy["revision_node"]), None)
-    first_done = first_review is not None and first_review.status == "succeeded"
-    re_review_done = re_review is not None and re_review.status == "succeeded"
-    # On both audits, human approval is the only way the next step may be created.
-    # The first audit pauses *before* the revision; re-review pauses after the round.
-    if not first_done and not re_review_done:
+    if not policy or not _loop_auto_target(db, plan, template):
+        return False
+    from app.domains.identity.ai_budget import evaluate
+    from app.domains.identity.models import Workspace
+
+    workspace = db.get(Workspace, plan.workspace_id)
+    if workspace is None:
+        return False
+    decision = evaluate(db, workspace, agent_key="script_writer")
+    return bool(decision.allowed)
+
+
+def _append_next_loop_round(
+    db: Session, plan: AgentTaskPlan, template: WorkflowTemplate, *, automatic: bool
+) -> list[AgentTaskNode]:
+    policy = template.revision_policy
+    round_number = len(_revision_rounds(db, plan.id, str(policy["revision_node"]))) + 1
+    if round_number > int(policy["max_rounds"]):
+        raise Conflict("已达到返修轮次上限")
+    review_key, revision_key, re_review_key = _loop_round_key(policy, round_number)
+    by_key = {n.key: n for n in plan_nodes(db, plan.id)}
+    if review_key in by_key or revision_key in by_key or re_review_key in by_key:
+        raise Conflict("该返修轮次已存在")
+    review_step = _step_in(template, str(policy["audit_node"]))
+    revision_step = _step_in(template, str(policy["revision_node"]))
+    re_review_step = _step_in(template, str(policy["re_review_node"]))
+    if review_step is None or revision_step is None or re_review_step is None:
+        raise Conflict("返修模板缺少本轮所需节点")
+    previous_review = next(
+        (n for n in reversed(plan_nodes(db, plan.id)) if _belongs_to_node(n.key, *loop_audit_nodes(policy))),
+        None,
+    )
+    if previous_review is None or previous_review.status != "succeeded":
+        raise Conflict("没有可用于下一轮返修的成功审核")
+    # The round that just finished must have produced a successful audit: its
+    # re-review for one-round loops, or either audit for the initial round.
+    previous_round = max(1, round_number - 1)
+    previous_review_key, _, previous_rereview_key = _loop_round_key(policy, previous_round)
+    audits = {n.key: n for n in plan_nodes(db, plan.id)}
+    previous_audits = [audits.get(previous_rereview_key), audits.get(previous_review_key)]
+    if previous_round > 1:
+        previous_audits = [audits.get(previous_rereview_key)]
+    if not any(n is not None and n.status == "succeeded" for n in previous_audits):
+        raise Conflict(f"第 {previous_round} 轮审核尚未成功，不能开始下一轮")
+    # The new round starts by auditing the exact draft produced by the previous
+    # revision, not by an untargeted review that would re-open the original script.
+    previous_revision_key = _loop_round_key(policy, round_number - 1)[1]
+    previous_revision = next(
+        (n for n in reversed(plan_nodes(db, plan.id)) if n.key == previous_revision_key and n.status == "succeeded"),
+        None,
+    )
+    if previous_revision is None:
+        raise Conflict("上一轮返修尚未成功，不能开始下一轮审核")
+    review_node = AgentTaskNode(
+        workspace_id=plan.workspace_id,
+        plan_id=plan.id,
+        key=review_key,
+        label=f"{review_step.label}（第 {round_number} 轮审核）",
+        agent_key=review_step.agent_key,
+        task_type=review_step.task_type,
+        # Open the next round from the previous round's re-review. Depending on its
+        # revision would let round 2 start before round 1's evidence was judged.
+        depends_on=[previous_rereview_key],
+        sort_order=max((n.sort_order for n in by_key.values()), default=-1) + 1,
+        status="pending",
+        metadata_json={"loop_round": round_number, "automatic": automatic, "role": "audit"},
+    )
+    revision_metadata: dict[str, Any] = {"loop_round": round_number, "automatic": automatic}
+    if automatic:
+        revision_metadata.update(
+            {
+                "approved_by": str(plan.approved_by) if plan.approved_by else None,
+                "approved_at": datetime.now(UTC).isoformat(),
+                "auto_approved": True,
+            }
+        )
+    revision_node = AgentTaskNode(
+        workspace_id=plan.workspace_id,
+        plan_id=plan.id,
+        key=revision_key,
+        label=f"{revision_step.label}（第 {round_number} 轮，需人工决定）",
+        agent_key=revision_step.agent_key,
+        task_type=revision_step.task_type,
+        depends_on=[review_node.key],
+        sort_order=review_node.sort_order + 1,
+        status="pending",
+        metadata_json=revision_metadata,
+    )
+    re_review_node = AgentTaskNode(
+        workspace_id=plan.workspace_id,
+        plan_id=plan.id,
+        key=re_review_key,
+        label=f"{re_review_step.label}（第 {round_number} 轮复查）",
+        agent_key=re_review_step.agent_key,
+        task_type=re_review_step.task_type,
+        depends_on=[revision_node.key],
+        sort_order=revision_node.sort_order + 1,
+        status="pending",
+        metadata_json={"loop_round": round_number, "automatic": automatic, "role": "re_review"},
+    )
+    db.add_all([review_node, revision_node, re_review_node])
+    db.commit()
+    return [review_node, revision_node, re_review_node]
+
+
+def _start_pending_loop_revisions(db: Session, plan: AgentTaskPlan) -> None:
+    """Bind the newest successful audit to exactly one pending, opted-in revision.
+
+    The approval marker may have been written while the review was still running.
+    Starting the revision in the same pass that consumes a review would bypass the
+    explicit pause/pass/budget gate, so instead the gate re-enters ``advance`` and the
+    revision is claimed here only when it is the current round's sole next step.
+    """
+    template = _plan_template(db, plan)
+    policy = template.revision_policy
+    if not policy or "re_review_node" not in policy or not _loop_is_opted_in(plan):
         return
-    relevant = re_review if re_review_done else first_review
-    # An audit may finish in the same call as the revision it belongs to. Wait for
-    # re-review (and never auto-revise a second time); a pause before the human
-    # revision is valid only while that node has no approval marker.
-    if not re_review_done and revision is not None and _revision_is_approved(plan, revision):
+    round_number = _current_loop_round_number(db, plan, policy)
+    review, revision, re_review = _loop_nodes_for_round(db, plan.id, policy, round_number)
+    if review is None or review.status != "succeeded" or revision is None or revision.status != "pending":
         return
-    if plan.status != "running":
+    if re_review is not None and re_review.status not in ("pending", "succeeded"):
         return
-    # ``paused`` is deliberately non-terminal: approving the revision resumes this plan.
-    # Reusing ``succeeded`` would make the human gate impossible to leave.
+    if not _revision_is_approved(plan, revision):
+        return
+    verdict, _ = _loop_round_result(db, plan, policy, round_number)
+    if verdict is None:
+        verdict = _loop_last_verdict(db, plan, policy)
+    if not _result_requests_revision(verdict):
+        return
+    if not _automatic_revision_allowed(db, plan, template):
+        _pause_loop_for_budget(db, plan, review)
+        return
+    _append_automatic_approval(db, plan, revision, round_number)
+
+
+def _append_automatic_approval(db: Session, plan: AgentTaskPlan, revision: AgentTaskNode, round_number: int) -> None:
+    stamped = db.execute(
+        update(AgentTaskNode)
+        .where(AgentTaskNode.id == revision.id, AgentTaskNode.status == "pending")
+        .values(
+            metadata_json={
+                **dict(revision.metadata_json or {}),
+                "approved_by": str(plan.approved_by or plan.created_by),
+                "approved_at": datetime.now(UTC).isoformat(),
+                "auto_round_started": True,
+            }
+        )
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    if stamped:
+        audit.record(
+            db,
+            workspace_id=plan.workspace_id,
+            action="plan.loop.automatic_approved",
+            entity_type="agent_task_plan",
+            entity_id=plan.id,
+            actor_user_id=None,
+            metadata={"node": revision.key, "round": round_number, "bounded_loop": True},
+        )
+    db.commit()
+    db.expire_all()
+
+
+def _pause_loop_for_budget(db: Session, plan: AgentTaskPlan, review: AgentTaskNode) -> None:
+    """Stop before an approved automatic round when the workspace budget cannot cover it."""
+    reason = "预算或模型价格无法核实，未创建下一轮自动返修"
     plan.status = "paused"
     plan.finished_at = None
-    plan.summary = "返修循环停在人工决定点；未自动批准或发布"
-    plan.conflicts = [
-        {
-            "type": "human_decision_required" if _loop_last_verdict(db, plan, policy) == "revise" else "loop_round_complete",
-            "step": relevant.key,
-            "reason": "审核结论需人工确认后决定是否返修或另建计划",
-        }
-    ]
+    plan.summary = "自动返修因预算闸门停止；需要人工决定后续动作"
+    plan.conflicts = [{"type": "automatic_revision_stopped", "step": review.key, "reason": reason}]
+    audit.record(
+        db,
+        workspace_id=plan.workspace_id,
+        action="plan.loop.automatic_stopped",
+        entity_type="agent_task_plan",
+        entity_id=plan.id,
+        actor_user_id=None,
+        metadata={"stop_reason": "budget", "node": review.key},
+    )
+    db.commit()
+
+
+def _finish_loop_review(db: Session, plan: AgentTaskPlan, template: WorkflowTemplate) -> None:
+    """Pause after every audit, or continue only inside the approved automatic bound.
+
+    A re-review with ``revise`` may open another round only while the plan's opt-in
+    allowance has not been consumed. Otherwise it stops at a human spot-check; this
+    function never approves or publishes content and never creates an unbounded loop.
+    """
+    policy = template.revision_policy
+    round_number = _current_loop_round_number(db, plan, policy)
+    review, revision, re_review = _loop_nodes_for_round(db, plan.id, policy, round_number)
+    audit_phase = _loop_audit_phase(review, re_review)
+    if audit_phase == "pending":
+        return
+    relevant = review if audit_phase == "review" else re_review
+    if revision is None:
+        return
+    if audit_phase == "review" and re_review is not None and re_review.status == "succeeded":
+        # Once the later audit exists, a later review callback must not resurrect the
+        # earlier decision point. Re-read the completed round from its re-review.
+        audit_phase = "re_review"
+        relevant = re_review
+    if audit_phase == "review":
+        rounds_used = len(_revision_rounds(db, plan.id, str(policy["revision_node"])))
+        # A round opened by a human is already approved, but its revision has not
+        # started yet. The review callback must not stop at that fresh gate; it has
+        # to let ``advance`` start and finish the final round before the human
+        # spot-check. This covers both a manual second round and an automatic round
+        # opened after a manual first round (``approved_by`` is present there too).
+        human_opened = (
+            round_number > 1
+            and revision.status == "pending"
+            and bool((revision.metadata_json or {}).get("approved_by"))
+        )
+        if revision.status != "pending" and not human_opened:
+            # A queued/running revision means the current audit has already been
+            # consumed. Only a successful re-review may decide the next round.
+            return
+        if not human_opened and not _revision_is_approved(plan, revision):
+            if plan.status != "running":
+                return
+            plan.status = "paused"
+            plan.finished_at = None
+            verdict = _latest_round_audit_verdict(db, plan, policy, round_number)
+            stop_reason = "审核要求修改；需人工决定是否返修" if verdict == "revise" else "本轮审核已完成；继续返修需人工另建计划"
+            plan.summary = f"返修循环停在人工决定点；{stop_reason}；未自动批准或发布"
+            plan.conflicts = [{"type": "human_decision_required", "step": relevant.key, "reason": stop_reason}]
+            audit.record(
+                db,
+                workspace_id=plan.workspace_id,
+                action="plan.loop.paused",
+                entity_type="agent_task_plan",
+                entity_id=plan.id,
+                actor_user_id=None,
+                metadata={
+                    "node": relevant.key,
+                    "verdict": verdict,
+                    "round": round_number,
+                    "rounds_used": rounds_used,
+                    "max_rounds": int(policy["max_rounds"]),
+                    "stop_reason": stop_reason,
+                },
+            )
+            db.commit()
+            return
+        return
+    # ``re_review`` finished: only a revise/block verdict may spend one more round,
+    # and only if the human's opt-in allowance has not been exhausted.
+    if plan.status != "running":
+        return
+    # The allowance is consumed by actual revision rows, never by the audit attempt.
+    # The r2 revision is pending at this point, so the next decision is round 2.
+    rounds_used = len(_revision_rounds(db, plan.id, str(policy["revision_node"])))
+    verdict, complete = _loop_round_result(db, plan, policy, round_number)
+    if not complete:
+        plan.status = "paused"
+        plan.finished_at = None
+        stop_reason = "复查结论缺失或无法解析；已 fail-closed 停在人工端点"
+        plan.summary = f"返修循环停在人工决定点；{stop_reason}；未自动批准或发布"
+        plan.conflicts = [{"type": "audit_evidence_missing", "step": relevant.key, "reason": stop_reason}]
+        audit.record(
+            db,
+            workspace_id=plan.workspace_id,
+            action="plan.loop.paused",
+            entity_type="agent_task_plan",
+            entity_id=plan.id,
+            actor_user_id=None,
+            metadata={"node": relevant.key, "verdict": verdict, "round": round_number, "stop_reason": stop_reason},
+        )
+        db.commit()
+        return
+    auto_target = _loop_auto_target(db, plan, template)
+    if _result_requests_revision(verdict) and rounds_used < auto_target and _automatic_revision_allowed(db, plan, template):
+        _append_next_loop_round(db, plan, template, automatic=True)
+        audit.record(
+            db,
+            workspace_id=plan.workspace_id,
+            action="plan.loop.automatic_revision",
+            entity_type="agent_task_plan",
+            entity_id=plan.id,
+            actor_user_id=None,
+            metadata={
+                "from_node": relevant.key,
+                "round": rounds_used + 1,
+                "max_rounds": int(policy["max_rounds"]),
+                "verdict": verdict,
+            },
+        )
+        # Keep the plan running so the caller's bounded advance loop can execute
+        # the new round. Stopping here leaves the new review queued and the plan
+        # paused, which requires an unrelated later request to resume it. The final
+        # re-review still pauses explicitly; ``_roll_up`` must never claim success.
+        return
+    if (
+        _result_requests_revision(verdict)
+        and rounds_used < auto_target
+        and not _automatic_revision_allowed(db, plan, template)
+        and _loop_is_opted_in(plan)
+    ):
+        # The plan was approved with an automation allowance, but the workspace
+        # budget or pricing changed before the next call. Stop automatically.
+        _pause_loop_for_budget(db, plan, relevant)
+        return
+    plan.status = "paused"
+    plan.finished_at = None
+    if rounds_used >= int(policy["max_rounds"]):
+        stop_reason = f"已完成 {rounds_used} / {policy['max_rounds']} 轮，达到人工终点"
+    elif auto_target and _result_requests_revision(verdict):
+        stop_reason = "自动返修尚未用尽，等待下一轮复查"
+    elif auto_target:
+        stop_reason = "自动返修已完成，等待人工抽查"
+    else:
+        stop_reason = "等待人工决定是否继续返修"
+    plan.summary = f"返修循环停在人工决定点；{stop_reason}；未自动批准或发布"
+    plan.conflicts = [{"type": "human_decision_required", "step": relevant.key, "reason": stop_reason}]
     audit.record(
         db,
         workspace_id=plan.workspace_id,
@@ -889,9 +1346,16 @@ def _finish_loop_review(db: Session, plan: AgentTaskPlan, template: WorkflowTemp
         entity_type="agent_task_plan",
         entity_id=plan.id,
         actor_user_id=None,
-        metadata={"node": relevant.key, "verdict": _loop_last_verdict(db, plan, policy), "round": 1},
+        metadata={
+            "node": relevant.key,
+            "verdict": verdict,
+            "round": rounds_used,
+            "max_rounds": int(policy["max_rounds"]),
+            "stop_reason": stop_reason,
+        },
     )
     db.commit()
+    db.scalar(select(AgentTaskPlan).where(AgentTaskPlan.id == plan.id).execution_options(populate_existing=True))
 
 
 def plan_revision_suggestion(db: Session, workspace_id: uuid.UUID, plan_id: uuid.UUID) -> dict[str, Any] | None:
@@ -916,7 +1380,17 @@ def plan_revision_suggestion(db: Session, workspace_id: uuid.UUID, plan_id: uuid
     max_rounds = int(policy["max_rounds"])
     can_revise = plan.status in ("succeeded", "paused") and verdict == "revise" and len(rounds) < max_rounds
     if loop:
-        can_revise = can_revise and bool(loop_state and loop_state["awaiting_decision"]) and not rounds
+        # A loop only advances through an explicit decision: either the pre-created
+        # revision gate, or a measured stop before the hard cap that a human may
+        # explicitly extend by one final round. Automatic rounds are never offered.
+        can_revise = bool(
+            can_revise
+            and loop_state
+            and (
+                loop_state["awaiting_decision"]
+                or (loop_state["stage"] == "human_spot_check" and loop_state["round"] < max_rounds)
+            )
+        )
     content_id = _content_id_from(plan.objective)
     content_status: str | None = None
     if content_id:
@@ -946,6 +1420,15 @@ def plan_revision_suggestion(db: Session, workspace_id: uuid.UUID, plan_id: uuid
         reason = f"已达到 {max_rounds} 轮人工返修上限"
     if loop and loop_state and loop_state["stage"] == "awaiting_next_cycle":
         reason = "本轮返修与复查已完成；继续返修需人工另建计划"
+    elif loop and loop_state and loop_state["stage"] == "human_spot_check":
+        reason = str(loop_state.get("stop_reason") or "自动返修已停止，需要人工抽查")
+    if loop and can_revise:
+        # Keep a measured stop's human-readable reason. A manual extension from a
+        # non-opted-in plan has auto_target == 0, which is not an exhausted
+        # automatic allowance and must not replace the 1 / 2 stop reason.
+        auto_target = _loop_auto_target(db, plan, template)
+        if auto_target and len(rounds) >= auto_target:
+            reason = "自动返修额度已用完；剩余轮次必须由人工批准"
     return {
         "eligible": can_revise,
         "verdict": verdict,
@@ -961,6 +1444,36 @@ def plan_revision_suggestion(db: Session, workspace_id: uuid.UUID, plan_id: uuid
     }
 
 
+def _claim_loop_revision(db: Session, plan: AgentTaskPlan, user_id: uuid.UUID, node: AgentTaskNode) -> None:
+    rowcount = db.execute(
+        update(AgentTaskNode)
+        .where(AgentTaskNode.id == node.id, AgentTaskNode.status == "pending")
+        .values(
+            metadata_json={
+                **dict(node.metadata_json or {}),
+                "approved_by": str(user_id),
+                "approved_at": datetime.now(UTC).isoformat(),
+            }
+        )
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    if not rowcount:
+        db.rollback()
+        raise Conflict("返修节点状态已变化，请刷新后重试")
+    claimed = db.execute(
+        update(AgentTaskPlan)
+        .where(
+            AgentTaskPlan.id == plan.id,
+            AgentTaskPlan.workspace_id == plan.workspace_id,
+            AgentTaskPlan.status.in_(("paused", "succeeded")),
+        )
+        .values(status="running", finished_at=None, last_progress_at=datetime.now(UTC))
+    ).rowcount
+    if not claimed:
+        db.rollback()
+        raise Conflict("计划状态已变化，请刷新后重试")
+
+
 def create_revision(
     db: Session,
     *,
@@ -969,13 +1482,13 @@ def create_revision(
     user_id: uuid.UUID,
     note: str | None = None,
 ) -> str:
-    """Human-approved revision: append exactly one auditable node, then execute normally.
+    """Human-approved revision: advance exactly one auditable round, then execute.
 
-    For a bounded loop template the first round is already part of the immutable
-    topology; this call only records the human decision and advances that node.
-    The plan objective is never rewritten, and no model is called here for audit or
-    revision. Approval of a revision is this API call; the resulting node still runs
-    as a normal plan node and only produces a new draft version.
+    A loop opens with the original ``review`` node. If its first verdict asks for a
+    revision, the human approves the pre-created ``revision`` node. If the first
+    re-review still asks for changes and no automatic allowance remains, a later
+    manual approval appends a new bounded round (``review-r2``, ``revision-r2``,
+    ``re_review-r2``). No model call, approval or publication happens in this call.
     """
     plan = get_plan(db, workspace_id, plan_id)
     template = _plan_template(db, plan)
@@ -999,39 +1512,29 @@ def create_revision(
     if template_step is None:
         raise Conflict("返修节点未在模板中登记")
     if is_loop:
-        loop_node = next((n for n in plan_nodes(db, plan.id) if n.key == revision_key), None)
+        if round_number > int(policy["max_rounds"]):
+            raise Conflict(f"已达到 {policy['max_rounds']} 轮返修上限")
+        if round_number > 1:
+            _append_next_loop_round(db, plan, template, automatic=False)
+            # Appending the round expired every identity in this session. Refresh the
+            # plan as well, otherwise the claim below sees a stale ``rounds_used=1``
+            # snapshot and leaves the newly appended revision gate unclaimed.
+            db.refresh(plan)
+        _, loop_node, _ = _loop_nodes_for_round(db, plan.id, policy, round_number)
+        if loop_node is not None:
+            # The UPDATE-free claim below must see the new dependency and status.
+            db.refresh(loop_node)
         if loop_node is None or loop_node.status != "pending":
-            raise Conflict("循环返修节点当前不可推进")
-        audit_node = next((n for n in plan_nodes(db, plan.id) if n.key == policy["audit_node"]), None)
-        if audit_node is None:
-            raise Conflict("返修计划缺少审核节点")
-        rowcount = db.execute(
-            update(AgentTaskNode)
-            .where(AgentTaskNode.id == loop_node.id, AgentTaskNode.status == "pending")
-            .values(
-                metadata_json={
-                    **dict(loop_node.metadata_json or {}),
-                    "approved_by": str(user_id),
-                    "approved_at": datetime.now(UTC).isoformat(),
-                }
-            )
-            .execution_options(synchronize_session=False)
-        ).rowcount
-        if not rowcount:
-            db.rollback()
-            raise Conflict("返修节点状态已变化，请刷新后重试")
-        update_plan = (
-            update(AgentTaskPlan)
-            .where(
-                AgentTaskPlan.id == plan.id,
-                AgentTaskPlan.workspace_id == workspace_id,
-                AgentTaskPlan.status.in_(("paused", "succeeded")),
-            )
-            .values(status="running", finished_at=None, last_progress_at=datetime.now(UTC))
-        )
-        if not db.execute(update_plan).rowcount:
-            db.rollback()
-            raise Conflict("计划状态已变化，请刷新后重试")
+            raise Conflict("返修节点当前不可推进")
+        _claim_loop_revision(db, plan, user_id, loop_node)
+        # ``_claim_loop_revision`` writes the approval as a conditional UPDATE, which
+        # leaves this ORM identity stale. Reload it before any follow-up write, or the
+        # later note assignment would overwrite the approval marker and the completed
+        # review callback would treat the final round as an unapproved gate.
+        db.refresh(loop_node)
+        if round_number > 1:
+            # The round already exists; annotate it without destroying approval data.
+            loop_node.metadata_json = {**dict(loop_node.metadata_json or {}), "human_requested_note": note}
         audit.record(
             db,
             workspace_id=workspace_id,
@@ -1092,14 +1595,25 @@ def create_revision(
 
 
 def get_plan(db: Session, workspace_id: uuid.UUID, plan_id: uuid.UUID) -> AgentTaskPlan:
-    plan = db.scalar(select(AgentTaskPlan).where(AgentTaskPlan.id == plan_id, AgentTaskPlan.workspace_id == workspace_id))
+    plan = db.scalar(
+        select(AgentTaskPlan)
+        .where(AgentTaskPlan.id == plan_id, AgentTaskPlan.workspace_id == workspace_id)
+        .execution_options(populate_existing=True)
+    )
     if plan is None:
         raise NotFound("任务计划不存在")
     return plan
 
 
 def plan_nodes(db: Session, plan_id: uuid.UUID) -> list[AgentTaskNode]:
-    return list(db.scalars(select(AgentTaskNode).where(AgentTaskNode.plan_id == plan_id).order_by(AgentTaskNode.sort_order)))
+    return list(
+        db.scalars(
+            select(AgentTaskNode)
+            .where(AgentTaskNode.plan_id == plan_id)
+            .order_by(AgentTaskNode.sort_order)
+            .execution_options(populate_existing=True)
+        )
+    )
 
 
 def create_plan(
@@ -1149,7 +1663,7 @@ def create_plan(
                 source="review_submission",
             )
             objective = f"{objective}\n审核版本ID：{before.id}"
-    auto_revision = auto_revision_at if template.revision_policy.get("auto_revision_rounds") == 1 else None
+    auto_revision = auto_revision_at if template.revision_policy.get("auto_revision_rounds") in (1, 2) else None
     plan = AgentTaskPlan(
         workspace_id=workspace_id,
         project_id=project_id,
@@ -1161,9 +1675,7 @@ def create_plan(
         status="awaiting_approval",
         auto_revision_at=auto_revision,
         auto_revision_estimate=(
-            decimal.Decimal(auto_revision_estimate)
-            if auto_revision is not None and auto_revision_estimate is not None
-            else None
+            decimal.Decimal(auto_revision_estimate) if auto_revision is not None and auto_revision_estimate is not None else None
         ),
         created_by=user_id,
     )
@@ -1245,10 +1757,7 @@ def approve_plan(
             # Fresh server timestamp is the proof of approval for this exact draft.
             auto_revision_at=(
                 datetime.now(UTC)
-                if db.scalar(
-                    select(AgentTaskPlan.auto_revision_at).where(AgentTaskPlan.id == plan.id)
-                )
-                is not None
+                if db.scalar(select(AgentTaskPlan.auto_revision_at).where(AgentTaskPlan.id == plan.id)) is not None
                 else None
             ),
         )
@@ -1258,15 +1767,10 @@ def approve_plan(
         fresh = get_plan(db, workspace_id, plan_id)
         raise Conflict("计划当前不需要批准", details={"status": fresh.status})
     db.refresh(plan)
-    plan.status = "running"
-    plan.approved_at = datetime.now(UTC)
-    plan.approved_by = user_id
-    plan.last_progress_at = datetime.now(UTC)
-    if plan.auto_revision_at is not None:
-        plan.auto_revision_at = datetime.now(UTC)
-        # The budget was checked once when the proposal (plan draft) was created.
-        # Approval proves a human accepted that estimate and this exact draft; it
-        # never silently widens the allowance.
+    # Do not rewrite the approval timestamps with a second, later clock sample. The
+    # conditional UPDATE above is the single approval CAS; its timestamp is the
+    # immutable proof that the approved plan may spend its automatic allowance.
+    db.expire(plan)
     for req in _pending_approvals(db, plan_id):
         if req.approval_type == "plan_approval":
             req.status = "approved"
@@ -1327,8 +1831,9 @@ def _ready_nodes(db: Session, plan: AgentTaskPlan, template: WorkflowTemplate | 
             continue
         # A bounded loop's revision is a human decision, not ordinary DAG readiness.
         # Without the approval marker it must remain pending even when audit succeeds.
-        if loop_revision and node.key == policy["revision_node"] and not _revision_is_approved(plan, node):
-            continue
+        if loop_revision and _belongs_to_node(node.key, str(policy["revision_node"])):
+            if not _revision_is_approved(plan, node):
+                continue
         deps = [by_key[d] for d in node.depends_on if d in by_key]
         if all(d.status in TERMINAL_NODE for d in deps):
             ready.append(node)
@@ -1428,6 +1933,8 @@ def advance(db: Session, *, workspace_id: uuid.UUID, plan_id: uuid.UUID) -> Agen
     for _round in range(MAX_ROUNDS):  # bounded: no infinite loops even if a bug exists
         db.expire_all()
         plan = get_plan(db, workspace_id, plan_id)
+        if plan.status == "running":
+            _start_pending_loop_revisions(db, plan)
         plan.last_progress_at = datetime.now(UTC)
         if plan.status in ("cancelled", "succeeded", "failed"):
             return plan
@@ -1459,11 +1966,28 @@ def advance(db: Session, *, workspace_id: uuid.UUID, plan_id: uuid.UUID) -> Agen
         nodes = plan_nodes(db, plan_id)
         by_key = {n.key: n for n in nodes}
         for node in ready:
-            _run_node(db, plan, node, by_key)
+            # Inline execution re-enters ``advance`` from a second session. A sibling
+            # in this ready frontier may already have finished while a nested pass
+            # ran its dependents. Re-read it before dispatch; never set a completed
+            # node back to queued or dispatch the same task twice.
+            current = db.get(AgentTaskNode, node.id)
+            if current is None or current.status != "pending":
+                continue
+            by_key = {n.key: n for n in plan_nodes(db, plan_id)}
+            _run_node(db, plan, current, by_key)
+        # Inline execution re-enters ``advance`` from a second session after each
+        # task. Re-read before another pass so a newly appended round or a pause is
+        # observed instead of being overwritten by this caller's stale objects.
+        plan = get_plan(db, workspace_id, plan_id)
         paused = pause_at_review_gate()
         if paused is not None:
             return paused
-    return _roll_up(db, get_plan(db, workspace_id, plan_id))
+    # Inline execution commits from a second session. Expire this request's identity
+    # map before the final read so a finished node is never returned as queued.
+    db.expire_all()
+    result = _roll_up(db, get_plan(db, workspace_id, plan_id))
+    db.expire_all()
+    return result
 
 
 MAX_ROUNDS = 20
@@ -1474,7 +1998,7 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
     from app.domains.ai_runtime import service as ai_service
 
     template = _plan_template(db, plan)
-    template_step = _step_in(template, node.key)
+    template_step = _step_for_node_key(template, node.key)
     gaps = unavailable_tools(get_agent(node.agent_key))
     if gaps:
         # A step that requires a tool we do not have is *skipped with a reason*,
@@ -1545,8 +2069,12 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
         content = content_service.get_content(db, plan.workspace_id, uuid.UUID(content_id)) if content_id else None
         version = content_service.current_version(db, content) if content else None
         requested_version_id: str | None = None
-        if template is not None and template.revision_policy and node.key == template.revision_policy.get("re_review_node"):
-            requested_version_id = _loop_re_review_version(db, plan, template)
+        if (
+            template is not None
+            and template.revision_policy
+            and _belongs_to_node(node.key, template.revision_policy.get("re_review_node"))
+        ):
+            requested_version_id = _loop_re_review_version(db, plan, template, node.key)
             if requested_version_id is None:
                 node.status = "failed"
                 node.error_message = "复查计划缺少本轮返修产出的草稿版本"
@@ -1567,7 +2095,9 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
             node.finished_at = datetime.now(UTC)
             db.commit()
             return
-        if requested_version_id and node.key not in ((template.revision_policy or {}).get("re_review_node"),):
+        if requested_version_id and not (
+            template.revision_policy and _belongs_to_node(node.key, template.revision_policy.get("re_review_node"))
+        ):
             version = content_service.get_version(db, plan.workspace_id, content.id, uuid.UUID(requested_version_id))
         task_input["content_id"] = content_id
         task_input["version_id"] = str(version.id)
@@ -1700,11 +2230,26 @@ def _belongs_to_node(key: str, *bases: str | None) -> bool:
     return any(base is not None and (key == base or key.startswith(f"{base}-r")) for base in bases)
 
 
-def _audited_version_id(db: Session, plan: AgentTaskPlan, policy: dict[str, Any]) -> uuid.UUID | None:
-    """Return the version inspected by the newest successful audit node."""
+def _audited_version_id(
+    db: Session, plan: AgentTaskPlan, policy: dict[str, Any], round_number: int | None = None
+) -> uuid.UUID | None:
+    """Return the version inspected by the newest successful audit node.
+
+    When ``round_number`` is supplied, only that round's real review or re-review
+    nodes are eligible; the original round-1 suffix-less keys must not masquerade as
+    round 2 when a stale plan contains both.
+    """
     from app.domains.ai_runtime.models import AgentTask
 
-    audits = [n for n in plan_nodes(db, plan.id) if _belongs_to_node(n.key, policy["audit_node"])]
+    bases = [policy["audit_node"], policy.get("re_review_node")]
+    if round_number is not None:
+        audits = [
+            n
+            for n in plan_nodes(db, plan.id)
+            if any(n.key == (base if round_number == 1 else f"{base}-r{round_number}") for base in bases if base is not None)
+        ]
+    else:
+        audits = [n for n in plan_nodes(db, plan.id) if _belongs_to_node(n.key, *bases)]
     for node in reversed(audits):
         if node.status != "succeeded" or node.task_id is None:
             continue
@@ -1749,21 +2294,44 @@ def _attach_revision_context(
     # Inject only server-side audit evidence. The objective stays immutable; its
     # content_id is the authoritative target for this plan.
     policy = template.revision_policy
-    audit, error = _audit_for_revision(db, plan, policy)
-    if audit is None:
-        raise Conflict(error or "返修计划缺少审核记录")
-    rounds = _revision_rounds(db, plan.id, str(policy["revision_node"]))
     try:
         round_number = int(node.key.split("-r", 1)[1]) if "-r" in node.key else 1
     except ValueError:
         round_number = 1
+    # Historical plans pause after first review, then after re-review. A later
+    # round's revision must read that round's preceding audit (-rN), not a stale
+    # earlier verdict or another plan's evidence.
+    audit_keys = [str(policy["audit_node"])]
+    if round_number > 1:
+        audit_keys = [f"{policy['audit_node']}-r{round_number}", f"{policy['audit_node']}-r{round_number - 1}"]
+    audit = None
+    for audit_key in audit_keys:
+        audit = next(
+            (
+                n.output_json
+                for n in reversed(plan_nodes(db, plan.id))
+                if n.key == audit_key and n.status == "succeeded" and n.output_json
+            ),
+            None,
+        )
+        if audit:
+            break
+    if audit is None:
+        raise Conflict("返修计划缺少本轮可用的审核记录")
+    rounds = _revision_rounds(db, plan.id, str(policy["revision_node"]))
     content_id = task_input.get("content_id")
     if content_id:
         from app.domains.content import service as content_service
 
-        version = content_service.current_version(
-            db, content_service.get_content(db, plan.workspace_id, uuid.UUID(str(content_id)))
-        )
+        content = content_service.get_content(db, plan.workspace_id, uuid.UUID(str(content_id)))
+        version = content_service.current_version(db, content)
+        if round_number > 1:
+            # Round 2 must edit the draft audited by review-r2, not whatever is
+            # current if a human changed the content between the pause and approval.
+            audited_version_id = _audited_version_id(db, plan, policy, round_number)
+            if audited_version_id is None:
+                raise Conflict("本轮审核证据缺少可返修的脚本版本")
+            version = content_service.get_version(db, plan.workspace_id, content.id, audited_version_id)
         if version is not None:
             task_input["_original_script"] = version.content_json
     task_input["action"] = "rewrite_section"
@@ -1781,13 +2349,23 @@ def _attach_revision_context(
         task_input["previous_revision_node"] = rounds[-1].key
 
 
-def _loop_re_review_version(db: Session, plan: AgentTaskPlan, template: WorkflowTemplate) -> str | None:
-    """Bind re-review to the new draft persisted by the approved revision node."""
+def _loop_re_review_version(
+    db: Session, plan: AgentTaskPlan, template: WorkflowTemplate, node_key: str | None = None
+) -> str | None:
+    """Bind a re-review to the new draft persisted by *its own* revision node."""
     from app.domains.content.models import Content, ContentVersion
     from app.domains.insights.models import Review
 
     policy = template.revision_policy
     revision_key = str(policy["revision_node"])
+    round_number = 1
+    if node_key and "-r" in node_key:
+        try:
+            round_number = int(node_key.split("-r", 1)[1])
+        except ValueError:
+            return None
+    if round_number > 1:
+        revision_key = f"{revision_key}-r{round_number}"
     revision = next((n for n in plan_nodes(db, plan.id) if n.key == revision_key), None)
     if revision is None or revision.status != "succeeded" or revision.task_id is None:
         return None
@@ -1826,6 +2404,22 @@ def _step_in(template: WorkflowTemplate, step_key: str) -> StepTemplate | None:
     for s in template.steps:
         if s.key == step_key:
             return s
+    return None
+
+
+def _step_for_node_key(template: WorkflowTemplate, node_key: str) -> StepTemplate | None:
+    """Resolve a loop node such as ``review-r2`` back to its template step.
+
+    Later loop rounds are ordinary dependency-checked nodes, but they deliberately
+    reuse the base step's agent, task type and flags. Without this mapping the
+    completion hook cannot absorb their result and the plan remains ``running``.
+    """
+    step = _step_in(template, node_key)
+    if step is not None:
+        return step
+    base_key, separator, suffix = node_key.rpartition("-r")
+    if separator and suffix.isdigit():
+        return _step_in(template, base_key)
     return None
 
 
@@ -1929,19 +2523,31 @@ def on_task_finished(db: Session, *, task_id: uuid.UUID) -> None:
     task = db.get(AgentTask, task_id)
     if plan is None or task is None:
         return
-    template_step = _step_in(_plan_template(db, plan), node.key)
+    template = _plan_template(db, plan)
+    template_step = _step_for_node_key(template, node.key)
     if template_step is None:
         return
     _absorb_task_result(db, plan, node, task, optional=template_step.optional)
-    template = _plan_template(db, plan)
+    # Inline execution commits from a second session. Refresh this request's view
+    # after the hook's write so the final plan detail never returns a stale node
+    # snapshot (for example a just-succeeded node still shown as queued).
+    # Keep the absorbed status in this hook session; a rollback/expire here would
+    # discard the completion row and let a stale sibling frontier re-dispatch it.
+    plan = get_plan(db, plan.workspace_id, plan.id)
+    db.refresh(node)
     loop_keys = (
         {template.revision_policy.get("audit_node"), template.revision_policy.get("re_review_node")}
         if template.revision_policy
         else set()
     )
-    if node.key in loop_keys:
+    # Round 2+ nodes are ``review-r2`` / ``re_review-r2``. An equality check would
+    # silently skip their gate and let advance() roll the whole plan to succeeded.
+    if _belongs_to_node(node.key, *loop_keys):
+        # A bulk approval may have advanced this session's identity after its expiry
+        # scope; refresh again after absorbing the audit result.
+        db.refresh(node)
+        db.refresh(plan)
         _finish_loop_review(db, plan, template)
-        plan = get_plan(db, plan.workspace_id, plan.id)
-        if plan.status != "running":
-            return
+        db.commit()
+        return
     advance(db, workspace_id=plan.workspace_id, plan_id=plan.id)

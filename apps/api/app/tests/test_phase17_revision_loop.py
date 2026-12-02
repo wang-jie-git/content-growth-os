@@ -78,8 +78,8 @@ def test_initial_audit_pauses_before_any_revision(content_ctx, monkeypatch: pyte
     assert suggestion["loop"] == {
         "enabled": True,
         "stage": "revision_decision",
-        "round": 0,
-        "max_rounds": 1,
+        "round": 1,
+        "max_rounds": 2,
         "awaiting_decision": True,
         "last_verdict": "revise",
         "automatic_revision": False,
@@ -115,18 +115,18 @@ def test_approved_revision_creates_new_draft_and_reviews_exactly_it(
     assert nodes["revision"]["status"] == "succeeded"
     assert nodes["re_review"]["status"] == "succeeded"
     assert out["plan"]["status"] == "paused"
-    assert out["revision_suggestion"]["eligible"] is False
+    assert out["revision_suggestion"]["eligible"] is True
     assert out["revision_suggestion"]["rounds_used"] == 1
-    assert out["revision_suggestion"]["loop"]["stage"] == "awaiting_next_cycle"
+    assert out["revision_suggestion"]["loop"]["stage"] == "human_spot_check"
     assert out["revision_suggestion"]["loop"]["awaiting_decision"] is False
-    assert "另建计划" in out["revision_suggestion"]["reason"]
+    assert "1 / 2" in out["revision_suggestion"]["reason"]
 
-    # This is a human gate, not a second automatic revision. A fresh GET must show
-    # the same one-round stop, with no new task or mutation.
+    # A fresh GET must show the same measured stop. A second round is available only
+    # through the explicit human endpoint, never as an automatic continuation.
     settled = _detail(c, plan_id)
     settled_nodes = {n["key"]: n for n in settled["nodes"]}
     assert settled["plan"]["status"] == "paused"
-    assert settled["revision_suggestion"]["loop"]["stage"] == "awaiting_next_cycle"
+    assert settled["revision_suggestion"]["loop"]["stage"] == "human_spot_check"
     assert settled_nodes["revision"]["status"] == "succeeded"
     assert settled_nodes["re_review"]["status"] == "succeeded"
 
@@ -165,6 +165,13 @@ def test_approved_revision_creates_new_draft_and_reviews_exactly_it(
         )
         assert revision_event is not None and revision_event.metadata_["bounded_loop"] is True
 
+    # A second manual round is allowed once, and only once: the following call hits
+    # the hard 2 / 2 limit instead of silently appending another revision.
+    second = c["client"].post(
+        f"/api/v1/workspaces/{c['ws']}/plans/{plan_id}/revisions", json={"note": "人工第二轮回退"}, headers=c["h"]
+    )
+    assert second.status_code == 200, second.text
+    assert second.json()["revision_suggestion"]["loop"]["round"] == 2
     duplicate = c["client"].post(
         f"/api/v1/workspaces/{c['ws']}/plans/{plan_id}/revisions", json={}, headers=c["h"]
     )
@@ -176,7 +183,7 @@ def test_re_review_fails_instead_of_auditing_the_old_draft(
 ) -> None:
     c = content_ctx
     _, plan_id = _loop_ctx(c, monkeypatch)
-    monkeypatch.setattr(engine, "_loop_re_review_version", lambda db, plan, template: None)
+    monkeypatch.setattr(engine, "_loop_re_review_version", lambda db, plan, template, node_key=None: None)
     response = c["client"].post(
         f"/api/v1/workspaces/{c['ws']}/plans/{plan_id}/revisions", json={}, headers=c["h"]
     )
@@ -237,7 +244,7 @@ def test_loop_template_validation_fails_closed() -> None:
         **base.revision_policy,
         "re_review_node": "revision",
     }
-    too_many = {**base.revision_policy, "max_rounds": 2}
+    too_many = {**base.revision_policy, "max_rounds": 3}
     for policy in (missing_audit, bad_type, too_many):
         broken = engine.WorkflowTemplate(
             key=base.key, title=base.title, steps=base.steps, revision_policy=policy

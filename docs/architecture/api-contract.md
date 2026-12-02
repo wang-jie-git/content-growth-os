@@ -95,7 +95,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 - `plan.workflow_template_id`、`plan.workflow_template_sha256` 与 `workflow_template{id,workflow_key,version,content_sha256,source}` 标识计划创建时绑定的不可变快照。模板在工作区内按内容 SHA 复用；执行前模板缺失、哈希不一致或拓扑非法时拒绝继续，不回退到最新代码模板。
 - 模板只能由服务端已登记的 `WORKFLOWS` 或 ADR-0027 的受控动态草案快照产生；客户端不能提交或覆盖模板 ID、SHA、步骤。不提供模板上传或任意拓扑编辑 API。
 - `revision_suggestion` 字段：`eligible`、`verdict`（`pass/revise/block/pending`）、`rounds_used`、`max_rounds`（旧模板为 `3`，有界循环模板为 `1`）、`next_round`、`reason`、`content_id`、`content_status`、`latest_revision_node`、`latest_revision_node_id`，以及可选的 `loop`。
-- `loop` 字段（仅 `script_revision_loop`）：`enabled`、`stage`（`initial_review/revision_decision/revision/re_review/awaiting_next_cycle/human_spot_check/stopped/cancelled/failed`）、`round`、`max_rounds`、`awaiting_decision`、`last_verdict`、`automatic_revision`、`stop_reason`。`automatic_revision` 仅在该计划审批时显式预批准一轮返修时为 `true`。它由服务端计算，前端不能自行推断。
+- `loop` 字段（仅 `script_revision_loop`）：`enabled`、`stage`（`initial_review/revision_decision/revision/re_review/awaiting_next_cycle/human_spot_check/stopped/cancelled/failed`）、`round`、`max_rounds`、`awaiting_decision`、`last_verdict`、`automatic_revision`、`stop_reason`。`automatic_revision` 仅在该计划审批时显式预授权最多 2 轮返修时为 `true`。它由服务端计算，前端不能自行推断。
 - 仅当计划已 `succeeded`、最新审核结论为 `revise`、审核针对当前脚本版本、内容仍可编辑且未达上限时 `eligible=true`。`block/pass`、内容已批准/发布、审核后有新版本、上一轮返修尚未重新质检或达到上限时均为 `false`，并在 `reason` 说明原因。
 - 返修是**人工批准动作**：一次调用向已结束的计划追加一个 `script_action` 节点，并要求 `script_writer` 产出新脚本版本；计划目标和 `content_id` 不变。返修产出仍是 `draft`，不会批准、发布或跳过审核。
 - 同一审核结论只能发起一次返修；重复请求返回 `409`。当前**不会自动重跑审核**，返修后必须重新质检新版本才能进入下一轮；最多 3 轮。用户 `note` 只写入审计，不进入模型指令；模型仅接收服务端审核证据。
@@ -103,7 +103,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 
 ### 有界审核返修循环（V1.1 Phase 6，ADR-0014）
 
-- Director 动作 `script_revision_loop` 映射到服务端登记的固定模板 `review → revision → re_review`，仅接受 `content_id` 明确引用，不接收客户端拓扑。
+- Director 动作 `script_revision_loop` 映射到服务端登记的固定模板 `review → revision → re_review`，opt-in 时最多追加固定第 2 轮 `review-r2 → revision-r2 → re_review-r2`；仅接受 `content_id` 明确引用，不接收客户端拓扑或轮次。
 - 首轮审核须为 `revise` 才令 `eligible=true`，计划为 `paused`、`loop.stage=revision_decision`；此时没有返修任务。人工调用 `POST /plans/{id}/revisions` 后才写入批准标记并推进唯一一轮 `script_action`；重复调用返回 `409`。
 - 返修产出的新 AI 草稿由 `re_review` 精确复查；若返修未产出新版本，复查节点失败，绝不复用旧版本审核。默认（未 opt-in）复查结束后计划再次 `paused`（`loop.stage=awaiting_next_cycle`），继续返修必须人工另建计划。
 - 显式 opt-in（`auto_revise=true`）时，审批人在批准**当前这份**已审核计划时预批准**恰好一轮**返修：首审 `revise` 后自动执行 `script_action`，然后强制 `re_review`，结束时 `loop.stage=human_spot_check`、`loop.automatic_revision=true`、`stop_reason=null`。不会被自动批准、发布，也不会进入第 2 轮；非 opt-in 循环仍逐轮人工决定。
@@ -138,7 +138,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 - `action` 只允许 `strategy`、`topics`、`script`、`production`、`growth_review`、`diagnose`、`knowledge`、`script_review`、`script_revision_loop`、`audience`、`calendar`、`experiment`、`experiment_review`、`visual`、`repurpose`、`platform_format`、`community`、`quality_audit`、`trend_research`、`competitor_analysis`、`director_brief`、`strategy_quality_review`（共 22 个）；非法值返回 `422`，`details.allowed_actions` 列出可用动作。
 - 除 `director_brief` 外均要求 `project_id`；不属于当前工作区返回 `404`，已归档项目返回 `409`。`director_brief` 是工作区级下一步建议，不需要项目。
 - 成功响应含 `plan_id`、`status`、`workflow_key`、模板版本与 SHA、`detail_url`、`project_id`、`auto_revision_at`、`auto_revision_estimate`。`detail_url` 指向该计划在 `/director/plans` 分页列表中的条目（目录本身也是检查计划的入口）；`project_id` 为 `null` 时没有项目页可跳转。
-- `auto_revise=true` 仅接受 `script_revision_loop`，否则 `422`。创建时会先按 `script_writer` 的工作区预算预检一次写入调用；不足返回 `409 AI_BUDGET_EXCEEDED` 且不生成计划。计划响应 `plan.auto_revision_at` 是审批证明：节点上的 `auto_approved` 标记单独无效，且审批时才刷新该时间。
+- `auto_revise=true` 仅接受 `script_revision_loop`，否则 `422`。创建时会先按 `script_writer` 的工作区预算预检，并在 `auto_revision_estimate` 记录最多 2 次 writer 调用的上限（当前 8000 tokens）；不足返回 `409 AI_BUDGET_EXCEEDED` 且不生成计划。每次自动续轮前重新检查真实 usage 与价格，不足或无法核实即停在人工抽查。计划响应 `plan.auto_revision_at` 是审批证明：节点上的 `auto_approved` 标记单独无效，且审批时才刷新该时间。
 - `script_review`、`script_revision_loop`、`visual`、`repurpose`、`platform_format` 必须提供 `content_id`，且内容必须属于指定项目；服务端把该 ID 直接写入计划目标，计划节点不覆盖它，也不从「最新内容」推断。
 - 提案只映射到服务端已登记的 `WORKFLOWS` 并绑定不可变模板快照；客户端不能提交 `workflow_key`、步骤、依赖、Agent、模板 ID 或 SHA。响应 `status=awaiting_approval`。
 - **创建提案不调用模型、不产生 `ai_tasks`、不批准或发布**。批准仍调用既有 `POST /plans/{plan_id}/approve`，执行复用既有计划节点和 `ai_tasks`。

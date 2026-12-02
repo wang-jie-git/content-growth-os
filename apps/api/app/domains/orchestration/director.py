@@ -155,7 +155,9 @@ def create_proposal(
             from app.domains.identity.ai_budget import evaluate
             from app.domains.identity.models import Workspace
 
-            estimate = str(get_agent("script_writer").max_tokens)
+            # Reserve the full configured automatic allowance, not a single call.
+            # Two rounds means two writer calls; approval must not widen that bound.
+            estimate = str(get_agent("script_writer").max_tokens * 2)
             gateway = evaluate(db, db.get(Workspace, workspace_id), agent_key="script_writer")
             if not gateway.allowed:
                 raise BudgetExceeded(

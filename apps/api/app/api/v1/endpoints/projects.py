@@ -248,9 +248,11 @@ def create_plan_revision(
         db, workspace_id=ctx.workspace.id, plan_id=plan_id, user_id=ctx.user.id, note=payload.note
     )
     if outcome == "executed":
-        # The inline runner commits from its own session. Roll back this request's
-        # read snapshot so the response and any later GET see the completed run.
+        # The inline runner commits from its own session. End this request's read
+        # transaction and force a fresh load; ``expire_all`` alone is insufficient
+        # because the request session would keep its pre-execution snapshot.
         db.rollback()
+        db.expire_all()
     return _plan_detail(db, ctx.workspace.id, plan_id)
 
 

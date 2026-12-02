@@ -417,9 +417,9 @@ export function CommandCenter({ ws }: { ws: string }) {
                     onChange={(e) => setAutoRevise(e.target.checked)}
                   />
                   <span>
-                    <span className="font-medium text-gold-400">批准计划时自动执行 1 轮返修</span>
+                    <span className="font-medium text-gold-400">批准计划时预授权最多 2 轮自动返修</span>
                     <br />
-                    只在首轮审核结论为「revise」时生效；返修后必须复查，并停在人工抽查点。不会自动批准或发布内容，也不会开始第 2 轮。
+                    仅在复查结论仍为「revise」时继续下一轮；通过、达到 2 轮上限或预算不足都会停在人工抽查点。不会自动批准或发布内容。
                   </span>
                 </label>
               </div>

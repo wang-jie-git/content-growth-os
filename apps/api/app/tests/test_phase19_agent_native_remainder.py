@@ -1,8 +1,8 @@
-"""V1.1 Phase 17 — remaining specialist workflows and the opt-in automatic revision round.
+"""V1.1 Phase 17 — specialist workflows and the opt-in auto-revision allowance.
 
-The automatic mode is deliberately narrow: one round, enabled by the same human who
-approves the exact audited plan, and it always ends at a human spot-check. It is not
-a dynamic DAG, a multi-round unattended loop, or permission to approve/publish content.
+The automatic mode is deliberately narrow: at most two rounds, enabled by the same
+human who approves the exact audited plan, and it always ends at a human spot-check.
+It is not a dynamic DAG, an unbounded loop, or permission to approve/publish content.
 """
 
 from __future__ import annotations
@@ -127,10 +127,20 @@ def test_auto_revise_requires_explicit_opt_in_and_is_rejected_elsewhere(content_
     )
     assert bad.status_code == 422
     with SessionLocal() as db:
-        assert db.scalar(select(AgentTaskPlan).where(AgentTaskPlan.auto_revision_at.is_not(None))) is None
+        # Other tests may run in this shared database, so scope this proof to the
+        # workspace that attempted the unsupported opt-in.
+        assert (
+            db.scalar(
+                select(AgentTaskPlan).where(
+                    AgentTaskPlan.workspace_id == uuid.UUID(c["ws"]),
+                    AgentTaskPlan.auto_revision_at.is_not(None),
+                )
+            )
+            is None
+        )
 
 
-def test_opt_in_automatic_round_revises_once_then_requires_human_spot_check(
+def test_opt_in_automatic_allowance_stops_at_two_round_human_spot_check(
     content_ctx, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     c = content_ctx
@@ -140,7 +150,7 @@ def test_opt_in_automatic_round_revises_once_then_requires_human_spot_check(
         f"/api/v1/workspaces/{c['ws']}/director/proposals",
         json={
             "action": "script_revision_loop",
-            "objective": "批准后自动返修恰好一次，随后人工抽查",
+            "objective": "批准后最多自动返修两轮，随后人工抽查",
             "project_id": c["pid"],
             "content_id": content_id,
             "auto_revise": True,
@@ -172,7 +182,14 @@ def test_opt_in_automatic_round_revises_once_then_requires_human_spot_check(
                 .order_by(AgentTask.created_at, AgentTask.id)
             )
         )
-        assert [t.task_type for t in tasks] == ["script_review", "script_action", "script_review"]
+        assert [t.task_type for t in tasks] == [
+            "script_review",
+            "script_action",
+            "script_review",
+            "script_review",
+            "script_action",
+            "script_review",
+        ]
         revision_node = db.get(AgentTaskNode, uuid.UUID(nodes["revision"]["id"]))
         assert revision_node is not None
         assert revision_node.metadata_json["auto_approved"] is True
@@ -222,7 +239,7 @@ def test_auto_marker_cannot_execute_without_plan_level_approval(content_ctx, mon
 
 
 def test_auto_revise_is_blocked_up_front_when_workspace_budget_is_exhausted(content_ctx) -> None:
-    """The opt-in round reserves one extra writer call; refuse before a plan exists."""
+    """The opt-in allowance reserves two extra writer calls; refuse before a plan exists."""
     c = content_ctx
     content_id = _content_with_script(c)
     saved = c["client"].put(

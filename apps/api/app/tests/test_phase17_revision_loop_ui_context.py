@@ -29,7 +29,7 @@ def _context(loop: dict | None) -> dict:
             "eligible": bool(loop and loop["awaiting_decision"]),
             "verdict": "revise",
             "rounds_used": 0,
-            "max_rounds": 1,
+            "max_rounds": 2,
             "next_round": 1 if loop and loop["awaiting_decision"] else None,
             "reason": "审核要求修改；需人工决定是否返修",
             "content_id": "c-1",
@@ -47,7 +47,7 @@ def test_loop_context_requires_an_explicit_revision_decision() -> None:
             "enabled": True,
             "stage": "revision_decision",
             "round": 0,
-            "max_rounds": 1,
+            "max_rounds": 2,
             "awaiting_decision": True,
             "last_verdict": "revise",
             "stop_reason": None,
@@ -55,7 +55,7 @@ def test_loop_context_requires_an_explicit_revision_decision() -> None:
     )
     assert detail["revision_suggestion"]["loop"]["awaiting_decision"] is True
     assert detail["revision_suggestion"]["eligible"] is True
-    assert detail["revision_suggestion"]["max_rounds"] == 1
+    assert detail["revision_suggestion"]["max_rounds"] == 2
 
 
 def test_review_failure_never_exposes_a_revision_decision(monkeypatch) -> None:
