@@ -99,7 +99,7 @@ export function LoginPage() {
           {mode === 'login' ? (
             <p className="text-right text-[12px] text-fg-muted">
               <Link to="/reset-password" className="hover:text-mist-100">
-                忘记密码？
+                找回密码？
               </Link>
             </p>
           ) : null}

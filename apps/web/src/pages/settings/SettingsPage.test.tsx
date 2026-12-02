@@ -46,6 +46,7 @@ describe('settings page', () => {
     expect(html).toContain('个人资料')
     expect(html).toContain('保存资料')
     expect(html).toContain('修改密码')
+    expect(html).toContain('确认新密码')
     expect(html).toContain('审计日志')
     expect(html).toContain('团队与权限')
     expect(html).toContain('添加成员')

@@ -12,12 +12,17 @@ export function ResetPasswordPage() {
   const [email, setEmail] = useState('')
   const [token, setToken] = useState(params.get('token') ?? '')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
+    if (stage === 'confirm' && password !== confirmPassword) {
+      setError('两次输入的新密码不一致')
+      return
+    }
     setBusy(true)
     setError(null)
     setMessage(null)
@@ -49,6 +54,7 @@ export function ResetPasswordPage() {
         <div className="mb-10 text-center">
           <p className="font-display text-2xl tracking-[0.4em] text-mist-100">远山如</p>
           <p className="mt-2 text-[11px] tracking-[0.5em] -mr-[0.5em] text-fg-muted">内容增长系统</p>
+          <p className="mt-5 font-display text-[15px] text-mist-300">找回密码</p>
         </div>
 
         <form onSubmit={submit} className="space-y-4 rounded-xl border border-ink-800 bg-ink-900/60 p-6">
@@ -114,13 +120,31 @@ export function ResetPasswordPage() {
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </Field>
+              <Field label="确认新密码" hint="请再次输入新密码">
+                <input
+                  className={inputClass}
+                  type="password"
+                  required
+                  minLength={8}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+              </Field>
+              {confirmPassword && password !== confirmPassword ? (
+                <p className="text-[13px] text-ember-400">两次输入的新密码不一致</p>
+              ) : null}
             </>
           )}
 
           {message ? <p className="text-[13px] text-moss-400">{message}</p> : null}
           {error ? <p className="text-[13px] text-ember-400">{error}</p> : null}
 
-          <Button type="submit" loading={busy} className="w-full">
+          <Button
+            type="submit"
+            loading={busy}
+            className="w-full"
+            disabled={stage === 'confirm' && (password !== confirmPassword || password.length < 8 || !token)}
+          >
             {stage === 'request' ? '发送重置链接' : '确认重置'}
           </Button>
         </form>

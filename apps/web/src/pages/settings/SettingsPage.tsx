@@ -32,6 +32,8 @@ export function SettingsPage() {
   const [displayName, setDisplayName] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const passwordMismatch = newPassword !== confirmPassword
 
   useEffect(() => {
     if (detail.data) {
@@ -58,6 +60,7 @@ export function SettingsPage() {
     onSuccess: () => {
       setCurrentPassword('')
       setNewPassword('')
+      setConfirmPassword('')
     },
   })
 
@@ -107,7 +110,7 @@ export function SettingsPage() {
 
       <Card className="p-6">
         <h2 className="font-display text-lg text-mist-100">修改密码</h2>
-        <p className="mt-1 text-[12.5px] text-fg-muted">修改后其他已登录设备的访问令牌仍可使用；如需立即失效，请退出后重新登录。</p>
+        <p className="mt-1 text-[12.5px] text-fg-muted">修改密码会撤销其他设备的刷新令牌；当前访问令牌在自然过期前仍可能可用，如需立即失效请退出后重新登录。</p>
         <div className="mt-4 space-y-4">
           <Field label="当前密码">
             <input
@@ -126,11 +129,25 @@ export function SettingsPage() {
               onChange={(e) => setNewPassword(e.target.value)}
             />
           </Field>
+          <Field label="确认新密码" hint="请再次输入新密码">
+            <input
+              className={inputClass}
+              type="password"
+              minLength={8}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+          </Field>
+          {confirmPassword && passwordMismatch ? (
+            <p className="text-[12.5px] text-ember-400">两次输入的新密码不一致</p>
+          ) : null}
           <div className="flex items-center gap-3">
             <Button
-              onClick={() => changePassword.mutate()}
+              onClick={() => {
+                if (!passwordMismatch) changePassword.mutate()
+              }}
               loading={changePassword.isPending}
-              disabled={!currentPassword || newPassword.length < 8}
+              disabled={!currentPassword || newPassword.length < 8 || passwordMismatch}
             >
               修改密码
             </Button>
