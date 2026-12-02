@@ -65,8 +65,11 @@ say "启动 API"
 if lsof -ti :"$API_PORT" >/dev/null 2>&1; then
   # 重启而不是复用：数据库重启后，旧进程的连接池会一直报连接失败
   say "  端口 $API_PORT 已被占用，重启以重建连接池"
-  pkill -f "uvicorn app.main:app --host 127.0.0.1 --port $API_PORT" >/dev/null 2>&1 || true
-  sleep 2
+  pkill -f "uvicorn app.main:app --host 127.0.0.1 --port ${API_PORT}" >/dev/null 2>&1 || true
+  for _ in $(seq 1 20); do
+    lsof -ti :"$API_PORT" >/dev/null 2>&1 || break
+    sleep 1
+  done
 fi
 (cd "$API_DIR" && exec nohup uv run uvicorn app.main:app --host 127.0.0.1 --port "$API_PORT" \
   >/tmp/cgos-api.log 2>&1) </dev/null >/dev/null 2>&1 &
@@ -78,7 +81,7 @@ done
 HEALTH="$(curl -s "http://127.0.0.1:$API_PORT/healthz" 2>/dev/null || true)"
 [[ -n "$HEALTH" ]] || fail "API 未响应" "查看 /tmp/cgos-api.log"
 [[ "$HEALTH" == *'"db":"ok"'* ]] || fail "API 起来了但数据库不可用" "$HEALTH"
-ok "API 正常（http://127.0.0.1:$API_PORT）"
+ok "API 正常（http://127.0.0.1:${API_PORT}）"
 ok "数据库连通"
 
 # ---------------------------------------------------------------- Web
