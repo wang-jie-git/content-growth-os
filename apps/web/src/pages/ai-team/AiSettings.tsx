@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Button, Card, ErrorState, Field, Skeleton, inputClass } from '../../components/ui/primitives'
-import { request, type AgentCard, type Page } from '../../lib/api-client'
+import { Button, Card, ErrorState, Field, Skeleton, formatTime, inputClass } from '../../components/ui/primitives'
+import { request, type AgentCard, type AgentEvaluation, type Page } from '../../lib/api-client'
 import {
   budgetBody,
   budgetForm,
@@ -50,6 +50,12 @@ export function AiSettings({ ws }: { ws: string }) {
   const providerConnection = useQuery({
     queryKey: ['ai-provider-connection', ws],
     queryFn: () => request<AiProviderConnection>(`/api/v1/workspaces/${ws}/ai-settings/provider-connection`),
+  })
+  const evals = useQuery({
+    queryKey: ['agent-evals', ws, 'settings'],
+    queryFn: () => request<Page<AgentEvaluation>>(`/api/v1/workspaces/${ws}/agent-evaluations`, {
+      params: { limit: 100, status: 'succeeded' },
+    }),
   })
   const [draft, setDraft] = useState<ReturnType<typeof routingForm>>(routingForm(undefined))
   const [loadedRevision, setLoadedRevision] = useState<string | null>(null)
@@ -486,7 +492,7 @@ export function AiSettings({ ws }: { ws: string }) {
               <option value="true">启用</option>
             </select>
           </Field>
-          <Field label="适用 Agent" hint="留空表示所有 Agent；只影响 Skill 绑定启用">
+          <Field label="适用 Agent" hint={evals.isError ? '评测列表加载失败，请稍后重试' : '留空表示所有 Agent；只影响 Skill 绑定启用'}>
             <select
               aria-label="适用 Agent"
               className={inputClass}
@@ -503,26 +509,38 @@ export function AiSettings({ ws }: { ws: string }) {
             </select>
           </Field>
           <Field label="基线评测 ID" hint="同一 Agent、同一任务类型与同一套件的已完成评测">
-            <input
+            <select
               className={inputClass}
               value={gateDraft.baseline_evaluation_id ?? ''}
               onChange={(e) =>
                 setGateDraft({ ...gateDraft, baseline_evaluation_id: e.target.value || null })
               }
               disabled={!canEdit}
-              placeholder="uuid"
-            />
+            >
+              <option value="">请选择评测</option>
+              {(evals.data?.items ?? []).map((item) => (
+                <option key={item.id} value={item.id}>
+                  {formatTime(item.created_at)} · {item.agent_key} · {item.suite_key} · {item.passed_count}/{item.case_count} · {item.id.slice(0, 8)}
+                </option>
+              ))}
+            </select>
           </Field>
           <Field label="对照评测 ID" hint="与基线口径一致；启用时基线和对照不能相同">
-            <input
+            <select
               className={inputClass}
               value={gateDraft.candidate_evaluation_id ?? ''}
               onChange={(e) =>
                 setGateDraft({ ...gateDraft, candidate_evaluation_id: e.target.value || null })
               }
               disabled={!canEdit}
-              placeholder="uuid"
-            />
+            >
+              <option value="">请选择评测</option>
+              {(evals.data?.items ?? []).map((item) => (
+                <option key={item.id} value={item.id}>
+                  {formatTime(item.created_at)} · {item.agent_key} · {item.suite_key} · {item.passed_count}/{item.case_count} · {item.id.slice(0, 8)}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
         <div className="mt-3 grid gap-2 text-[12.5px] md:grid-cols-3">

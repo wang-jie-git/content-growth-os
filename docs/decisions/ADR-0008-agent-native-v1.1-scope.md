@@ -153,6 +153,7 @@ V1.0 保留以下能力：
 - 仍未交付：**模型自主规划、任意 DAG/模板上传、超过两轮/无人工抽查点/无显式 opt-in 的无人值守 Revision Loop、live-model 评测/LLM-as-judge、pgvector/ANN 向量索引、自动回归拦截扩展到内容任务或版本晋升、预算自动调节**。Workflow H 只提供受约束的意图入口，不等于完整自主 Agent Native；人工审批、只读步骤白名单与固定执行事实源仍是当前边界。
 - **V1.1 Phase 36 — 工作区自建 Provider 凭据：已落地（ADR-0036）。** 仅 OpenAI-compatible、host allowlist/https、加密存储、只读暴露、审计，workspace fallback 默认关闭。
 - **V1.1 Phase 37 — 新增评测套件的控制台运行链路：已落地。** `EvaluationCenter` 不再用前端硬编码的关键字映射推断 `task_type`，而是透传服务端 `GET /agent-evaluation-suites` 返回的完整套件身份；因此 `v1/community_insight`、`v1/publishing_readiness`、`v1/audience_insight` 也可从控制台发起离线评测。仍使用固定套件与 mock provider，不代表 live-model 质量。
+- **V1.1 Phase 38 — 回归门禁证据选择可审计：已落地。** AI Settings 的基线/对照评测 ID 从手填改为从当前工作区 `succeeded` 评测列表中选择，并展示时间、Agent、套件与通过数；门禁摘要显示实际生效的评测 ID。拦截范围仍严格限于 Skill 绑定启用，不拦截内容任务、不自动回滚、不晋升或部署。
 
 - **Agent 数量与能力口径：** 当前注册表共 25 个 key = 23 个业务角色 + `runtime_probe` 系统自检 + `workflow_h_intake` 解析器（解析器不增加业务角色）。这不表示每个角色都已完成 live-model 校准、独立评测或完整控制台能力；角色级验收仍以真实 API、测试、评测与 ADR-0008 阶段为准。
 ## 验收门槛

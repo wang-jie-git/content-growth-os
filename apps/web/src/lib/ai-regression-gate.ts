@@ -44,9 +44,12 @@ export function regressionGateBody(draft: AiRegressionGateBody): AiRegressionGat
   }
 }
 
+/** Surface the exact evidence IDs so the setting is auditable without opening DevTools. */
 export function regressionGateSummary(gate: AiRegressionGate | undefined): string {
   if (!gate || !gate.enabled) return '未启用'
   const scope = gate.agent_key ?? '所有 Agent'
   const status = gate.last_status ?? '尚未形成比较证据'
-  return `${scope} · ${status}`
+  const baseline = gate.baseline_evaluation_id ? gate.baseline_evaluation_id.slice(0, 8) : '—'
+  const candidate = gate.candidate_evaluation_id ? gate.candidate_evaluation_id.slice(0, 8) : '—'
+  return `${scope} · ${status} · ${baseline} → ${candidate}`
 }
