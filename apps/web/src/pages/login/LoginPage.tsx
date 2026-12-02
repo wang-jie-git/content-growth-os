@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { Button, Field, inputClass } from '../../components/ui/primitives'
 import { useAuth } from '../../lib/auth'
 
@@ -95,6 +95,14 @@ export function LoginPage() {
           </Field>
 
           {error ? <p className="text-[13px] text-ember-400">{error}</p> : null}
+
+          {mode === 'login' ? (
+            <p className="text-right text-[12px] text-fg-muted">
+              <Link to="/reset-password" className="hover:text-mist-100">
+                忘记密码？
+              </Link>
+            </p>
+          ) : null}
 
           <Button type="submit" loading={busy} className="w-full">
             {mode === 'login' ? '进入工作台' : '创建工作区'}

@@ -30,6 +30,8 @@ export function SettingsPage() {
   const [name, setName] = useState('')
   const [timezone, setTimezone] = useState('')
   const [displayName, setDisplayName] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
 
   useEffect(() => {
     if (detail.data) {
@@ -45,6 +47,18 @@ export function SettingsPage() {
   const saveProfile = useMutation({
     mutationFn: () => request<Account>('/api/v1/auth/me', { method: 'PATCH', body: { display_name: displayName.trim() } }),
     onSuccess: () => void refreshMe(),
+  })
+
+  const changePassword = useMutation({
+    mutationFn: () =>
+      request<{ message: string }>('/api/v1/auth/change-password', {
+        method: 'POST',
+        body: { current_password: currentPassword, new_password: newPassword },
+      }),
+    onSuccess: () => {
+      setCurrentPassword('')
+      setNewPassword('')
+    },
   })
 
   const save = useMutation({
@@ -86,6 +100,45 @@ export function SettingsPage() {
             {saveProfile.isSuccess ? <span className="text-[12.5px] text-moss-400">已保存</span> : null}
             {saveProfile.isError ? (
               <span className="text-[12.5px] text-ember-400">{(saveProfile.error as Error).message}</span>
+            ) : null}
+          </div>
+        </div>
+      </Card>
+
+      <Card className="p-6">
+        <h2 className="font-display text-lg text-mist-100">修改密码</h2>
+        <p className="mt-1 text-[12.5px] text-fg-muted">修改后其他已登录设备的访问令牌仍可使用；如需立即失效，请退出后重新登录。</p>
+        <div className="mt-4 space-y-4">
+          <Field label="当前密码">
+            <input
+              className={inputClass}
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+            />
+          </Field>
+          <Field label="新密码" hint="至少 8 位">
+            <input
+              className={inputClass}
+              type="password"
+              minLength={8}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+          </Field>
+          <div className="flex items-center gap-3">
+            <Button
+              onClick={() => changePassword.mutate()}
+              loading={changePassword.isPending}
+              disabled={!currentPassword || newPassword.length < 8}
+            >
+              修改密码
+            </Button>
+            {changePassword.isSuccess ? (
+              <span className="text-[12.5px] text-moss-400">{changePassword.data.message}</span>
+            ) : null}
+            {changePassword.isError ? (
+              <span className="text-[12.5px] text-ember-400">{(changePassword.error as Error).message}</span>
             ) : null}
           </div>
         </div>

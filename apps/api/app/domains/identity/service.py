@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
+import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -10,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.email import send_password_reset_email
 from app.core.errors import Conflict, Forbidden, NotFound, Unauthorized, ValidationFailed
 from app.core.security import (
     create_access_token,
@@ -21,7 +24,7 @@ from app.core.security import (
 from app.domains import audit
 from app.domains.audit import record as record_audit
 from app.domains.identity import repository as repo
-from app.domains.identity.models import AuditEvent, RefreshToken, User, Workspace, WorkspaceMember
+from app.domains.identity.models import AuditEvent, PasswordResetToken, RefreshToken, User, Workspace, WorkspaceMember
 from app.domains.identity.schemas import TokenPair
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -122,6 +125,103 @@ def logout(db: Session, *, refresh_token: str) -> None:
     if row and row.revoked_at is None:
         row.revoked_at = datetime.now(UTC)
         db.commit()
+
+
+def _hash_reset_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def request_password_reset(db: Session, *, email: str) -> None:
+    """Create a single-use reset token and write its redelivery link to the audit trail.
+
+    Outbound email is deployment-owned. The token hash is stored; the plaintext is only
+    present in the returned development link and is never persisted.
+    """
+    normalized = email.strip().lower()
+    user = db.scalar(select(User).where(User.email == normalized))
+    if user is None or not user.is_active:
+        return
+    memberships = repo.list_for_user(db, user.id)
+    if not memberships:
+        return
+    workspace_id = memberships[0][0].id
+    old = db.scalars(
+        select(PasswordResetToken).where(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.used_at.is_(None),
+        )
+    ).all()
+    for row in old:
+        row.used_at = datetime.now(UTC)
+    token = secrets.token_urlsafe(32)
+    row = PasswordResetToken(
+        user_id=user.id,
+        workspace_id=workspace_id,
+        token_hash=_hash_reset_token(token),
+        expires_at=datetime.now(UTC) + timedelta(minutes=get_settings().password_reset_ttl_minutes),
+    )
+    db.add(row)
+    db.commit()
+    base = get_settings().password_reset_base_url.rstrip("/")
+    link = f"{base}?token={token}"
+    send_password_reset_email(to_email=normalized, link=link)
+    record_audit(
+        db,
+        workspace_id=workspace_id,
+        action="account.password_reset_requested",
+        entity_type="user",
+        entity_id=user.id,
+        actor_user_id=user.id,
+        metadata={"channel": "email"},
+    )
+    db.commit()
+
+
+def _revoke_refresh_tokens(db: Session, *, user_id: uuid.UUID) -> None:
+    rows = db.scalars(select(RefreshToken).where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))).all()
+    for row in rows:
+        row.revoked_at = datetime.now(UTC)
+
+
+def _audit_credential_change(db: Session, *, user: User, action: str) -> None:
+    memberships = repo.list_for_user(db, user.id)
+    if not memberships:
+        return
+    record_audit(
+        db,
+        workspace_id=memberships[0][0].id,
+        action=action,
+        entity_type="user",
+        entity_id=user.id,
+        actor_user_id=user.id,
+        metadata={"channel": "password"},
+    )
+
+
+def reset_password(db: Session, *, token: str, new_password: str) -> None:
+    token_hash = _hash_reset_token(token)
+    row = db.scalar(select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash))
+    if row is None or row.used_at is not None or row.expires_at < datetime.now(UTC):
+        raise ValidationFailed("重置链接无效或已过期")
+    user = db.get(User, row.user_id)
+    if user is None or not user.is_active:
+        raise ValidationFailed("重置链接无效或已过期")
+    user.password_hash = hash_password(new_password)
+    row.used_at = datetime.now(UTC)
+    _revoke_refresh_tokens(db, user_id=user.id)
+    _audit_credential_change(db, user=user, action="account.password_reset")
+    db.commit()
+
+
+def change_password(db: Session, *, user: User, current_password: str, new_password: str) -> None:
+    if not verify_password(current_password, user.password_hash):
+        raise Unauthorized("当前密码错误")
+    if verify_password(new_password, user.password_hash):
+        raise Conflict("新密码不能与当前密码相同")
+    user.password_hash = hash_password(new_password)
+    _revoke_refresh_tokens(db, user_id=user.id)
+    _audit_credential_change(db, user=user, action="account.password_changed")
+    db.commit()
 
 
 def me(db: Session, user: User) -> dict:

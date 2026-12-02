@@ -36,6 +36,14 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_ttl_minutes: int = 60
     refresh_token_ttl_days: int = 14
+    password_reset_ttl_minutes: int = 30
+    password_reset_base_url: str = "http://127.0.0.1:3081/reset-password"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "远山如 <no-reply@example.com>"
+    smtp_use_tls: bool = True
 
     # --- task execution ---
     task_execution: Literal["inline", "celery"] = "inline"

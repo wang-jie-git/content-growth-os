@@ -10,6 +10,10 @@ from app.domains.identity import service
 from app.domains.identity.schemas import (
     LoginRequest,
     MeOut,
+    MessageOut,
+    PasswordChangeRequest,
+    PasswordResetConfirm,
+    PasswordResetRequest,
     ProfilePatch,
     RefreshRequest,
     RegisterRequest,
@@ -69,3 +73,28 @@ def me(db: DbSession, user: CurrentUser) -> MeOut:
 def patch_me(payload: ProfilePatch, db: DbSession, user: CurrentUser) -> UserOut:
     """Edit the signed-in account's display name. Email and password are not changed here."""
     return UserOut.model_validate(service.patch_profile(db, user=user, display_name=payload.display_name))
+
+
+@router.post("/password-reset/request", response_model=MessageOut)
+def request_password_reset(payload: PasswordResetRequest, db: DbSession, request: Request) -> MessageOut:
+    _auth_limit(request)
+    service.request_password_reset(db, email=payload.email)
+    return MessageOut(message="如果该邮箱存在，重置链接已发送到邮箱")
+
+
+@router.post("/password-reset/confirm", response_model=MessageOut)
+def confirm_password_reset(payload: PasswordResetConfirm, db: DbSession, request: Request) -> MessageOut:
+    _auth_limit(request)
+    service.reset_password(db, token=payload.token, new_password=payload.new_password)
+    return MessageOut(message="密码已重置，请使用新密码登录")
+
+
+@router.post("/change-password", response_model=MessageOut)
+def change_password(payload: PasswordChangeRequest, db: DbSession, user: CurrentUser) -> MessageOut:
+    service.change_password(
+        db,
+        user=user,
+        current_password=payload.current_password,
+        new_password=payload.new_password,
+    )
+    return MessageOut(message="密码已修改，请重新登录")

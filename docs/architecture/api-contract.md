@@ -19,6 +19,9 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 | POST | `/auth/refresh` | 轮换：旧 refresh 立即失效 |
 | POST | `/auth/logout` | 撤销 refresh |
 | PATCH | `/auth/me` | 修改个人资料（显示名称）|
+| POST | `/auth/password-reset/request` | 申请重置链接；按客户端地址限流；始终返回同一提示，不暴露邮箱是否存在（ADR-0040） |
+| POST | `/auth/password-reset/confirm` | 用单次令牌设置新密码；成功后撤销该用户全部 refresh token |
+| POST | `/auth/change-password` | 已登录修改密码，需当前密码；成功后撤销该用户全部 refresh token |
 | GET | `/auth/me` | 用户 + 所属工作区与角色 |
 | GET | `/workspaces` | 我的工作区列表 |
 | POST | `/workspaces` | 新建工作区 |

@@ -89,3 +89,20 @@ class AuditEventOut(BaseModel):
     entity_id: uuid.UUID | None
     metadata: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str = Field(min_length=20, max_length=256)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class MessageOut(BaseModel):
+    message: str

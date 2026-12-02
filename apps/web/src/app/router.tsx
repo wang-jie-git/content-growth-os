@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate, RouterProvider, useParams } from 'react-
 import { AppShell } from './layouts/AppShell'
 import { RequireAuth } from './layouts/RequireAuth'
 import { LoginPage } from '../pages/login/LoginPage'
+import { ResetPasswordPage } from '../pages/login/ResetPasswordPage'
 import { DashboardPage } from '../pages/dashboard/DashboardPage'
 import { AiTeamPage } from '../pages/ai-team/AiTeamPage'
 import { SettingsPage } from '../pages/settings/SettingsPage'
@@ -23,6 +24,7 @@ function ContentDetailWrap() {
 
 const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  { path: '/reset-password', element: <ResetPasswordPage /> },
   {
     path: '/',
     element: (
