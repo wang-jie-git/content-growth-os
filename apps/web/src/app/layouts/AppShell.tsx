@@ -1,9 +1,18 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../lib/auth'
 import { Button } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
 import { roleLabel } from '../../lib/labels'
 import { ThemeSwitch } from '../../components/ui/ThemeSwitch'
+import {
+  SIDEBAR_MODE_LABELS,
+  isSidebarVisible,
+  nextSidebarMode,
+  readSidebarMode,
+  writeSidebarMode,
+  type SidebarMode,
+} from './app-shell'
 
 // 只有中文名：侧边栏是每天使用的工具，装饰性的英文对照每一眼都在消耗注意力。
 export type NavItem = { to: string; label: string; ready: boolean; phase?: string }
@@ -24,86 +33,130 @@ export const NAV_ITEMS: NavItem[] = [
 export function AppShell() {
   const { me, workspace, memberships, logout, selectWorkspace } = useAuth()
   const navigate = useNavigate()
+  const [mode, setMode] = useState<SidebarMode>(() =>
+    typeof window === 'undefined' ? 'auto_hidden' : readSidebarMode(window.localStorage),
+  )
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window === 'undefined' ? 1440 : window.innerWidth,
+  )
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onResize = () => setViewportWidth(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const visible = isSidebarVisible(mode, viewportWidth)
+  const cycleMode = () => {
+    const next = nextSidebarMode(mode)
+    setMode(next)
+    if (typeof window !== 'undefined') writeSidebarMode(window.localStorage, next)
+  }
 
   return (
-    <div className="grain flex min-h-screen bg-ink-950">
-      <aside className="relative z-10 flex w-64 shrink-0 flex-col border-r border-ink-800 bg-ink-900/40">
-        <div className="px-5 pb-6 pt-7">
-          <p className="font-display text-[15px] tracking-[0.35em] text-mist-100">远山如</p>
-          {/* 原先这里是英文 "Content Growth OS"。中文用「字距」而非「字母距」
-              维持同样的横向节奏，否则中文小字会挤成一团。 */}
-          <p className="mt-1 text-[11px] tracking-[0.4em] -mr-[0.4em] text-fg-muted">内容增长系统</p>
-        </div>
-
-        <nav className="flex-1 space-y-0.5 px-3">
-          {NAV_ITEMS.map((item) =>
-            item.ready ? (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  cx(
-                    'group flex items-baseline justify-between rounded-md px-3 py-2 text-[13.5px] transition-colors',
-                    isActive
-                      ? 'bg-ink-800 text-mist-100 shadow-[inset_2px_0_0_var(--color-ember-500)]'
-                      : 'text-mist-300 hover:bg-ink-800/60 hover:text-mist-100',
-                  )
-                }
-              >
-                <span>{item.label}</span>
-              </NavLink>
-            ) : (
-              <div
-                key={item.to}
-                title={`${item.phase} 交付`}
-                className="flex cursor-not-allowed items-baseline justify-between rounded-md px-3 py-2 text-[13.5px] text-fg-muted"
-              >
-                <span>{item.label}</span>
-                <span className="rounded border border-ink-700 px-1 text-[9.5px] uppercase tracking-wider">
-                  {item.phase}
-                </span>
-              </div>
-            ),
-          )}
-        </nav>
-
-        <div className="space-y-3 border-t border-ink-800 p-4 text-[12px]">
-          {memberships.length > 1 ? (
-            <select
-              className="w-full rounded border border-ink-700 bg-ink-900 px-2 py-1.5 text-mist-200"
-              value={workspace?.workspace.id ?? ''}
-              onChange={(e) => selectWorkspace(e.target.value)}
+    <div className="grain flex h-screen overflow-hidden bg-ink-950">
+      {visible ? (
+        <aside className="relative z-20 flex h-screen w-64 shrink-0 flex-col border-r border-ink-800 bg-ink-900/40">
+          <div className="flex items-start justify-between px-5 pb-6 pt-7">
+            <div>
+              <p className="font-display text-[15px] tracking-[0.35em] text-mist-100">远山如</p>
+              {/* 原先这里是英文 "Content Growth OS"。中文用「字距」而非「字母距」
+                  维持同样的横向节奏，否则中文小字会挤成一团。 */}
+              <p className="mt-1 text-[11px] tracking-[0.4em] -mr-[0.4em] text-fg-muted">内容增长系统</p>
+            </div>
+            <button
+              type="button"
+              onClick={cycleMode}
+              title={`侧边栏：${SIDEBAR_MODE_LABELS[mode]}（点击切换）`}
+              className="rounded border border-ink-700 px-2 py-1 text-[10.5px] text-fg-muted hover:text-mist-100"
             >
-              {memberships.map((m) => (
-                <option key={m.workspace.id} value={m.workspace.id}>
-                  {m.workspace.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <p className="truncate text-mist-200">{workspace?.workspace.name}</p>
-          )}
-          <div className="flex items-center justify-between text-fg-muted">
-            <span className="truncate">
-              {me?.user.display_name || me?.user.email} · {roleLabel(workspace?.role)}
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-6 px-1.5 text-[11px]"
-              onClick={async () => {
-                await logout()
-                navigate('/login')
-              }}
-            >
-              退出
-            </Button>
+              {SIDEBAR_MODE_LABELS[mode]} · 收起
+            </button>
           </div>
-          <ThemeSwitch />
-        </div>
-      </aside>
 
-      <main className="relative z-10 flex-1 overflow-y-auto">
+          <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3">
+            {NAV_ITEMS.map((item) =>
+              item.ready ? (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) =>
+                    cx(
+                      'group flex items-baseline justify-between rounded-md px-3 py-2 text-[13.5px] transition-colors',
+                      isActive
+                        ? 'bg-ink-800 text-mist-100 shadow-[inset_2px_0_0_var(--color-ember-500)]'
+                        : 'text-mist-300 hover:bg-ink-800/60 hover:text-mist-100',
+                    )
+                  }
+                >
+                  <span>{item.label}</span>
+                </NavLink>
+              ) : (
+                <div
+                  key={item.to}
+                  title={`${item.phase} 交付`}
+                  className="flex cursor-not-allowed items-baseline justify-between rounded-md px-3 py-2 text-[13.5px] text-fg-muted"
+                >
+                  <span>{item.label}</span>
+                  <span className="rounded border border-ink-700 px-1 text-[9.5px] uppercase tracking-wider">
+                    {item.phase}
+                  </span>
+                </div>
+              ),
+            )}
+          </nav>
+
+          <div className="shrink-0 space-y-3 border-t border-ink-800 bg-ink-900/70 p-4 text-[12px]">
+            {memberships.length > 1 ? (
+              <select
+                className="w-full rounded border border-ink-700 bg-ink-900 px-2 py-1.5 text-mist-200"
+                value={workspace?.workspace.id ?? ''}
+                onChange={(e) => selectWorkspace(e.target.value)}
+              >
+                {memberships.map((m) => (
+                  <option key={m.workspace.id} value={m.workspace.id}>
+                    {m.workspace.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="truncate text-mist-200">{workspace?.workspace.name}</p>
+            )}
+            <div className="flex items-center justify-between text-fg-muted">
+              <span className="truncate">
+                {me?.user.display_name || me?.user.email} · {roleLabel(workspace?.role)}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 px-1.5 text-[11px]"
+                onClick={async () => {
+                  await logout()
+                  navigate('/login')
+                }}
+              >
+                退出
+              </Button>
+            </div>
+            <ThemeSwitch />
+          </div>
+        </aside>
+      ) : (
+        <div className="relative z-20 flex w-10 shrink-0 flex-col items-center border-r border-ink-800 bg-ink-900/40 py-3">
+          <button
+            type="button"
+            onClick={cycleMode}
+            title={`侧边栏：${SIDEBAR_MODE_LABELS[mode]}（点击切换）`}
+            className="rounded border border-ink-700 px-2 py-1 text-[11px] text-fg-muted hover:text-mist-100"
+          >
+            展
+          </button>
+          <p className="mt-4 text-[11px] tracking-[0.25em] text-fg-muted [writing-mode:vertical-rl]">远山如</p>
+        </div>
+      )}
+
+      <main className="relative z-10 h-screen min-w-0 flex-1 overflow-y-auto">
         <Outlet />
       </main>
     </div>
