@@ -161,20 +161,19 @@ export function AppShell() {
             <ThemeSwitch />
           </div>
         </aside>
-      ) : (
-        <div className="relative z-20 flex w-10 shrink-0 flex-col items-center border-r border-ink-800 bg-ink-900/40 py-3">
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            aria-label={visible ? '收起侧边栏' : '展开侧边栏'}
-            title={`侧边栏：${SIDEBAR_MODE_LABELS[mode]}（点击${visible ? '收起' : '展开'}）`}
-            className={iconClass}
-          >
-            <PanelLeftOpen aria-hidden="true" size={15} strokeWidth={1.7} />
-          </button>
-          <p className="mt-4 text-[11px] tracking-[0.25em] text-fg-muted [writing-mode:vertical-rl]">远山如</p>
-        </div>
-      )}
+      ) : null}
+
+      {!visible ? (
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          aria-label="展开侧边栏"
+          title={`侧边栏：${SIDEBAR_MODE_LABELS[mode]}（点击展开）`}
+          className={`absolute left-3 top-3 z-30 ${iconClass} bg-ink-900/80 backdrop-blur`}
+        >
+          <PanelLeftOpen aria-hidden="true" size={15} strokeWidth={1.7} />
+        </button>
+      ) : null}
 
       <main className="relative z-10 h-screen min-w-0 flex-1 overflow-y-auto">
         <Outlet />
