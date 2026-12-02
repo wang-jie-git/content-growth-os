@@ -21,17 +21,22 @@ class MockProvider(AIProvider):
         return self._default_model
 
     def generate_structured(self, *, system: str, user: str, json_schema: dict[str, Any], **_kw: Any) -> ProviderResult:
-        fixture = _fixture_for(system, json_schema)
-        if fixture is not None:
-            return ProviderResult(
-                text=json.dumps(fixture, ensure_ascii=False),
-                parsed=fixture,
-                provider="mock",
-                model=self._default_model,
-                latency_ms=0,
-            )
-        self.calls.append({"system": system, "user": user, "schema": json_schema})
-        payload = self._canned or _minimal_for_schema(json_schema)
+        # An explicit canned response is an intentional caller override (offline
+        # evaluation fixtures); it must win over schema-shaped convenience fixtures.
+        if self._canned:
+            payload = self._canned
+        else:
+            fixture = _fixture_for(system, json_schema)
+            if fixture is not None:
+                return ProviderResult(
+                    text=json.dumps(fixture, ensure_ascii=False),
+                    parsed=fixture,
+                    provider="mock",
+                    model=self._default_model,
+                    latency_ms=0,
+                )
+            self.calls.append({"system": system, "user": user, "schema": json_schema})
+            payload = _minimal_for_schema(json_schema)
         text = json.dumps(payload, ensure_ascii=False)
         return ProviderResult(text=text, parsed=payload, provider=self.name, model=self._default_model, latency_ms=1)
 

@@ -32,6 +32,10 @@ SUITE_KEYS = (
     "v1/community_insight",
     "v1/publishing_readiness",
     "v1/audience_insight",
+    "v1/research_brief",
+    "v1/diagnosis",
+    "v1/knowledge_extraction",
+    "v1/ai_quality_audit",
 )
 RUBRIC_VERSION = "deterministic-schema-v1"
 TASK_TYPE_FOR_SUITE = {
@@ -47,6 +51,10 @@ TASK_TYPE_FOR_SUITE = {
     "v1/community_insight": "community_insight",
     "v1/publishing_readiness": "publishing_readiness",
     "v1/audience_insight": "audience_insight",
+    "v1/research_brief": "research_brief",
+    "v1/diagnosis": "diagnosis",
+    "v1/knowledge_extraction": "knowledge_extraction",
+    "v1/ai_quality_audit": "ai_quality_audit",
 }
 
 
@@ -138,6 +146,11 @@ def score_output(case: EvalCase, output: dict[str, Any]) -> dict[str, Any]:
 
     def add(name: str, passed: bool, detail: str) -> None:
         checks.append({"check": name, "passed": bool(passed), "detail": detail})
+
+    for field, (minimum, maximum) in assertions.get("int_range", {}).items():
+        value = output.get(field)
+        valid = isinstance(value, int) and not isinstance(value, bool) and int(minimum) <= value <= int(maximum)
+        add(f"int_range:{field}", valid, f"{field} 必须是 {minimum}–{maximum} 之间的整数")
 
     required_non_empty = assertions.get("required_non_empty", [])
     for field in required_non_empty:

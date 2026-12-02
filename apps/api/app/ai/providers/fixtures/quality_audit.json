@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "summary": "已基于工作区任务与事件窗口完成质量审计。",
+  "assumptions": [],
+  "missing_information": [],
+  "warnings": [],
+  "findings": [
+    {
+      "area": "error_pattern",
+      "finding": "窗口内出现一次失败事件",
+      "evidence": ["task.failed_evidence_probe"],
+      "severity": "low"
+    }
+  ],
+  "regression_cases": ["失败事件必须保留 error_code"],
+  "health_score": 90
+}

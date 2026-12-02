@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "summary": "从已批准的工作区材料中提炼 2 条待人工审批的经验。",
+  "proposals": [
+    {
+      "category": "audience",
+      "title": "梨形通勤裤内容先说卡胯场景再给量体方法",
+      "body": "当受众反馈集中在试穿卡胯时，先用具体场景承接痛点，再给两个可测量数字，避免抽象承诺。",
+      "confidence": "medium",
+      "evidence": ["评论：我胯比较宽，买直筒裤总是卡在大腿根"]
+    },
+    {
+      "category": "production",
+      "title": "不出镜门店实拍用平铺与量尺镜头替代人物出镜",
+      "body": "在无出镜约束下，用商品平铺、量尺特写和衣架移动展示版型差异，减少口播承诺。",
+      "confidence": "high",
+      "evidence": ["品牌约束：不出镜", "已批准脚本采用店内实拍"]
+    }
+  ],
+  "assumptions": ["经验仅来自本工作区已批准材料"],
+  "missing_information": [],
+  "warnings": ["所有条目仍需人工审批后才能进入上下文"]
+}

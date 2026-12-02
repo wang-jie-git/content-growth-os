@@ -43,7 +43,15 @@ from app.domains.skills import service as skill_service
 RUNNER = "offline_mock"
 PROVIDER = "mock"
 MODEL = "mock-model"
+FIXTURE_ROOT = Path(__file__).resolve().parents[2] / "ai" / "providers" / "fixtures"
 STRATEGY_FIXTURE_NAME = "strategy_generate.json"
+EVAL_ONLY_FIXTURES = {
+    "strategy_generate": ("strategy_generate.json", "pillars"),
+    "research_brief": ("research_brief.json", "findings"),
+    "diagnosis": ("diagnosis.json", "facts"),
+    "knowledge_extraction": ("knowledge_extraction.json", "proposals"),
+    "ai_quality_audit": ("quality_audit.json", "findings"),
+}
 
 
 def _sha256_json(value: Any) -> str:
@@ -51,22 +59,26 @@ def _sha256_json(value: Any) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _strategy_fixture() -> dict[str, Any] | None:
-    """Load the checked-in strategy fixture used as the offline response baseline.
+def _eval_fixture(task_type: str) -> dict[str, Any] | None:
+    """Load the checked-in offline response baseline for one task type.
 
-    ``MockProvider`` has no strategy fixture rule, so production tasks still receive
-    the provider's minimal schema-shaped response. Offline evaluation passes this
-    explicitly. If the fixture is missing or emptied, the run fails instead of
-    silently scoring an all-empty strategy as a passing baseline.
+    ``MockProvider`` intentionally has no fixture rule for these task types, so
+    production tasks keep their existing minimal schema-shaped response. Offline
+    evaluation passes these fixtures explicitly. If a fixture is missing or emptied,
+    the run fails instead of silently scoring an all-empty artifact as a baseline.
     """
-    path = Path(__file__).resolve().parents[2] / "ai" / "providers" / "fixtures" / STRATEGY_FIXTURE_NAME
+    configured = EVAL_ONLY_FIXTURES.get(task_type)
+    if configured is None:
+        return None
+    fixture_name, required_field = configured
+    path = FIXTURE_ROOT / fixture_name
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise ValidationFailed(f"离线策略基线夹具不可用：{STRATEGY_FIXTURE_NAME}") from exc
-    if not isinstance(payload, dict) or not payload.get("pillars"):
-        raise ValidationFailed(f"离线策略基线夹具不完整：{STRATEGY_FIXTURE_NAME}")
-    return payload
+        raise ValidationFailed(f"离线基线夹具不可用：{fixture_name}") from exc
+    if not isinstance(payload, dict) or not payload.get(required_field):
+        raise ValidationFailed(f"离线基线夹具不完整：{fixture_name}")
+    return {key: value for key, value in payload.items() if key != "schema_version"}
 
 
 def _contract(task_type: str) -> tuple[AgentSpec, type, dict[str, Any], str]:
@@ -277,12 +289,7 @@ def _run_cases(
         json_schema = to_json_schema(schema)
         if _sha256_json(json_schema) != version.output_schema_sha256:
             raise ValidationFailed("版本快照的 schema 已与当前注册表不一致，请用新版本重新评测")
-        canned = None
-        if version.task_type == "strategy_generate":
-            fixture = _strategy_fixture()
-            if fixture is None:
-                raise ValidationFailed(f"离线策略基线夹具不可用：{STRATEGY_FIXTURE_NAME}")
-            canned = {key: value for key, value in fixture.items() if key != "schema_version"}
+        canned = _eval_fixture(version.task_type)
         provider = MockProvider(canned=canned, default_model=MODEL)
     except Exception as exc:
         raise ValidationFailed(f"无法准备 Agent 版本快照：{type(exc).__name__}: {str(exc)[:500]}") from exc

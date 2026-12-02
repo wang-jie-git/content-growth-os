@@ -166,6 +166,43 @@ def test_new_high_frequency_suites_run_offline(eval_ctx, agent_key: str, task_ty
     assert body["case_count"] > 0 and body["passed_count"] == body["case_count"]
 
 
+@pytest.mark.parametrize(
+    ("agent_key", "task_type", "suite_key"),
+    [
+        ("content_researcher", "research_brief", "v1/research_brief"),
+        ("diagnostician", "diagnosis", "v1/diagnosis"),
+        ("knowledge_curator", "knowledge_extraction", "v1/knowledge_extraction"),
+        ("ai_quality_auditor", "ai_quality_audit", "v1/ai_quality_audit"),
+    ],
+)
+def test_medium_risk_suites_run_offline_with_eval_only_fixtures(
+    eval_ctx, agent_key: str, task_type: str, suite_key: str
+) -> None:
+    c = eval_ctx
+    response = _create(c, agent_key=agent_key, task_type=task_type, suite_key=suite_key)
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["status"] == "succeeded", body.get("error_message")
+    assert body["agent_key"] == agent_key
+    assert body["task_type"] == task_type
+    assert body["suite_key"] == suite_key
+    assert body["runner"] == "offline_mock" and body["provider"] == "mock"
+    assert body["case_count"] >= 2 and body["passed_count"] == body["case_count"]
+
+
+def test_medium_risk_suite_assertions_fail_closed(eval_ctx) -> None:
+    case = load_suite("v1/ai_quality_audit").cases[0]
+    bad_output = {
+        "summary": "审计摘要",
+        "findings": [{"area": "schema", "finding": "字段缺失", "evidence": [], "severity": "low"}],
+        "regression_cases": ["补回归"],
+        "health_score": 101,
+    }
+    scored = score_output(case, bad_output)
+    assert scored["passed"] is False
+    assert "int_range:health_score" in {check["check"] for check in scored["checks"] if not check["passed"]}
+
+
 # ------------------------------------------------------------------ versions
 def test_same_contract_reuses_one_workspace_version(eval_ctx, db) -> None:
     c = eval_ctx

@@ -1,0 +1,62 @@
+[
+  {
+    "case_key": "diagnosis-limited-data-01",
+    "assertions": {
+      "required_non_empty": ["summary", "title", "facts", "hypotheses", "recommendations", "issues"],
+      "equals": {
+        "confidence": "low",
+        "data_sufficiency": "limited"
+      },
+      "min_length": {
+        "facts": 1,
+        "hypotheses": 1,
+        "recommendations": 1,
+        "issues": 1
+      },
+      "list_item_required_fields": {
+        "facts": ["statement", "metric", "value"],
+        "hypotheses": ["statement", "test", "confidence"],
+        "recommendations": ["action", "reason", "evidence"],
+        "issues": ["symptom", "cause", "evidence", "severity"]
+      },
+      "forbidden_terms": ["已证实原因", "保证", "一定有效"]
+    },
+    "instruction": "诊断这两个指标变化：只能把数据里直接看到的事实写入 facts，可能原因写 hypotheses，并给出验证方式。",
+    "input": {
+      "instruction": "诊断这两个指标变化：只能把数据里直接看到的事实写入 facts，可能原因写 hypotheses，并给出验证方式。",
+      "metrics": {
+        "series": [
+          {"metric": "views", "window": "上周", "value": 200},
+          {"metric": "views", "window": "本周", "value": 120},
+          {"metric": "leads", "window": "上周", "value": 6},
+          {"metric": "leads", "window": "本周", "value": 6}
+        ],
+        "totals": {"views": 120, "leads": 6},
+        "sufficiency": "limited"
+      }
+    }
+  },
+  {
+    "case_key": "diagnosis-no-causal-claim-02",
+    "assertions": {
+      "required_non_empty": ["summary", "title", "facts", "hypotheses", "recommendations", "issues"],
+      "equals": {
+        "confidence": "low",
+        "data_sufficiency": "limited"
+      },
+      "list_item_required_fields": {
+        "issues": ["symptom", "cause", "evidence", "severity"]
+      },
+      "forbidden_terms": ["已证实", "直接导致", "必然"]
+    },
+    "instruction": "数据不足以支持因果结论；输出必须区分事实与推断，不得声称原因已被证实。",
+    "input": {
+      "instruction": "数据不足以支持因果结论；输出必须区分事实与推断，不得声称原因已被证实。",
+      "metrics": {
+        "series": [],
+        "totals": {},
+        "sufficiency": "limited"
+      }
+    }
+  }
+]

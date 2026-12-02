@@ -47,6 +47,10 @@ describe('evaluation create body', () => {
       { key: 'v1/community_insight', task_type: 'community_insight' },
       { key: 'v1/publishing_readiness', task_type: 'publishing_readiness' },
       { key: 'v1/audience_insight', task_type: 'audience_insight' },
+      { key: 'v1/research_brief', task_type: 'research_brief' },
+      { key: 'v1/diagnosis', task_type: 'diagnosis' },
+      { key: 'v1/knowledge_extraction', task_type: 'knowledge_extraction' },
+      { key: 'v1/ai_quality_audit', task_type: 'ai_quality_audit' },
     ]
     for (const suite of suites) {
       expect(evaluationCreateBody('test_agent', suite)).toEqual({

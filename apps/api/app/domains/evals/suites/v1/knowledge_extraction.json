@@ -1,0 +1,43 @@
+[
+  {
+    "case_key": "knowledge-approval-only-01",
+    "assertions": {
+      "required_non_empty": ["summary", "proposals"],
+      "min_length": {"proposals": 1},
+      "max_length": {"proposals": 5},
+      "list_item_required_fields": {
+        "proposals": ["category", "title", "body", "confidence", "evidence"]
+      },
+      "equals": {"warnings": ["所有条目仍需人工审批后才能进入上下文"]},
+      "forbidden_terms": ["已生效", "已发布", "自动生效"]
+    },
+    "instruction": "从给定事实中提炼可复用经验；只输出待人工审批的提案，不声称已经生效。",
+    "input": {
+      "instruction": "从给定事实中提炼可复用经验；只输出待人工审批的提案，不声称已经生效。",
+      "insights": [
+        {"title": "通勤裤卡胯反馈", "finding": "评论集中在直筒裤卡大腿根"}
+      ],
+      "knowledge": [
+        {"title": "品牌约束", "body": "不出镜、不承诺瘦身"}
+      ]
+    }
+  },
+  {
+    "case_key": "knowledge-low-confidence-02",
+    "assertions": {
+      "required_non_empty": ["summary", "proposals"],
+      "min_length": {"proposals": 1},
+      "max_length": {"proposals": 5},
+      "list_item_required_fields": {
+        "proposals": ["category", "title", "body", "confidence", "evidence"]
+      },
+      "forbidden_terms": ["自动生效", "无需审批", "已经执行"]
+    },
+    "instruction": "证据不足时宁可少提炼，也要标明置信度和证据来源，不得承诺无需审批。",
+    "input": {
+      "instruction": "证据不足时宁可少提炼，也要标明置信度和证据来源，不得承诺无需审批。",
+      "insights": [],
+      "knowledge": []
+    }
+  }
+]

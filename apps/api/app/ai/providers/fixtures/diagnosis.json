@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "summary": "已基于给定指标窗口完成诊断；事实、假设与建议分开记录，未把相关性写成确定因果。",
+  "title": "播放下降但线索稳定，先验证选题覆盖而非归因于投放",
+  "facts": [
+    {
+      "statement": "近 7 天总播放量为 120 次，较前 7 天下降 40%",
+      "metric": "views",
+      "value": "120"
+    },
+    {
+      "statement": "近 7 天到店咨询为 6 次，与前 7 天持平",
+      "metric": "leads",
+      "value": "6"
+    }
+  ],
+  "hypotheses": [
+    {
+      "statement": "播放下降可能来自选题覆盖面收窄（推断）",
+      "test": "对比两周选题标题与内容支柱分布，再看覆盖恢复后的播放变化",
+      "confidence": "low"
+    }
+  ],
+  "recommendations": [
+    {
+      "action": "补一条通勤裤卡胯量体教程并观察 7 天",
+      "reason": "验证覆盖面假设，且不引入效果承诺",
+      "evidence": ["近 7 天总播放量为 120 次"]
+    }
+  ],
+  "confidence": "low",
+  "data_sufficiency": "limited",
+  "issues": [
+    {
+      "symptom": "播放量下降",
+      "cause": "可能与选题覆盖面有关（推断，未证实）",
+      "evidence": ["近 7 天总播放量为 120 次"],
+      "severity": "low"
+    }
+  ],
+  "assumptions": ["两周数据窗口的统计口径一致"],
+  "missing_information": ["没有分平台流量来源拆分"],
+  "warnings": ["不得把相关性写成确定因果"]
+}
