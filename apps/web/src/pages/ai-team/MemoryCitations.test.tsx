@@ -38,6 +38,39 @@ describe('task memory citations', () => {
     expect(html).toContain('长期')
   })
 
+  it('shows durable memory type and does not mislabel legacy knowledge as memory', () => {
+    const summary = parseMemoryCitation({
+      items: [
+        {
+          id: 'm-1',
+          title: '品牌不接受荧光色',
+          scope_type: 'brand',
+          category: 'brand',
+          memory_type: 'brand',
+          confidence: 'medium',
+          source_type: 'memory',
+          approved_at: null,
+          expires_at: null,
+        },
+        {
+          id: 'k-1',
+          title: '历史知识',
+          scope_type: 'workspace',
+          category: 'creative',
+          confidence: 'low',
+          source_type: 'manual',
+        },
+      ],
+      total_available: 2,
+      not_included: 0,
+      truncated: false,
+    })!
+    const html = renderToStaticMarkup(<MemoryCitations summary={summary} />)
+    expect(html).toContain('brand')
+    expect(html).toContain('来源 memory')
+    expect(summary.items[1].memory_type).toBeUndefined()
+  })
+
   it('does not invent an omission count when the scan window was exceeded', () => {
     const summary = parseMemoryCitation({
       items: [],

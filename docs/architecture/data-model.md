@@ -23,7 +23,7 @@
 | `agent_events` | event_type, payload | 只追加生命周期 |
 | `agent_tool_runs` | tool_key, arguments, outcome(ok/denied/error), duration_ms | 工具调用审计 |
 | `agent_usage_records` | provider, model, tokens, latency, request_id | 每次 provider 调用 |
-| `agent_memories` | memory_type∈working/project/brand/production/growth, approval_status, provenance, confidence, expires_at | 记忆与知识（Phase 8 启用） |
+| `agent_memories` | memory_type∈working/project/brand/production/growth, approval_status, provenance, confidence, expires_at | 五类记忆生命周期（ADR-0031；Phase 27 启用） |
 
 ## 后续 Phase（已定契约，未建表）
 `brands` / `brand_profiles` / `content_projects` / `project_strategies` / `content_pillars` / `topics` / `contents` / `content_versions` / `production_plans` / `production_checklist_items` / `assets` / `publishing_records` / `content_metrics` / `reviews` / `insights` —— 字段以蓝图 §7 为基线，落地时随 Phase 迁移。

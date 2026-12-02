@@ -4,6 +4,7 @@ import { Button, Card, EmptyState, ErrorState, Skeleton, cx } from '../../compon
 import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
 import { KnowledgeInspectionPanel } from './KnowledgeInspectionPanel'
+import { MemoryPanel } from './MemoryPanel'
 import {
   CATEGORY_LABELS,
   SCOPE_LABELS,
@@ -420,6 +421,7 @@ export function KnowledgePage() {
           </div>
         </div>
       ) : null}
+      <MemoryPanel />
     </div>
   )
 }

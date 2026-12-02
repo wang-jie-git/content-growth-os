@@ -509,6 +509,7 @@ class TaskRunner:
 
         if "knowledge" in spec.context_profile.get("sections", ()):
             # Only APPROVED, unexpired, in-scope knowledge may reach the model (ADR-0005).
+            from app.domains.knowledge import memory as memory_service
             from app.domains.knowledge import retrieval_trace
             from app.domains.knowledge import service as knowledge_service
 
@@ -516,17 +517,29 @@ class TaskRunner:
             project_raw = task.input_json.get("project_id") or (str(task.project_id) if task.project_id else None)
             search = _knowledge_search(task.input_json)
             ranking_query = _knowledge_ranking_query(task.input_json)
-            items = knowledge_service.active_knowledge(
+            scope_brand = uuid.UUID(str(brand_raw)) if brand_raw else None
+            scope_project = uuid.UUID(str(project_raw)) if project_raw else None
+            knowledge_items = knowledge_service.active_knowledge(
                 self.db,
                 task.workspace_id,
-                brand_id=uuid.UUID(str(brand_raw)) if brand_raw else None,
-                project_id=uuid.UUID(str(project_raw)) if project_raw else None,
+                brand_id=scope_brand,
+                project_id=scope_project,
                 query=search,
                 ranking_query=ranking_query,
                 # Scan the same wider window so the operator can see how many valid
                 # items were omitted, but only cite and prompt with MAX_CITED_ITEMS.
                 limit=retrieval_trace.ACTIVE_SCAN_LIMIT,
             )
+            # Durable memory types and knowledge share one provenance-carrying
+            # retrieval view (ADR-0031); only approved/unexpired memory is included.
+            memory_items = memory_service.retrieval_rows(
+                self.db,
+                task.workspace_id,
+                brand_id=scope_brand,
+                project_id=scope_project,
+                limit=retrieval_trace.ACTIVE_SCAN_LIMIT,
+            )
+            items = knowledge_items + memory_items
             # Give the model and the operator the same bounded, traceable view.
             extra.pop("knowledge", None)
             extra["memory"] = retrieval_trace.cite(

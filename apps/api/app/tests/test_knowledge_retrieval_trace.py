@@ -131,3 +131,83 @@ def test_prompt_and_snapshot_share_bounded_citation_view(extra: dict) -> None:
             assert cited["title"] in run.prompt_text
     finally:
         db.close()
+
+
+def test_citation_view_distinguishes_approved_durable_memory_from_working_memory() -> None:
+    from app.db.session import SessionLocal
+    from app.domains.ai_runtime.models import AgentTaskRun
+    from app.domains.knowledge import memory
+
+    client, h, ws, project, brand = _task_fixture()
+    db = SessionLocal()
+    try:
+        memory.create(
+            db,
+            workspace_id=uuid.UUID(ws),
+            user_id=None,
+            memory_type="working",
+            scope_type="project",
+            scope_id=uuid.UUID(project),
+            title="临时工作记忆",
+            content="不应注入",
+            expires_at=None,
+        )
+        approved = memory.create(
+            db,
+            workspace_id=uuid.UUID(ws),
+            user_id=None,
+            memory_type="brand",
+            scope_type="brand",
+            scope_id=uuid.UUID(brand),
+            title="已批准品牌记忆",
+            content="品牌不接受荧光色",
+            expires_at=None,
+        )
+        memory.create(
+            db,
+            workspace_id=uuid.UUID(ws),
+            user_id=None,
+            memory_type="growth",
+            scope_type="brand",
+            scope_id=uuid.UUID(brand),
+            title="待批准增长记忆",
+            content="不应注入",
+            expires_at=None,
+        )
+        memory.change_status(
+            db,
+            workspace_id=uuid.UUID(ws),
+            memory_id=approved.id,
+            user_id=None,
+            approval_status="approved",
+            expires_at=memory._now() + memory.timedelta(days=3),
+        )
+    finally:
+        db.close()
+
+    created = client.post(
+        f"/api/v1/workspaces/{ws}/ai-tasks",
+        json={"task_type": "knowledge_extraction", "project_id": project, "input": {"project_id": project, "brand_id": brand}},
+        headers=h,
+    )
+    assert created.status_code == 202, created.text
+    db = SessionLocal()
+    try:
+        run = db.scalars(
+            select(AgentTaskRun)
+            .where(AgentTaskRun.task_id == uuid.UUID(created.json()["task_id"]))
+            .order_by(AgentTaskRun.started_at.desc(), AgentTaskRun.attempt.desc())
+        ).first()
+        memory_section = next(s for s in run.context_snapshot["sections"] if s["key"] == "memory")
+        cited_items = memory_section["summary"]["items"]
+        assert [item["title"] for item in cited_items] == ["已批准品牌记忆"]
+        cited = cited_items[0]
+        assert cited["category"] == "brand"
+        assert cited["source_type"] == "memory"
+        # Citation titles and counts are shared with the model; full bodies are only in
+        # the provider input and deliberately not duplicated into context snapshots.
+        assert run.prompt_text is not None
+        assert "已批准品牌记忆" in run.prompt_text
+        assert "待批准增长记忆" not in run.prompt_text
+    finally:
+        db.close()

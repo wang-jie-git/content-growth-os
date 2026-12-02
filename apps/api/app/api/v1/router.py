@@ -15,6 +15,7 @@ from app.api.v1.endpoints import (
     feedback,
     insights,
     knowledge,
+    memories,
     production,
     projects,
     publishing,
@@ -44,4 +45,5 @@ api_router.include_router(production.router)
 api_router.include_router(publishing.router)
 api_router.include_router(insights.router)
 api_router.include_router(knowledge.router)
+api_router.include_router(memories.router)
 api_router.include_router(publishing.storage_router)

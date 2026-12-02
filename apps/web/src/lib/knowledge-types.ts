@@ -91,3 +91,35 @@ export const SOURCE_LABELS: Record<string, string> = {
   content: '来自内容',
   manual: '人工录入',
 }
+
+/** §27.10 durable/temporary memory lifecycle (ADR-0031). */
+export type MemoryItem = {
+  id: string
+  memory_type: 'working' | 'project' | 'brand' | 'production' | 'growth'
+  scope_type: 'workspace' | 'brand' | 'project'
+  scope_id: string | null
+  title: string
+  content: string
+  provenance: Record<string, unknown>
+  confidence: string
+  approval_status: 'proposed' | 'approved' | 'rejected' | 'expired'
+  reviewed_at: string | null
+  expires_at: string | null
+  source_task_id: string | null
+  created_at: string
+}
+
+export const MEMORY_TYPE_LABELS: Record<MemoryItem['memory_type'], string> = {
+  working: '临时工作记忆',
+  project: '项目记忆',
+  brand: '品牌记忆',
+  production: '生产记忆',
+  growth: '增长记忆',
+}
+
+export const MEMORY_STATUS_LABELS: Record<MemoryItem['approval_status'], string> = {
+  proposed: '待批准',
+  approved: '已批准',
+  rejected: '已拒绝',
+  expired: '已过期/归档',
+}
