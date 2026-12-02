@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../lib/auth'
 import { Button } from '../../components/ui/primitives'
@@ -39,17 +40,32 @@ export function AppShell() {
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window === 'undefined' ? 1440 : window.innerWidth,
   )
+  const [isPortrait, setIsPortrait] = useState(() =>
+    typeof window === 'undefined' ? false : window.matchMedia('(orientation: portrait)').matches,
+  )
 
   useEffect(() => {
     if (typeof window === 'undefined') return
-    const onResize = () => setViewportWidth(window.innerWidth)
+    const onResize = () => {
+      setViewportWidth(window.innerWidth)
+      setIsPortrait(window.matchMedia('(orientation: portrait)').matches)
+    }
+    const media = window.matchMedia('(orientation: portrait)')
+    media.addEventListener('change', onResize)
     window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
+    window.addEventListener('orientationchange', onResize)
+    return () => {
+      media.removeEventListener('change', onResize)
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('orientationchange', onResize)
+    }
   }, [])
 
-  const visible = isSidebarVisible(mode, viewportWidth)
-  const cycleMode = () => {
-    const next = nextSidebarMode(mode)
+  const visible = isSidebarVisible(mode, viewportWidth, isPortrait)
+  const iconClass =
+    'inline-flex h-7 w-7 items-center justify-center rounded border border-ink-700 text-fg-muted transition-colors hover:border-ink-600 hover:text-mist-100'
+  const toggleSidebar = () => {
+    const next = nextSidebarMode(mode, viewportWidth, isPortrait)
     setMode(next)
     if (typeof window !== 'undefined') writeSidebarMode(window.localStorage, next)
   }
@@ -67,11 +83,12 @@ export function AppShell() {
             </div>
             <button
               type="button"
-              onClick={cycleMode}
-              title={`侧边栏：${SIDEBAR_MODE_LABELS[mode]}（点击切换）`}
-              className="rounded border border-ink-700 px-2 py-1 text-[10.5px] text-fg-muted hover:text-mist-100"
+              onClick={toggleSidebar}
+              aria-label={visible ? '收起侧边栏' : '展开侧边栏'}
+              title={`侧边栏：${SIDEBAR_MODE_LABELS[mode]}（点击${visible ? '收起' : '展开'}）`}
+              className={iconClass}
             >
-              {SIDEBAR_MODE_LABELS[mode]} · 收起
+              <PanelLeftClose aria-hidden="true" size={15} strokeWidth={1.7} />
             </button>
           </div>
 
@@ -146,11 +163,12 @@ export function AppShell() {
         <div className="relative z-20 flex w-10 shrink-0 flex-col items-center border-r border-ink-800 bg-ink-900/40 py-3">
           <button
             type="button"
-            onClick={cycleMode}
-            title={`侧边栏：${SIDEBAR_MODE_LABELS[mode]}（点击切换）`}
-            className="rounded border border-ink-700 px-2 py-1 text-[11px] text-fg-muted hover:text-mist-100"
+            onClick={toggleSidebar}
+            aria-label={visible ? '收起侧边栏' : '展开侧边栏'}
+            title={`侧边栏：${SIDEBAR_MODE_LABELS[mode]}（点击${visible ? '收起' : '展开'}）`}
+            className={iconClass}
           >
-            展
+            <PanelLeftOpen aria-hidden="true" size={15} strokeWidth={1.7} />
           </button>
           <p className="mt-4 text-[11px] tracking-[0.25em] text-fg-muted [writing-mode:vertical-rl]">远山如</p>
         </div>
