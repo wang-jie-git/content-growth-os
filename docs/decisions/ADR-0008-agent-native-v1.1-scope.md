@@ -150,7 +150,8 @@ V1.0 保留以下能力：
 - V1.1 Phase 29 — 跨 Agent 引用判断证据与汇总：已落地（ADR-0033）。只采集人工对运行快照引用的 used / not_used / uncertain 判断，按 Agent / 版本汇总为观察值；不推断模型因果采纳，不做训练、质量门禁或自动优化。
 - **V1.1 Phase 30 — `script_revision_loop` 有界两轮返修：已落地（ADR-0034）。** 只在 `script_revision_loop` 开放第 2 轮，自动续轮必须显式 opt-in、有完整复查证据、未达 2 轮且通过预算闸门；所有终点停在人工抽查，不自动批准、不自动发布。超过 2 轮或其他工作流复用仍需单独 ADR。
 - **V1.1 Phase 31 — AI 内容团队 Knowledge & Memory 入口：已落地（ADR-0035）。** AI 内容团队新增 `Knowledge & Memory` 标签，复用现有经验库入口与五类记忆面板；不新增 API、表或前端假数据。经验条目的详情、审批、归档、引用与冲突检查仍在经验库页面维护，避免统一控制台与领域页重复编辑。
-- 仍未交付：**模型自主规划、任意 DAG/模板上传、超过两轮/无人工抽查点/无显式 opt-in 的无人值守 Revision Loop、live-model 评测/LLM-as-judge、pgvector/ANN 向量索引、自动回归拦截扩展到内容任务或版本晋升、预算自动调节**。Workflow H 只提供受约束的意图入口，不等于完整自主 Agent Native；人工审批、只读步骤白名单与固定执行事实源仍是当前边界。
+- **V1.1 后续边界裁决 — live-model 评测 / LLM-as-judge：已定义边界，能力仍未交付（ADR-0037）。** 默认关闭；本轮不新增 API、表、字段或迁移。未来实现必须显式 opt-in、记录真实用量与成本、与 mock 基线严格隔离，且 judge 结果只能作为人工参考，不得成为部署门禁或自动晋升依据。
+- 仍未交付：**模型自主规划、任意 DAG/模板上传、超过两轮/无人工抽查点/无显式 opt-in 的无人值守 Revision Loop、live-model 评测/LLM-as-judge（边界见 ADR-0037，仍未实现）、pgvector/ANN 向量索引、自动回归拦截扩展到内容任务或版本晋升、预算自动调节**。Workflow H 只提供受约束的意图入口，不等于完整自主 Agent Native；人工审批、只读步骤白名单与固定执行事实源仍是当前边界。
 - **V1.1 Phase 36 — 工作区自建 Provider 凭据：已落地（ADR-0036）。** 仅 OpenAI-compatible、host allowlist/https、加密存储、只读暴露、审计，workspace fallback 默认关闭。
 - **V1.1 Phase 37 — 新增评测套件的控制台运行链路：已落地。** `EvaluationCenter` 不再用前端硬编码的关键字映射推断 `task_type`，而是透传服务端 `GET /agent-evaluation-suites` 返回的完整套件身份；因此 `v1/community_insight`、`v1/publishing_readiness`、`v1/audience_insight` 也可从控制台发起离线评测。仍使用固定套件与 mock provider，不代表 live-model 质量。
 - **V1.1 Phase 38 — 回归门禁证据选择可审计：已落地。** AI Settings 的基线/对照评测 ID 从手填改为从当前工作区 `succeeded` 评测列表中选择，并展示时间、Agent、套件与通过数；门禁摘要显示实际生效的评测 ID。拦截范围仍严格限于 Skill 绑定启用，不拦截内容任务、不自动回滚、不晋升或部署。
