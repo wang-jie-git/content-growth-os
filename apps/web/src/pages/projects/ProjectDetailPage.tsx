@@ -261,7 +261,7 @@ function PillarList({ pillars, loading }: { pillars: Pillar[]; loading: boolean 
             <p className="font-display text-[17px] text-mist-100">{p.name}</p>
             <StatusPill status="succeeded" label={OBJECTIVE_LABELS[p.objective_code] ?? p.objective_code} />
           </div>
-          <p className="mt-1 font-mono text-[11px] text-fg-muted">{p.key}</p>
+          <p className="mt-1 text-[11px] text-fg-muted" title={`支柱标识：${p.key}`}>支柱标识</p>
           <p className="mt-2 text-[13px] leading-relaxed text-mist-300">{p.description}</p>
           <p className="mt-2 text-[12px] text-fg-muted">对谁：{p.target_audience}</p>
           <p className="mt-1 text-[12px] text-fg-muted">格式：{p.formats.join(' / ') || '未指定'}</p>

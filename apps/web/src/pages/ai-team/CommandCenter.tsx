@@ -25,7 +25,7 @@ import {
   workflowHPreviewBody,
 } from '../../lib/director'
 import type { Content } from '../../lib/content-types'
-import type { Approval, Plan, Project } from '../../lib/project-types'
+import { objectiveLabel, type Approval, type Plan, type Project } from '../../lib/project-types'
 import { Pager } from './EvaluationCenter'
 import { EvidenceChainPanel } from './EvidenceChainPanel'
 
@@ -308,7 +308,7 @@ export function CommandCenter({ ws }: { ws: string }) {
               </span>
             </div>
             <p className="mt-2 text-mist-300">理由：{hPreview.reason}</p>
-            {hPreview.objective ? <p className="mt-1 text-mist-300">目标：{hPreview.objective}</p> : null}
+            {hPreview.objective ? <p className="mt-1 text-mist-300">目标：{objectiveLabel(hPreview.objective)}</p> : null}
             {hPreview.kind === 'clarification' ? (
               <p className="mt-2 text-gold-400">
                 请补充：{hPreview.missing_fields.map((f) => WORKFLOW_H_MISSING_LABELS[f] ?? f).join('、') || '更明确的指令'}

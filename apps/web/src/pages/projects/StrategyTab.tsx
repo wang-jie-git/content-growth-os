@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { Button, Card, StatusPill, formatTime } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
 import { request, type AiTask } from '../../lib/api-client'
-import type { ProjectDetail, Strategy, StrategyJson } from '../../lib/project-types'
+import { objectiveLabel, type ProjectDetail, type Strategy, type StrategyJson } from '../../lib/project-types'
 
 type AuditReport = {
   verdict?: string
@@ -246,7 +246,9 @@ export function StrategyTab({
                       setDirty(true)
                     }}
                   />
-                  <span className="ml-2 shrink-0 font-mono text-[10.5px] text-fg-muted">{p.key}</span>
+                  <span className="ml-2 shrink-0 text-[10.5px] text-fg-muted" title={`支柱标识：${p.key}`}>
+                    标识
+                  </span>
                 </div>
                 <textarea
                   readOnly={!isDraft}
@@ -259,7 +261,9 @@ export function StrategyTab({
                     setDirty(true)
                   }}
                 />
-                <p className="mt-1 text-[11.5px] text-fg-muted">目标：{p.objective}</p>
+                <p className="mt-1 text-[11.5px] text-fg-muted">
+                  目标：{objectiveLabel(p.objective, p.objective_code)}
+                </p>
                 {p.example_angles.length > 0 ? (
                   <ul className="mt-1 space-y-0.5 text-[11.5px] text-mist-300">
                     {p.example_angles.map((a, j) => (

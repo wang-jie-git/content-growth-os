@@ -191,6 +191,21 @@ export const OBJECTIVE_LABELS: Record<string, string> = {
   other: '其他',
 }
 
+/**
+ * 目标字段的历史数据有两种：稳定英文 code（awareness）和模型写的中文短语
+ * （建立信任）。界面只做显示层翻译，不改数据库和 API 契约。
+ */
+export function objectiveLabel(value?: string | null, code?: string | null): string {
+  const text = String(value ?? '').trim()
+  const normalizedCode = String(code ?? '').trim().toLowerCase()
+  if (!text) return OBJECTIVE_LABELS[normalizedCode] ?? '—'
+  const direct = OBJECTIVE_LABELS[text.toLowerCase()]
+  if (direct) return direct
+  if (/[\u4e00-\u9fff]/.test(text)) return text
+  if (normalizedCode && OBJECTIVE_LABELS[normalizedCode]) return OBJECTIVE_LABELS[normalizedCode]
+  return text
+}
+
 export const PROJECT_STATUS_LABELS: Record<string, string> = {
   planning: '规划中',
   active: '进行中',
