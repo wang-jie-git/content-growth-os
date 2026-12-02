@@ -259,7 +259,7 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/workspaces/{id}/agent-evaluation-suites` | 内置固定评测套件：`v1/strategy_generate`、`v1/script_review`、`v1/community_insight`、`v1/publishing_readiness`、`v1/audience_insight`；`viewer+`；均为 `offline_mock` |
+| GET | `/workspaces/{id}/agent-evaluation-suites` | 内置固定评测套件（当前 12 个）：`v1/strategy_generate`、`v1/script_review`、`v1/script_generate`、`v1/topic_generate`、`v1/production_plan`、`v1/growth_review`、`v1/content_repurpose`、`v1/script_variants`、`v1/content_director_proposal`、`v1/community_insight`、`v1/publishing_readiness`、`v1/audience_insight`；`viewer+`；均为 `offline_mock` |
 | GET | `/workspaces/{id}/agent-versions?agent_key=&task_type=&limit=&offset=` | 工作区内的不可变 Agent 版本快照，`total` 为筛选后真实条数；`viewer+` |
 | GET | `/workspaces/{id}/agent-versions/{version_id}` | 版本详情含 `config_json`（prompt/schema/工具/预算快照，不含密钥）；跨工作区 `404` |
 | POST | `/workspaces/{id}/agent-evaluations` | 对固定套件跑一次离线基线（`201`）；`editor+`；`agent_key`、`task_type`、`suite_key` |

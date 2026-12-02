@@ -7,8 +7,7 @@
       "reason": "目前没有公开趋势来源，直接进入选题会把假设写成事实。",
       "assumptions": [
         "用户会补充公开趋势来源"
-      ],
-      "requires_human_approval": true
+      ]
     }
   ],
   "conflicts": [],
@@ -16,5 +15,7 @@
   "warnings": [
     "本提案不会自动创建或批准任何计划。"
   ],
-  "schema_version": "1"
+  "schema_version": "1",
+  "assumptions": [],
+  "missing_information": []
 }

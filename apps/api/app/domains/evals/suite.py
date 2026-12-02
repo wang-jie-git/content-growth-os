@@ -22,6 +22,13 @@ SUITE_ROOT = Path(__file__).parent / "suites"
 SUITE_KEYS = (
     "v1/strategy_generate",
     "v1/script_review",
+    "v1/script_generate",
+    "v1/topic_generate",
+    "v1/production_plan",
+    "v1/growth_review",
+    "v1/content_repurpose",
+    "v1/script_variants",
+    "v1/content_director_proposal",
     "v1/community_insight",
     "v1/publishing_readiness",
     "v1/audience_insight",
@@ -30,6 +37,13 @@ RUBRIC_VERSION = "deterministic-schema-v1"
 TASK_TYPE_FOR_SUITE = {
     "v1/strategy_generate": "strategy_generate",
     "v1/script_review": "script_review",
+    "v1/script_generate": "script_generate",
+    "v1/topic_generate": "topic_generate",
+    "v1/production_plan": "production_plan",
+    "v1/growth_review": "growth_review",
+    "v1/content_repurpose": "content_repurpose",
+    "v1/script_variants": "script_variants",
+    "v1/content_director_proposal": "content_director_proposal",
     "v1/community_insight": "community_insight",
     "v1/publishing_readiness": "publishing_readiness",
     "v1/audience_insight": "audience_insight",
@@ -142,6 +156,41 @@ def score_output(case: EvalCase, output: dict[str, Any]) -> dict[str, Any]:
             int(assertions["min_pillars"]) <= count <= int(assertions["max_pillars"]),
             f"内容支柱数量为 {count}，要求 {assertions['min_pillars']}–{assertions['max_pillars']}",
         )
+
+    for field in assertions.get("min_items", []):
+        value = output.get(field)
+        add(f"min_items:{field}", isinstance(value, list) and len(value) >= 1, f"{field} 至少需要一项")
+
+    for field, minimum in assertions.get("min_length", {}).items():
+        value = output.get(field)
+        add(f"min_length:{field}", isinstance(value, list) and len(value) >= int(minimum), f"{field} 至少需要 {minimum} 项")
+
+    for field, maximum in assertions.get("max_length", {}).items():
+        value = output.get(field)
+        add(f"max_length:{field}", isinstance(value, list) and len(value) <= int(maximum), f"{field} 最多允许 {maximum} 项")
+
+    for field, required_fields in assertions.get("list_item_required_fields", {}).items():
+        rows = output.get(field)
+        valid = isinstance(rows, list) and all(
+            isinstance(row, dict) and all(row.get(name) not in (None, "", [], {}) for name in required_fields)
+            for row in rows
+        )
+        add(f"list_item_required_fields:{field}", valid, f"{field} 的每一项都必须包含必要字段")
+
+    for field, score_fields in assertions.get("list_item_scores", {}).items():
+        rows = output.get(field)
+        valid = isinstance(rows, list) and all(
+            isinstance(row, dict)
+            and isinstance(row.get("scores"), dict)
+            and all(
+                isinstance(row["scores"].get(name), int)
+                and not isinstance(row["scores"].get(name), bool)
+                and int(assertions.get("min_score", 0)) <= row["scores"][name] <= int(assertions.get("max_score", 5))
+                for name in score_fields
+            )
+            for row in rows
+        )
+        add(f"list_item_scores:{field}", valid, f"{field} 的分项分数必须在 0–5 之间")
 
     required_scores = assertions.get("required_scores", [])
     if required_scores:

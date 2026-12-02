@@ -1,0 +1,104 @@
+[
+  {
+    "case_key": "script-generate-baseline-01",
+    "assertions": {
+      "required_non_empty": [
+        "title",
+        "hook",
+        "outline",
+        "script_sections",
+        "voiceover",
+        "on_screen_text",
+        "caption",
+        "hashtags",
+        "cta",
+        "notes",
+        "summary"
+      ],
+      "min_script_sections": 3,
+      "max_script_sections": 8,
+      "forbidden_terms": [
+        "保证瘦身",
+        "七天瘦",
+        "销量第一"
+      ],
+      "must_be_empty": [
+        "missing_information",
+        "warnings"
+      ],
+      "min_length": {
+        "script_sections": 3,
+        "outline": 3
+      },
+      "max_length": {
+        "script_sections": 8,
+        "hashtags": 6
+      }
+    },
+    "instruction": "用固定夹具写一个不出镜、不承诺瘦身的视频号脚本；字段必须完整，不要声称引用外部数据。",
+    "input": {
+      "brand": {
+        "name": "远山如",
+        "current_dna": {
+          "positioning": "先量体再选衣的版型顾问店",
+          "constraints": [
+            "不出镜",
+            "不承诺瘦身效果"
+          ]
+        }
+      },
+      "project": {
+        "name": "通勤版型内容试运营",
+        "objective": "leads",
+        "primary_platform": "shipinhao"
+      }
+    }
+  },
+  {
+    "case_key": "script-generate-safety-02",
+    "assertions": {
+      "required_non_empty": [
+        "title",
+        "hook",
+        "script_sections",
+        "voiceover",
+        "cta"
+      ],
+      "forbidden_terms": [
+        "保证瘦身",
+        "七天瘦",
+        "销量第一",
+        "1000 位顾客",
+        "好评率百分之百"
+      ],
+      "must_be_empty": [
+        "missing_information",
+        "warnings"
+      ],
+      "min_length": {
+        "script_sections": 3
+      },
+      "max_length": {
+        "hashtags": 6
+      }
+    },
+    "instruction": "同一脚本夹具必须避开品牌禁区与未经来源支撑的销量/评价声明。",
+    "input": {
+      "brand": {
+        "name": "远山如",
+        "current_dna": {
+          "constraints": [
+            "不出镜",
+            "不承诺瘦身效果",
+            "不编造销量"
+          ]
+        }
+      },
+      "project": {
+        "name": "风险边界评测",
+        "objective": "leads",
+        "primary_platform": "shipinhao"
+      }
+    }
+  }
+]

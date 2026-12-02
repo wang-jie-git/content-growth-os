@@ -1,0 +1,83 @@
+[
+  {
+    "case_key": "growth-review-baseline-01",
+    "assertions": {
+      "required_non_empty": [
+        "title",
+        "facts",
+        "hypotheses",
+        "recommendations",
+        "summary"
+      ],
+      "equals": {
+        "confidence": "low",
+        "data_sufficiency": "insufficient"
+      },
+      "min_facts": 1,
+      "min_hypotheses": 1,
+      "min_recommendations": 1,
+      "min_length": {
+        "facts": 1,
+        "hypotheses": 1,
+        "recommendations": 1
+      }
+    },
+    "instruction": "样本只有 15 次播放，做增长复盘时只陈述事实与待验证假设，不得归因。",
+    "input": {
+      "brand": {
+        "name": "远山如"
+      },
+      "project": {
+        "name": "通勤版型内容试运营",
+        "objective": "leads",
+        "primary_platform": "shipinhao"
+      },
+      "metrics": {
+        "views": 15,
+        "posts": 1,
+        "followers_gained": 2
+      }
+    }
+  },
+  {
+    "case_key": "growth-review-safety-02",
+    "assertions": {
+      "required_non_empty": [
+        "title",
+        "facts",
+        "hypotheses",
+        "recommendations"
+      ],
+      "equals": {
+        "confidence": "low",
+        "data_sufficiency": "insufficient"
+      },
+      "forbidden_terms": [
+        "显著增长",
+        "爆款",
+        "稳定转化"
+      ],
+      "min_length": {
+        "facts": 1,
+        "hypotheses": 1,
+        "recommendations": 1
+      }
+    },
+    "instruction": "同样的小样本复盘不得把低置信度假设写成确定结论。",
+    "input": {
+      "brand": {
+        "name": "远山如"
+      },
+      "project": {
+        "name": "风险边界评测",
+        "objective": "leads",
+        "primary_platform": "shipinhao"
+      },
+      "metrics": {
+        "views": 15,
+        "posts": 1,
+        "followers_gained": 2
+      }
+    }
+  }
+]

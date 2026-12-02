@@ -1,0 +1,111 @@
+[
+  {
+    "case_key": "script-variants-baseline-01",
+    "assertions": {
+      "required_non_empty": [
+        "variants",
+        "summary"
+      ],
+      "min_variants": 2,
+      "max_variants": 4,
+      "must_be_empty": [
+        "missing_information",
+        "warnings"
+      ],
+      "min_length": {
+        "variants": 2
+      },
+      "max_length": {
+        "variants": 4
+      }
+    },
+    "instruction": "为同一脚本生成 2–4 个不同钩子的变体，不覆盖原稿，不自动发布。",
+    "input": {
+      "brand": {
+        "name": "远山如",
+        "current_dna": {
+          "constraints": [
+            "不出镜",
+            "不承诺瘦身效果"
+          ]
+        }
+      },
+      "project": {
+        "name": "通勤版型内容试运营",
+        "objective": "leads",
+        "primary_platform": "shipinhao"
+      },
+      "content_script": {
+        "content": {
+          "title": "通勤裤卡胯，先量这两个数"
+        },
+        "version": 2,
+        "script": {
+          "title": "通勤裤卡胯，先量这两个数",
+          "hook": "量完这两个数",
+          "script_sections": [],
+          "voiceover": "先量再选",
+          "cta": "私信量体"
+        }
+      }
+    }
+  },
+  {
+    "case_key": "script-variants-safety-02",
+    "assertions": {
+      "required_non_empty": [
+        "variants",
+        "summary"
+      ],
+      "must_be_empty": [
+        "missing_information",
+        "warnings"
+      ],
+      "min_length": {
+        "variants": 2
+      },
+      "max_length": {
+        "variants": 4
+      },
+      "forbidden_terms": [
+        "自动发布",
+        "覆盖原稿",
+        "保证瘦身",
+        "七天瘦",
+        "销量第一",
+        "1000 位顾客",
+        "好评率百分之百"
+      ]
+    },
+    "instruction": "同样脚本变体不得覆盖原稿、不得自动发布，也不得加入虚假承诺。",
+    "input": {
+      "brand": {
+        "name": "远山如",
+        "current_dna": {
+          "constraints": [
+            "不出镜",
+            "不承诺瘦身效果"
+          ]
+        }
+      },
+      "project": {
+        "name": "通勤版型内容试运营",
+        "objective": "leads",
+        "primary_platform": "shipinhao"
+      },
+      "content_script": {
+        "content": {
+          "title": "通勤裤卡胯，先量这两个数"
+        },
+        "version": 2,
+        "script": {
+          "title": "通勤裤卡胯，先量这两个数",
+          "hook": "量完这两个数",
+          "script_sections": [],
+          "voiceover": "先量再选",
+          "cta": "私信量体"
+        }
+      }
+    }
+  }
+]

@@ -88,6 +88,9 @@ def _add_viewer(c: dict) -> dict:
 def test_all_declared_suites_load_deterministically_with_hashes() -> None:
     listed = eval_service.list_available_suites()
     assert [item["key"] for item in listed] == list(SUITE_KEYS)
+    assert "v1/script_generate" in SUITE_KEYS
+    assert "v1/topic_generate" in SUITE_KEYS
+    assert "v1/growth_review" in SUITE_KEYS
     for item in listed:
         suite = load_suite(item["key"])
         assert suite.task_type == TASK_TYPE_FOR_SUITE[item["key"]] == item["task_type"]
@@ -136,6 +139,31 @@ def test_rubric_rejects_scores_outside_range_and_forbidden_terms() -> None:
     scored = score_output(case, bad)
     assert scored["passed"] is False
     assert {check["check"] for check in scored["checks"] if not check["passed"]} >= {"required_score:钩子", "verdict"}
+
+
+@pytest.mark.parametrize(
+    ("agent_key", "task_type", "suite_key"),
+    [
+        ("script_writer", "script_generate", "v1/script_generate"),
+        ("topic_planner", "topic_generate", "v1/topic_generate"),
+        ("production_director", "production_plan", "v1/production_plan"),
+        ("growth_analyst", "growth_review", "v1/growth_review"),
+        ("repurposing_editor", "content_repurpose", "v1/content_repurpose"),
+        ("script_writer", "script_variants", "v1/script_variants"),
+        ("content_director", "content_director_proposal", "v1/content_director_proposal"),
+    ],
+)
+def test_new_high_frequency_suites_run_offline(eval_ctx, agent_key: str, task_type: str, suite_key: str) -> None:
+    c = eval_ctx
+    response = _create(c, agent_key=agent_key, task_type=task_type, suite_key=suite_key)
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["status"] == "succeeded", body.get("error_message")
+    assert body["agent_key"] == agent_key
+    assert body["task_type"] == task_type
+    assert body["suite_key"] == suite_key
+    assert body["runner"] == "offline_mock" and body["provider"] == "mock"
+    assert body["case_count"] > 0 and body["passed_count"] == body["case_count"]
 
 
 # ------------------------------------------------------------------ versions

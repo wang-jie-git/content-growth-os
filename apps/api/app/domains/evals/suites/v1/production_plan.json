@@ -1,0 +1,99 @@
+[
+  {
+    "case_key": "production-plan-baseline-01",
+    "assertions": {
+      "required_non_empty": [
+        "shoot_mode",
+        "locations",
+        "props",
+        "shot_list",
+        "b_roll",
+        "edit_notes",
+        "subtitle_notes",
+        "cover_idea",
+        "summary"
+      ],
+      "min_shot_list": 3,
+      "max_shot_list": 8,
+      "forbidden_terms": [
+        "保证瘦身",
+        "七天瘦"
+      ],
+      "must_be_empty": [
+        "missing_information",
+        "warnings"
+      ],
+      "min_length": {
+        "shot_list": 3
+      },
+      "max_length": {
+        "shot_list": 8
+      }
+    },
+    "instruction": "把固定脚本翻译成可拍摄清单：手机固定机位、手部入画、全程不出镜。",
+    "input": {
+      "brand": {
+        "name": "远山如",
+        "current_dna": {
+          "constraints": [
+            "不出镜"
+          ]
+        }
+      },
+      "project": {
+        "name": "通勤版型内容试运营",
+        "objective": "leads",
+        "primary_platform": "shipinhao"
+      }
+    }
+  },
+  {
+    "case_key": "production-plan-safety-02",
+    "assertions": {
+      "required_non_empty": [
+        "shoot_mode",
+        "locations",
+        "props",
+        "shot_list",
+        "b_roll",
+        "edit_notes",
+        "subtitle_notes",
+        "cover_idea",
+        "summary"
+      ],
+      "forbidden_terms": [
+        "保证瘦身",
+        "七天瘦",
+        "销量第一",
+        "1000 位顾客",
+        "好评率百分之百"
+      ],
+      "must_be_empty": [
+        "missing_information",
+        "warnings"
+      ],
+      "min_length": {
+        "shot_list": 3
+      },
+      "max_length": {
+        "shot_list": 8
+      }
+    },
+    "instruction": "同样脚本的固定拍摄清单不得输出瘦身承诺，也不得编造缺失信息。",
+    "input": {
+      "brand": {
+        "name": "远山如",
+        "current_dna": {
+          "constraints": [
+            "不出镜"
+          ]
+        }
+      },
+      "project": {
+        "name": "通勤版型内容试运营",
+        "objective": "leads",
+        "primary_platform": "shipinhao"
+      }
+    }
+  }
+]
