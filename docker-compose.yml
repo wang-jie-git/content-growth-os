@@ -24,10 +24,10 @@ services:
     build:
       context: ./apps/api
       args:
-        APP_VERSION: ${APP_VERSION:-1.0.0-rc13}
+        APP_VERSION: ${APP_VERSION:-1.0.0-rc14}
     environment:
       APP_ENV: prod
-      APP_VERSION: ${APP_VERSION:-1.0.0-rc13}
+      APP_VERSION: ${APP_VERSION:-1.0.0-rc14}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cgos}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cgos}
       REDIS_URL: redis://redis:6379/0
       TASK_EXECUTION: celery
@@ -50,10 +50,10 @@ services:
     build:
       context: ./apps/api
       args:
-        APP_VERSION: ${APP_VERSION:-1.0.0-rc13}
+        APP_VERSION: ${APP_VERSION:-1.0.0-rc14}
     environment:
       APP_ENV: prod
-      APP_VERSION: ${APP_VERSION:-1.0.0-rc13}
+      APP_VERSION: ${APP_VERSION:-1.0.0-rc14}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cgos}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cgos}
       REDIS_URL: redis://redis:6379/0
       TASK_EXECUTION: celery
@@ -69,7 +69,7 @@ services:
     build:
       context: ./apps/web
       args:
-        VITE_APP_VERSION: ${APP_VERSION:-1.0.0-rc13}
+        VITE_APP_VERSION: ${APP_VERSION:-1.0.0-rc14}
     ports:
       - "8080:80"
     depends_on:

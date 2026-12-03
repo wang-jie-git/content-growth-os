@@ -203,4 +203,8 @@ async def storage_upload(key: str, expires: int, sig: str, request: Request) -> 
 def storage_file(key: str, expires: int, sig: str) -> Response:
     _require_local_storage()
     storage.verify(key, expires, sig)
-    return Response(content=storage.read(key), media_type="application/octet-stream")
+    return Response(
+        content=storage.read(key),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": "inline"},
+    )

@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
     # --- app ---
     app_name: str = "远山如 · 内容运营中心"
-    app_version: str = "1.0.0-rc13"
+    app_version: str = "1.0.0-rc14"
     app_env: Literal["dev", "test", "prod"] = "dev"
     debug: bool = False
     api_prefix: str = "/api/v1"
