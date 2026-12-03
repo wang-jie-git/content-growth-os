@@ -28,7 +28,7 @@ const OUTPUT_SCHEMAS = ['content_strategy', 'topic_batch', 'script', 'script_rev
 const OUTPUT_LABELS: Record<string, string> = {
   content_strategy: '内容策略', topic_batch: '选题批次', script: '脚本', script_review: '脚本审核',
 }
-const DEFAULT_RUBRIC = JSON.stringify({ must: ['遵守输出 schema'], reject: ['编造事实'] }, null, 2)
+const DEFAULT_RUBRIC = JSON.stringify({ must: ['遵守输出结构'], reject: ['编造事实'] }, null, 2)
 
 export function SkillsLibrary({ ws, isAdmin: forcedAdmin }: { ws: string; isAdmin?: boolean }) {
   const { workspace } = useAuth()
@@ -38,10 +38,10 @@ export function SkillsLibrary({ ws, isAdmin: forcedAdmin }: { ws: string; isAdmi
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="max-w-2xl text-[12.5px] leading-relaxed text-fg-muted">
-          Skill 是可版本化的声明式提示与检查表，只能补充 Agent 的任务说明；不授予工具、权限，不修改审批策略，也不会自动生成或启用。
+          技能是可版本化的声明式提示与检查表，只能补充智能体的任务说明；不授予工具、权限，不修改审批策略，也不会自动生成或启用。
         </p>
         <div className="flex gap-1 rounded-md border border-ink-700 p-0.5 text-[12px]">
-          {([['catalog', 'Skill 目录'], ['bindings', 'Agent 绑定']] as const).map(([k, label]) => (
+          {([['catalog', '技能目录'], ['bindings', '智能体绑定']] as const).map(([k, label]) => (
             <button key={k} onClick={() => setView(k)} className={cx('rounded px-3 py-1.5', view === k ? 'bg-ink-700 text-mist-100' : 'text-fg-muted')}>
               {label}
             </button>
@@ -80,9 +80,9 @@ function SkillCatalog({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
       try {
         rubric = JSON.parse(form.rubric)
       } catch {
-        throw new Error('rubric 必须是合法 JSON')
+        throw new Error('评分标准必须是合法业务数据格式')
       }
-      if (!rubric || typeof rubric !== 'object' || Array.isArray(rubric)) throw new Error('rubric 必须是 JSON 对象')
+      if (!rubric || typeof rubric !== 'object' || Array.isArray(rubric)) throw new Error('评分标准必须是业务数据对象')
       return request<AgentSkillDetail>(`/api/v1/workspaces/${ws}/agent-skills`, {
         method: 'POST',
         body: {
@@ -110,7 +110,7 @@ function SkillCatalog({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
   const submit = () => {
     setFormError(null)
     if (!form.skill_key || !form.title.trim() || !form.instruction.trim()) {
-      setFormError('请选择已登记 Skill 键，并填写标题与指令')
+      setFormError('请选择已登记技能键，并填写标题与指令')
       return
     }
     create.mutate()
@@ -120,24 +120,24 @@ function SkillCatalog({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
     <div className="space-y-3">
       {isAdmin ? (
         <div className="flex justify-end">
-          <Button size="sm" variant="outline" onClick={() => setShowCreate((v) => !v)}>{showCreate ? '收起表单' : '新建 Skill 版本'}</Button>
+          <Button size="sm" variant="outline" onClick={() => setShowCreate((v) => !v)}>{showCreate ? '收起表单' : '新建技能版本'}</Button>
         </div>
       ) : (
-        <p className="text-[12px] text-fg-muted">只读：创建 Skill 版本与绑定需要管理员权限。</p>
+        <p className="text-[12px] text-fg-muted">只读：创建技能版本与绑定需要管理员权限。</p>
       )}
       {showCreate && isAdmin ? (
         <Card className="p-4">
           <div className="grid gap-3 md:grid-cols-3">
-            <Field label="Skill 键">
+            <Field label="技能键">
               <select className={inputClass} value={form.skill_key} onChange={(e) => setForm({ ...form, skill_key: e.target.value })}>
-                <option value="">选择目录中的 Skill 键</option>
+                <option value="">选择目录中的技能键</option>
                 {(catalog.data ?? []).map((c) => <option key={c.skill_key} value={c.skill_key}>{c.skill_key}</option>)}
               </select>
             </Field>
             <Field label="版本" hint="已存在的版本号会返回 409；修改内容请创建新版本。">
               <input className={inputClass} type="number" min={1} value={form.version} onChange={(e) => setForm({ ...form, version: e.target.value })} />
             </Field>
-            <Field label="输出 schema">
+            <Field label="输出结构">
               <select className={inputClass} value={form.output_schema_name} onChange={(e) => setForm({ ...form, output_schema_name: e.target.value })}>
                 {OUTPUT_SCHEMAS.map((s) => <option key={s} value={s}>{OUTPUT_LABELS[s]}（{s}）</option>)}
               </select>
@@ -152,14 +152,14 @@ function SkillCatalog({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
             </Field>
           </div>
           <div className="mt-3">
-            <Field label="Rubric（JSON 对象）" hint="只作为检查表进入提示，不改变输出 schema；不允许代码或 $ref。">
+            <Field label="评分标准（数据对象）" hint="只作为检查表进入提示，不改变输出结构；不允许代码或引用语法。">
               <textarea className={cx(inputClass, 'min-h-28 resize-y font-mono text-[12px]')} value={form.rubric} onChange={(e) => setForm({ ...form, rubric: e.target.value })} />
             </Field>
           </div>
           {formError || create.isError ? (
             <p className="mt-2 text-[12px] text-ember-400">{formError ?? (create.error instanceof Error ? create.error.message : '创建失败')}</p>
           ) : null}
-          {create.isSuccess ? <p className="mt-2 text-[12px] text-moss-400">已创建不可变版本 v{create.data.version}，尚未绑定到任何 Agent。</p> : null}
+          {create.isSuccess ? <p className="mt-2 text-[12px] text-moss-400">已创建不可变版本 v{create.data.version}，尚未绑定到任何智能体。</p> : null}
           <div className="mt-3 flex justify-end"><Button size="sm" loading={create.isPending} onClick={submit}>创建版本</Button></div>
         </Card>
       ) : null}
@@ -170,11 +170,11 @@ function SkillCatalog({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
           {skills.isLoading ? <Skeleton className="h-48" /> : skills.isError ? (
             <ErrorState error={skills.error} onRetry={() => void skills.refetch()} />
           ) : (skills.data?.items.length ?? 0) === 0 ? (
-            <EmptyState title="还没有 Skill 版本" body={isAdmin ? '从已登记目录创建一个版本后，才会出现在这里。' : '管理员创建版本后，可在这里查看指令、rubric 与示例。'} />
+            <EmptyState title="还没有技能版本" body={isAdmin ? '从已登记目录创建一个版本后，才会出现在这里。' : '管理员创建版本后，可在这里查看指令、评分标准与示例。'} />
           ) : (
             <div className="overflow-hidden rounded-xl border border-ink-700">
               <table className="w-full text-left text-[12.5px]">
-                <thead className="bg-ink-900/80 text-[11px] text-fg-muted"><tr><th className="px-3 py-2">Skill / 版本</th><th className="px-3 py-2">输出</th><th className="px-3 py-2">哈希</th><th className="px-3 py-2">创建</th></tr></thead>
+                <thead className="bg-ink-900/80 text-[11px] text-fg-muted"><tr><th className="px-3 py-2">技能 / 版本</th><th className="px-3 py-2">输出</th><th className="px-3 py-2">哈希</th><th className="px-3 py-2">创建</th></tr></thead>
                 <tbody className="divide-y divide-ink-800">
                   {skills.data?.items.map((s) => (
                     <tr key={s.id} className={cx('cursor-pointer bg-ink-900/30 hover:bg-ink-800/60', selected === s.id && 'bg-ink-800/80')} onClick={() => setSelected(s.id)}>
@@ -191,9 +191,9 @@ function SkillCatalog({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
           <Pager total={skills.data?.total ?? 0} offset={offset} limit={PAGE} onChange={setOffset} />
         </section>
         <section className="space-y-2">
-          <h2 className="font-display text-[17px] text-mist-100">Skill 契约</h2>
+          <h2 className="font-display text-[17px] text-mist-100">技能契约</h2>
           {!selected ? (
-            <Card className="p-6 text-[13px] text-mist-300">从左侧选择一个版本查看完整指令、rubric 与示例。</Card>
+            <Card className="p-6 text-[13px] text-mist-300">从左侧选择一个版本查看完整指令、评分标准与示例。</Card>
           ) : detail.isLoading ? <Skeleton className="h-48" /> : detail.isError ? (
             <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
           ) : detail.data ? (
@@ -203,7 +203,7 @@ function SkillCatalog({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
                 <button className="text-[12px] text-fg-muted hover:text-mist-200" onClick={() => setSelected(null)}>关闭</button>
               </div>
               <ContractBlock title="指令" value={detail.data.instruction} />
-              <ContractBlock title="Rubric" value={JSON.stringify(detail.data.rubric, null, 2)} mono />
+              <ContractBlock title="评分标准" value={JSON.stringify(detail.data.rubric, null, 2)} mono />
               <ContractBlock title={`示例（${detail.data.examples.length}）`} value={JSON.stringify(detail.data.examples, null, 2)} mono />
               <p className="mt-3 break-all font-mono text-[10.5px] text-fg-muted">sha256 {detail.data.content_sha256}</p>
             </Card>
@@ -260,7 +260,7 @@ function SkillBindings({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
   const submit = () => {
     setError(null)
     if (!agentKey || !skillId) {
-      setError('请选择 Agent 与 Skill 版本')
+      setError('请选择智能体与技能版本')
       return
     }
     create.mutate()
@@ -271,15 +271,15 @@ function SkillBindings({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
       {isAdmin ? (
         <Card className="p-4">
           <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end">
-            <Field label="Agent">
+            <Field label="智能体">
               <select className={inputClass} value={agentKey} onChange={(e) => setAgentKey(e.target.value)}>
-                <option value="">选择 Agent</option>
+                <option value="">选择智能体</option>
                 {(agents.data?.items ?? []).map((a) => <option key={a.agent_key} value={a.agent_key}>{a.name}</option>)}
               </select>
             </Field>
-            <Field label="Skill 版本" hint="只允许输出 schema 与 Agent 任务类型兼容的版本；重复绑定返回 409。">
+            <Field label="技能版本" hint="只允许输出结构与智能体任务类型兼容的版本；重复绑定返回 409。">
               <select className={inputClass} value={skillId} onChange={(e) => setSkillId(e.target.value)}>
-                <option value="">选择 Skill 版本</option>
+                <option value="">选择技能版本</option>
                 {(skills.data?.items ?? []).map((s) => <option key={s.id} value={s.id}>{s.title} · {s.skill_key} v{s.version}（{OUTPUT_LABELS[s.output_schema_name] ?? s.output_schema_name}）</option>)}
               </select>
             </Field>
@@ -293,11 +293,11 @@ function SkillBindings({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
       {bindings.isLoading ? <Skeleton className="h-48" /> : bindings.isError ? (
         <ErrorState error={bindings.error} onRetry={() => void bindings.refetch()} />
       ) : (bindings.data?.items.length ?? 0) === 0 ? (
-        <EmptyState title="还没有 Skill 绑定" body="未绑定的 Skill 不会进入 Agent 上下文。绑定本身也不会授权工具或审批。" />
+        <EmptyState title="还没有技能绑定" body="未绑定的技能不会进入智能体上下文。绑定本身也不会授权工具或审批。" />
       ) : (
         <div className="overflow-hidden rounded-xl border border-ink-700">
           <table className="w-full text-left text-[12.5px]">
-            <thead className="bg-ink-900/80 text-[11px] text-fg-muted"><tr><th className="px-3 py-2">Agent</th><th className="px-3 py-2">Skill</th><th className="px-3 py-2">状态</th><th className="px-3 py-2">更新时间</th><th className="px-3 py-2" /></tr></thead>
+            <thead className="bg-ink-900/80 text-[11px] text-fg-muted"><tr><th className="px-3 py-2">智能体</th><th className="px-3 py-2">技能</th><th className="px-3 py-2">状态</th><th className="px-3 py-2">更新时间</th><th className="px-3 py-2" /></tr></thead>
             <tbody className="divide-y divide-ink-800">
               {bindings.data?.items.map((b) => (
                 <tr key={b.id} className="bg-ink-900/30">

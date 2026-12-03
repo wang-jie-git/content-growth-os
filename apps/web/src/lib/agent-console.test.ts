@@ -63,7 +63,7 @@ describe('evaluation create body', () => {
   })
 
   it('does not guess a task type when the suite is missing', () => {
-    expect(() => evaluationCreateBody('test_agent', undefined)).toThrow('请选择 Agent 和评测套件')
+    expect(() => evaluationCreateBody('test_agent', undefined)).toThrow('请选择智能体和评测套件')
   })
 })
 

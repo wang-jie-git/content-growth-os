@@ -109,7 +109,7 @@ export function StrategyTab({
     return (
       <Card className="p-8 text-center">
         <p className="font-display text-[17px] text-mist-100">还没有策略</p>
-        <p className="mt-2 text-[13px] text-mist-300">通过执行计划让 Content Strategist 生成草稿；AI 产出必须你批准才会生效。</p>
+        <p className="mt-2 text-[13px] text-mist-300">通过执行计划让内容策略智能体生成草稿；AI 产出必须你批准才会生效。</p>
         <Button className="mt-4" onClick={onStartPlan}>
           去执行计划
         </Button>
@@ -333,8 +333,8 @@ export function StrategyTab({
 
         {strategyTask.data ? (
           <p className="text-[11.5px] text-fg-muted">
-            生成：{strategyTask.data.model_name} · {strategyTask.data.duration_ms ? `${(strategyTask.data.duration_ms / 1000).toFixed(1)}s` : '—'} ·{' '}
-            {strategyTask.data.prompt_tokens ?? 0}+{strategyTask.data.completion_tokens ?? 0} tokens
+            生成：{strategyTask.data.model_name} · {strategyTask.data.duration_ms ? `${(strategyTask.data.duration_ms / 1000).toFixed(1)} 秒` : '—'} ·{' '}
+            {strategyTask.data.prompt_tokens ?? 0}+{strategyTask.data.completion_tokens ?? 0} 个词元
           </p>
         ) : null}
       </div>

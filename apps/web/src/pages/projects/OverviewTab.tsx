@@ -28,7 +28,7 @@ export function OverviewTab({
             <Row label="目标" value={OBJECTIVE_LABELS[p.objective] ?? p.objective} />
             <Row label="主平台" value={PLATFORM_LABELS[p.primary_platform] ?? p.primary_platform} />
             <Row label="创建时间" value={formatTime(p.created_at)} />
-            <Row label="品牌 DNA" value={detail.brand_dna_version ? `正式版 v${detail.brand_dna_version}` : '尚未批准'} />
+            <Row label="品牌基因" value={detail.brand_dna_version ? `正式版 v${detail.brand_dna_version}` : '尚未批准'} />
           </dl>
           <div className="mt-4">
             <p className="text-[12px] text-fg-muted">成功指标</p>
@@ -65,7 +65,7 @@ export function OverviewTab({
         <Card className="p-5">
           <h2 className="font-display text-[17px] text-mist-100">下一步</h2>
           <ol className="mt-3 space-y-2 text-[13px]">
-            <Step done={ready} label="品牌 DNA 已批准" />
+            <Step done={ready} label="品牌基因已批准" />
             <Step done={Boolean(detail.strategies_count)} label="有策略草稿" />
             <Step done={Boolean(current)} label="策略已批准" />
             <Step done={detail.pillars_count > 0} label="内容支柱已生成" />
@@ -88,7 +88,7 @@ export function OverviewTab({
           ) : null}
           {!ready ? (
             <p className="mt-3 text-[12.5px] text-gold-400">
-              先去 <Link to={`/brands/${p.brand_id}`} className="underline">品牌中心</Link> 生成并批准 Brand DNA。没有正式 DNA 的策略只是文案，不是策略。
+              先去 <Link to={`/brands/${p.brand_id}`} className="underline">品牌中心</Link> 生成并批准品牌基因。没有正式品牌基因的策略只是文案，不是策略。
             </p>
           ) : null}
         </Card>

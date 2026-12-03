@@ -34,7 +34,7 @@ export function EvidenceChainPanel({ ws }: { ws: string }) {
         <div>
           <h2 className="font-display text-[17px] text-mist-100">AI 证据链总览 · 只读</h2>
           <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-mist-300">
-            把当前工作区最近的离线评测、回归门禁配置与 Skill 绑定放在一起查看。这里只汇总已有真实记录；回归门禁只作用于 Skill 绑定启用，不拦截内容任务、不是部署门禁，也不代表线上模型质量。
+            把当前工作区最近的离线评测、回归门禁配置与技能绑定放在一起查看。这里只汇总已有真实记录；回归门禁只作用于技能绑定启用，不拦截内容任务、不是部署门禁，也不代表线上模型质量。
           </p>
         </div>
         <StatusPill status="read_only" label="只读" />
@@ -92,18 +92,18 @@ export function EvidenceChainPanel({ ws }: { ws: string }) {
             </p>
             <div className="mt-3 rounded-lg border border-ink-800 bg-ink-900/40 p-2.5 text-[11.5px] text-fg-muted">
               <p>状态：{regressionGateStatusLabel(gate.data?.last_status)}</p>
-              <p className="mt-1">范围：仅 Skill 绑定启用</p>
+              <p className="mt-1">范围：仅技能绑定启用</p>
               <p className="mt-1">不拦截内容任务 · 不是部署门禁 · 不自动晋升</p>
             </div>
           </section>
 
           <section className="rounded-xl border border-ink-700 bg-ink-950/30 p-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[13px] text-mist-100">已启用 Skill 绑定</h3>
+              <h3 className="text-[13px] text-mist-100">已启用技能绑定</h3>
               <span className="font-mono text-[11px] text-fg-muted">最近 {bindings.data?.items.length ?? 0} 条</span>
             </div>
             {(bindings.data?.items.length ?? 0) === 0 ? (
-              <div className="mt-3"><EmptyState title="暂无已启用绑定" body="Skill 库中的绑定状态会在这里汇总。" /></div>
+              <div className="mt-3"><EmptyState title="暂无已启用绑定" body="技能库中的绑定状态会在这里汇总。" /></div>
             ) : (
               <ul className="mt-2 space-y-2">
                 {bindings.data?.items.map((b) => (

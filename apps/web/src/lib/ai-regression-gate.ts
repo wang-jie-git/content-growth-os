@@ -62,7 +62,7 @@ export function regressionGateStatusLabel(status: string | null | undefined): st
 /** Surface the exact evidence IDs and reason so the setting is auditable without DevTools. */
 export function regressionGateSummary(gate: AiRegressionGate | undefined): string {
   if (!gate || !gate.enabled) return '未启用'
-  const scope = gate.agent_key ?? '所有 Agent'
+  const scope = gate.agent_key ?? '所有智能体'
   const status = regressionGateStatusLabel(gate.last_status)
   const baseline = gate.baseline_evaluation_id ? gate.baseline_evaluation_id.slice(0, 8) : '—'
   const candidate = gate.candidate_evaluation_id ? gate.candidate_evaluation_id.slice(0, 8) : '—'

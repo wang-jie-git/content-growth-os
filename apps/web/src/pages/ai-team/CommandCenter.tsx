@@ -288,7 +288,7 @@ export function CommandCenter({ ws }: { ws: string }) {
             >
               解析指令（会调用模型）
             </Button>
-          ) : <span className="text-[12px] text-fg-muted">解析指令需要 editor 及以上权限</span>}
+          ) : <span className="text-[12px] text-fg-muted">解析指令需要编辑及以上权限</span>}
           <span className="text-[11px] text-fg-muted">会消耗当前工作区模型预算并记录用量。</span>
         </div>
         {interpret.isError ? (
@@ -331,8 +331,8 @@ export function CommandCenter({ ws }: { ws: string }) {
             ) : null}
             <p className="mt-2 text-[11.5px] text-fg-muted">
               仅解析，未创建业务计划：{hPreview.creates_business_plan === false && hPreview.creates_business_tasks === false ? '是' : '状态未知'}。
-              解析任务 {hPreview.preview_task.task_id.slice(0, 8)} · {hPreview.preview_task.provider ?? 'provider 未知'} / {hPreview.preview_task.model ?? 'model 未知'}
-              {' '}· {hPreview.preview_task.prompt_tokens ?? 0} + {hPreview.preview_task.completion_tokens ?? 0} tokens
+              解析任务 {hPreview.preview_task.task_id.slice(0, 8)} · {hPreview.preview_task.provider ?? '模型服务未知'} / {hPreview.preview_task.model ?? '模型未知'}
+              {' '}· {hPreview.preview_task.prompt_tokens ?? 0} + {hPreview.preview_task.completion_tokens ?? 0} 个词元
             </p>
             {hPreview.kind === 'dynamic' ? (
               <label className="mt-3 flex items-center gap-2 text-mist-300">
@@ -444,7 +444,7 @@ export function CommandCenter({ ws }: { ws: string }) {
                   生成计划提案
                 </Button>
               ) : (
-                <span className="text-[12px] text-fg-muted">只读：创建提案需要 editor 及以上权限</span>
+                <span className="text-[12px] text-fg-muted">只读：创建提案需要编辑及以上权限</span>
               )}
               {selectedAction ? <span className="text-[12px] text-fg-muted">映射到 {selectedAction.workflow_key}</span> : null}
             </div>
@@ -517,10 +517,10 @@ export function CommandCenter({ ws }: { ws: string }) {
               runtimeChecks.data?.items.map((task) => (
                 <div key={task.id} className="border-b border-ink-800 py-2 last:border-0 last:pb-0">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-mist-100">{task.model_provider ?? 'provider 未知'} · {task.model_name ?? 'model 未知'}</span>
+                    <span className="text-mist-100">{task.model_provider ?? '模型服务未知'} · {task.model_name ?? '模型未知'}</span>
                     <StatusPill status="succeeded" label="最近一次成功" />
                   </div>
-                  <p className="mt-1 text-[11.5px] text-fg-muted">{formatTime(task.finished_at ?? task.created_at)} · 已走通 provider、Schema 与任务追踪</p>
+                  <p className="mt-1 text-[11.5px] text-fg-muted">{formatTime(task.finished_at ?? task.created_at)} · 已走通模型服务、输出结构与任务追踪</p>
                 </div>
               ))
             )}
@@ -535,7 +535,7 @@ export function CommandCenter({ ws }: { ws: string }) {
                 <Button size="sm" variant="outline" loading={startRuntimeCheck.isPending} onClick={() => startRuntimeCheck.mutate()}>
                   发起真实模型自检
                 </Button>
-              ) : <span className="text-fg-muted">发起自检需要 editor 及以上权限</span>}
+              ) : <span className="text-fg-muted">发起自检需要编辑及以上权限</span>}
               <span className="text-[11px] text-fg-muted">会真实调用当前部署的模型一次，并记录用量。</span>
             </div>
             <p className="mt-2 text-[11px] text-fg-muted">这是部署级自检，不代表单次内容质量；失败时请到任务中心查看原因。</p>

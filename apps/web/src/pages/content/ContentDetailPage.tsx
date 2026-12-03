@@ -13,6 +13,7 @@ import {
 import { cx } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
 import { useAuth, useWorkspaceId } from '../../lib/auth'
+import { beatLabel } from '../../lib/labels'
 import {
   CONTENT_STATUS_LABELS,
   CONTENT_STATUS_TONE,
@@ -246,7 +247,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
         <div className="space-y-3">
           {!locked && d.current_version ? (
             <AiActions
-              sections={draft.script_sections.map((x) => x.beat || '（未命名分段）')}
+              sections={draft.script_sections.map((x) => beatLabel(x.beat) || '（未命名分段）')}
               busy={startAiAction.isPending || variants.isPending}
               error={actionError ?? variantError}
               onAction={(action, instruction, targetSectionIndex) =>
@@ -597,7 +598,7 @@ function ReviewPanel({
         </Card>
       ) : (
         <Card className="p-4 text-[12.5px] text-fg-muted">
-          当前版本还没有审核结论。可以提交给内容审核 Agent，或在下方记录一次人工审核。
+          当前版本还没有审核结论。可以提交给内容审核智能体，或在下方记录一次人工审核。
         </Card>
       )}
 
@@ -897,11 +898,11 @@ function VariantList({ ws, contentId, variants }: { ws: string; contentId: strin
           <ol className="mt-1.5 space-y-1 text-[11.5px] text-mist-300">
             {v.script_sections.map((section, j) => (
               <li key={j}>
-                [{j + 1}] {section.beat}（{section.seconds}s）口播：{section.voiceover || '（空）'} · 画面：{section.visual || '（空）'}
+                [{j + 1}] {beatLabel(section.beat)}（{section.seconds} 秒）口播：{section.voiceover || '（空）'} · 画面：{section.visual || '（空）'}
               </li>
             ))}
           </ol>
-          <p className="mt-1.5 text-fg-muted">CTA：{v.cta || '（空）'} · 备注：{v.notes || '（空）'}</p>
+          <p className="mt-1.5 text-fg-muted">行动号召：{v.cta || '（空）'} · 备注：{v.notes || '（空）'}</p>
         </div>
       ))}
       {contentLoading ? <p className="text-[11.5px] text-fg-muted">正在读取当前脚本，读取完成后才能采用变体…</p> : null}
@@ -921,7 +922,7 @@ const SOURCE_LABELS: Record<string, string> = {
 const ACTIONS: { key: AiActionKind; label: string; hint: string }[] = [
   { key: 'strengthen_hook', label: '加强钩子', hint: '前 3 秒要具体、有反差' },
   { key: 'shorten', label: '缩短', hint: '压缩到另一个目标时长内（在此填写秒数即可）' },
-  { key: 'rewrite_cta', label: '重写 CTA', hint: '例如：改成私信「量体」预约到店' },
+  { key: 'rewrite_cta', label: '重写行动号召', hint: '例如：改成私信「量体」预约到店' },
   { key: 'add_evidence_placeholder', label: '补证据占位符', hint: '不确定的事实明确标成 ⟦待补：…⟧' },
   { key: 'change_tone', label: '换语气', hint: '例如：更口语、更克制' },
 ]

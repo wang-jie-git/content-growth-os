@@ -178,7 +178,7 @@ export function AiSettings({ ws }: { ws: string }) {
           <div>
             <h2 className="font-display text-lg text-mist-100">工作区模型路由</h2>
             <p className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">
-              工作区可选择部署 Provider，也可启用自己的 OpenAI-compatible 连接；密钥永不回显，仅显示是否已配置。
+              工作区可选择部署模型服务，也可启用自己的兼容接口连接；密钥永不回显，仅显示是否已配置。
             </p>
           </div>
           <span className="shrink-0 rounded-full border border-ink-700 px-2.5 py-1 text-[11.5px] text-mist-300">
@@ -203,7 +203,7 @@ export function AiSettings({ ws }: { ws: string }) {
               disabled={!canEdit}
             />
           </Field>
-          <Field label="单次 max_tokens" hint={`留空继承部署上限 ${data.limits.max_tokens}`}>
+          <Field label="单次词元上限" hint={`留空继承部署上限 ${data.limits.max_tokens}`}>
             <input
               className={inputClass}
               inputMode="numeric"
@@ -224,15 +224,15 @@ export function AiSettings({ ws }: { ws: string }) {
         </div>
 
         <div className="mt-4">
-          <Field label="执行模式" hint="mock 只用于测试/演示，其输出不代表真实模型生成">
+          <Field label="执行模式" hint="演示模式只用于测试/演示，其输出不代表真实模型生成">
             <select
               className={inputClass}
               value={providerMode}
               onChange={(e) => setDraft({ ...draft, providerMode: e.target.value as 'deployment' | 'mock' })}
               disabled={!canEdit}
             >
-              <option value="deployment">部署 provider（真实接入）</option>
-              <option value="mock">mock（测试/演示）</option>
+              <option value="deployment">部署模型服务（真实接入）</option>
+              <option value="mock">演示模式（测试/演示）</option>
             </select>
           </Field>
         </div>
@@ -241,7 +241,7 @@ export function AiSettings({ ws }: { ws: string }) {
           <Button onClick={() => save.mutate()} disabled={!canEdit} loading={save.isPending}>
             保存路由
           </Button>
-          {!canEdit ? <span className="text-[12px] text-fg-muted">只有 owner/admin 可修改</span> : null}
+          {!canEdit ? <span className="text-[12px] text-fg-muted">只有所有者 / 管理员可修改</span> : null}
           {save.isSuccess ? <span className="text-[12.5px] text-moss-400">已保存，后续 AI 任务将使用新路由</span> : null}
           {save.isError ? <span className="text-[12.5px] text-ember-400">{(save.error as Error).message}</span> : null}
         </div>
@@ -250,9 +250,9 @@ export function AiSettings({ ws }: { ws: string }) {
       <Card className="p-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h3 className="font-display text-[15px] text-mist-100">工作区自建 Provider</h3>
+            <h3 className="font-display text-[15px] text-mist-100">工作区自建模型服务</h3>
             <p className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">
-              仅 OpenAI-compatible；生产需 https 与部署白名单。密钥加密存储、不回显；留空表示保留旧密钥。启用后该工作区任务使用自建连接，失败不切部署备用端点。
+              仅支持兼容接口；生产环境需 https 与部署白名单。密钥加密存储、不回显；留空表示保留旧密钥。启用后该工作区任务使用自建连接，失败不切部署备用端点。
             </p>
           </div>
           <span className="shrink-0 rounded-full border border-ink-700 px-2.5 py-1 text-[11.5px] text-mist-300">
@@ -260,7 +260,7 @@ export function AiSettings({ ws }: { ws: string }) {
           </span>
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <Field label="Base URL" hint="例如 https://llm.example.com/v1">
+          <Field label="接口地址" hint="例如 https://llm.example.com/v1">
             <input
               className={inputClass}
               value={providerDraft.baseUrl}
@@ -268,7 +268,7 @@ export function AiSettings({ ws }: { ws: string }) {
               disabled={!canEdit}
             />
           </Field>
-          <Field label="API key" hint="为空表示保留旧 key；保存后不会回显">
+          <Field label="接口密钥" hint="为空表示保留旧密钥；保存后不会回显">
             <input
               className={inputClass}
               type="password"
@@ -309,7 +309,7 @@ export function AiSettings({ ws }: { ws: string }) {
           </Field>
           <div className="flex items-end gap-3">
             <Button onClick={() => saveProviderConnection.mutate()} disabled={!canEdit || saveProviderConnection.isPending} loading={saveProviderConnection.isPending}>
-              保存 Provider
+              保存模型服务
             </Button>
             {providerConnection.data.source === 'workspace' ? (
               <Button variant="ghost" onClick={() => deleteProviderConnection.mutate()} disabled={!canEdit || deleteProviderConnection.isPending}>
@@ -327,9 +327,9 @@ export function AiSettings({ ws }: { ws: string }) {
       </Card>
 
       <Card className="p-5">
-        <h3 className="font-display text-[15px] text-mist-100">按 Agent 覆盖模型</h3>
+        <h3 className="font-display text-[15px] text-mist-100">按智能体覆盖模型</h3>
         <p className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">
-          日常运营默认使用工作区默认模型；可把单个 Agent 切到快速模型。任务显式指定的层级优先；自建 Provider 启用后仅影响本工作区且不走部署 fallback。
+          日常运营默认使用工作区默认模型；可把单个智能体切到快速模型。任务显式指定的层级优先；自建模型服务启用后仅影响本工作区且不走部署回退。
         </p>
         {agents.isLoading ? (
           <Skeleton className="mt-4 h-24" />
@@ -340,7 +340,7 @@ export function AiSettings({ ws }: { ws: string }) {
             <table className="w-full text-left text-[12.5px]">
               <thead className="bg-ink-900/80 text-[11px] uppercase tracking-wider text-fg-muted">
                 <tr>
-                  <th className="px-3 py-2.5">Agent</th>
+                  <th className="px-3 py-2.5">智能体</th>
                   <th className="px-3 py-2.5">模型层级</th>
                   <th className="px-3 py-2.5">实际模型</th>
                   <th className="px-3 py-2.5">来源</th>
@@ -383,11 +383,11 @@ export function AiSettings({ ws }: { ws: string }) {
                       </td>
                       <td className="px-3 py-2.5 text-mist-300">
                         {agentTiers[agent.agent_key]
-                          ? 'Agent 覆盖'
+                          ? '智能体覆盖'
                           : '工作区默认'}
                       </td>
                       <td className="px-3 py-2.5 text-mist-300">
-                        {Math.min(data.max_tokens, agent.default_max_tokens)} tokens / {Math.min(data.timeout_seconds, agent.default_timeout_seconds)}s
+                        {Math.min(data.max_tokens, agent.default_max_tokens)} 个词元 / {Math.min(data.timeout_seconds, agent.default_timeout_seconds)} 秒
                       </td>
                     </tr>
                   )
@@ -403,7 +403,7 @@ export function AiSettings({ ws }: { ws: string }) {
           <div>
             <h3 className="font-display text-[15px] text-mist-100">预算闸门</h3>
             <p className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">
-              按工作区统计真实用量并预留下一次调用的 token 上限。成本是估算，不是账单；未计价模型在成本预算下会拒绝任务，不会按 $0 处理。预算拦截不是自动降级。
+              按工作区统计真实用量并预留下一次调用的词元数上限。成本是估算，不是账单；未计价模型在成本预算下会拒绝任务，不会按 $0 处理。预算拦截不是自动降级。
             </p>
           </div>
           <span className="shrink-0 rounded-full border border-ink-700 px-2.5 py-1 text-[11.5px] text-mist-300">
@@ -432,7 +432,7 @@ export function AiSettings({ ws }: { ws: string }) {
               disabled={!canEdit}
             />
           </Field>
-          <Field label="最大 token" hint="留空表示不按 token 限制；启用时至少配置一项">
+          <Field label="最大词元数" hint="留空表示不按词元数限制；启用时至少配置一项">
             <input
               className={inputClass}
               inputMode="numeric"
@@ -441,7 +441,7 @@ export function AiSettings({ ws }: { ws: string }) {
               disabled={!canEdit}
             />
           </Field>
-          <Field label="最大估算成本（USD）" hint="需部署配置精确模型价格；未计价会失败关闭">
+          <Field label="最大估算成本（美元）" hint="需部署配置精确模型价格；未计价会失败关闭">
             <input
               className={inputClass}
               inputMode="decimal"
@@ -458,9 +458,9 @@ export function AiSettings({ ws }: { ws: string }) {
           >
             {saveBudget.isPending ? '保存中…' : '保存预算'}
           </Button>
-          {!canEdit ? <span className="text-[12px] text-fg-muted">只有 owner/admin 可修改</span> : null}
+          {!canEdit ? <span className="text-[12px] text-fg-muted">只有所有者 / 管理员可修改</span> : null}
           {budgetDraft.enabled && budgetDraft.maxTokens.trim() === '' && budgetDraft.maxCostUsd.trim() === '' ? (
-            <span className="text-[12px] text-ember-400">启用时至少填写 token 或成本限额</span>
+            <span className="text-[12px] text-ember-400">启用时至少填写词元数或成本限额</span>
           ) : null}
           {saveBudget.isSuccess ? <span className="text-[12.5px] text-moss-400">已保存，预算闸门将拦截新任务</span> : null}
           {saveBudget.isError ? <span className="text-[12.5px] text-ember-400">{(saveBudget.error as Error).message}</span> : null}
@@ -472,7 +472,7 @@ export function AiSettings({ ws }: { ws: string }) {
           <div>
             <h3 className="font-display text-[15px] text-mist-100">自动回归拦截</h3>
             <p className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">
-              复用离线回归比较证据，只在启用 Skill 绑定时做保守拦截：regressed 或证据不可核实会拒绝启用。
+              复用离线回归比较证据，只在启用技能绑定时做保守拦截：发现退化或证据不可核实会拒绝启用。
               它不拦截内容任务、不自动回滚、不自动晋升、不部署，也不是线上质量评价。
             </p>
           </div>
@@ -493,9 +493,9 @@ export function AiSettings({ ws }: { ws: string }) {
               <option value="true">启用</option>
             </select>
           </Field>
-          <Field label="适用 Agent" hint={evals.isError ? '评测列表加载失败，请稍后重试' : '留空表示所有 Agent；只影响 Skill 绑定启用'}>
+          <Field label="适用智能体" hint={evals.isError ? '评测列表加载失败，请稍后重试' : '留空表示所有智能体；只影响技能绑定启用'}>
             <select
-              aria-label="适用 Agent"
+              aria-label="适用智能体"
               className={inputClass}
               value={gateDraft.agent_key ?? ''}
               onChange={(e) => {
@@ -509,7 +509,7 @@ export function AiSettings({ ws }: { ws: string }) {
               }}
               disabled={!canEdit}
             >
-              <option value="">所有 Agent</option>
+              <option value="">所有智能体</option>
               {(agents.data?.items ?? []).map((agent) => (
                 <option key={agent.agent_key} value={agent.agent_key}>
                   {agent.name} ({agent.agent_key})
@@ -517,7 +517,7 @@ export function AiSettings({ ws }: { ws: string }) {
               ))}
             </select>
           </Field>
-          <Field label="基线评测 ID" hint="同一 Agent、同一任务类型与同一套件的已完成评测">
+          <Field label="基线评测编号" hint="同一智能体、同一任务类型与同一套件的已完成评测">
             <select
               className={inputClass}
               value={gateDraft.baseline_evaluation_id ?? ''}
@@ -536,7 +536,7 @@ export function AiSettings({ ws }: { ws: string }) {
               ))}
             </select>
           </Field>
-          <Field label="对照评测 ID" hint="与基线口径一致；启用时基线和对照不能相同">
+          <Field label="对照评测编号" hint="与基线口径一致；启用时基线和对照不能相同">
             <select
               className={inputClass}
               value={gateDraft.candidate_evaluation_id ?? ''}
@@ -587,11 +587,11 @@ export function AiSettings({ ws }: { ws: string }) {
           >
             {saveGate.isPending ? '保存中…' : '保存回归拦截'}
           </Button>
-          {!canEdit ? <span className="text-[12px] text-fg-muted">只有 owner/admin 可修改</span> : null}
+          {!canEdit ? <span className="text-[12px] text-fg-muted">只有所有者 / 管理员可修改</span> : null}
           {gateDraft.enabled && (!gateDraft.baseline_evaluation_id || !gateDraft.candidate_evaluation_id) ? (
-            <span className="text-[12px] text-ember-400">启用时必须填写基线与对照评测 ID</span>
+            <span className="text-[12px] text-ember-400">启用时必须填写基线与对照评测编号</span>
           ) : null}
-          {saveGate.isSuccess ? <span className="text-[12.5px] text-moss-400">已保存，新启用的匹配 Skill 绑定将受拦截</span> : null}
+          {saveGate.isSuccess ? <span className="text-[12.5px] text-moss-400">已保存，新启用的匹配技能绑定将受拦截</span> : null}
           {saveGate.isError ? <span className="text-[12.5px] text-ember-400">{(saveGate.error as Error).message}</span> : null}
         </div>
       </Card>
@@ -601,7 +601,7 @@ export function AiSettings({ ws }: { ws: string }) {
         <p className="mt-2 font-mono text-[12px] leading-relaxed text-mist-300">{routingSummary(data)}</p>
         <dl className="mt-3 grid gap-2 text-[12.5px] md:grid-cols-2">
           <div className="flex justify-between border-b border-ink-800 pb-1.5">
-            <dt className="text-fg-muted">Provider 地址</dt>
+            <dt className="text-fg-muted">模型服务地址</dt>
             <dd className="max-w-[60%] truncate font-mono text-mist-200" title={data.provider.base_url}>
               {data.provider.base_url}
             </dd>

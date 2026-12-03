@@ -35,7 +35,7 @@ describe('workspace AI budget form', () => {
   it('summarizes the configured limits', () => {
     expect(budgetSummary(sample())).toBe('未启用')
     expect(budgetSummary(sample({ enabled: true, max_tokens: 4000, max_cost_usd: 1.5 }))).toBe(
-      '近 30 天 · 4000 tokens / $1.50',
+      '近 30 天 · 4000 个词元 / $1.50',
     )
   })
 })

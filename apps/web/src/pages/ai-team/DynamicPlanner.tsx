@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Button, Card, EmptyState, ErrorState, Field, Skeleton, StatusPill, inputClass } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
 import { useAuth } from '../../lib/auth'
+import { agentLabel, taskTypeLabel } from '../../lib/labels'
 import {
   DYNAMIC_MODES,
   canCreateStandalone,
@@ -211,7 +212,7 @@ export function DynamicPlanner({ ws }: { ws: string }) {
                       </div>
                       <p className="mt-1 text-[12.5px] text-mist-300">{step.purpose}</p>
                       <p className="mt-1 font-mono text-[11px] text-fg-muted">
-                        {step.agent_key} · {step.task_type}
+                        {agentLabel(step.agent_key)} · {taskTypeLabel(step.task_type)}
                         {step.depends_on.length ? ` · 依赖 ${step.depends_on.join('、')}` : ' · 无上游依赖'}
                       </p>
                       {step.missing_tools.length > 0 ? (

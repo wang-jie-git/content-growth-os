@@ -45,7 +45,7 @@ export function BrandsPage() {
         <div>
           <h1 className="mt-1 font-display text-[28px] text-mist-100">品牌中心</h1>
           <p className="mt-1 text-[13px] text-mist-300">
-            {workspace?.workspace.name} · Brand DNA 是所有 AI 创作的上游上下文，只有你批准的版本才会被引用。
+            {workspace?.workspace.name} · 品牌基因是所有 AI 创作的上游上下文，只有你批准的版本才会被引用。
           </p>
         </div>
         <Button onClick={() => setShowForm((v) => !v)}>{showForm ? '取消' : '新建品牌'}</Button>
@@ -90,7 +90,7 @@ export function BrandsPage() {
       ) : (brands.data?.items.length ?? 0) === 0 ? (
         <EmptyState
           title="还没有品牌"
-          body="先建一个品牌，再完成一次简短访谈。AI 会据此起草 Brand DNA 草稿，但必须你点「批准」才会成为正式版本。"
+          body="先建一个品牌，再完成一次简短访谈。AI 会据此起草 品牌基因草稿，但必须你点「批准」才会成为正式版本。"
           action={<Button onClick={() => setShowForm(true)}>新建品牌</Button>}
         />
       ) : (
@@ -101,7 +101,7 @@ export function BrandsPage() {
               ? { label: `已批准 v${b.current_version}`, tone: 'text-moss-400 border-moss-400/30' }
               : b.latest_version
                 ? { label: `草稿 v${b.latest_version} 待批准`, tone: 'text-gold-400 border-gold-400/30' }
-                : { label: '尚未生成 DNA', tone: 'text-fg-muted border-ink-600' }
+                : { label: '尚未生成品牌基因', tone: 'text-fg-muted border-ink-600' }
             return (
               <Link key={b.id} to={`/brands/${b.id}`} className="group">
                 <Card className="h-full p-5 transition-colors group-hover:border-ink-500">
@@ -115,7 +115,7 @@ export function BrandsPage() {
                   <p className="mt-3 line-clamp-2 text-[13px] leading-relaxed text-mist-300">{b.description ?? '暂无描述'}</p>
                   <div className="mt-4">
                     <div className="mb-1 flex items-center justify-between text-[11.5px] text-fg-muted">
-                      <span>DNA 完整度</span>
+                      <span>品牌基因完整度</span>
                       <span>{pct}%</span>
                     </div>
                     <div className="h-1 overflow-hidden rounded-full bg-ink-700">

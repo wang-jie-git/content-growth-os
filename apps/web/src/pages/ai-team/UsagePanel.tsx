@@ -31,7 +31,7 @@ export function UsagePanel({ ws }: { ws: string }) {
                 onClick={() => setGroupBy(key)}
                 className={groupBy === key ? 'rounded bg-ink-700 px-2.5 py-1 text-mist-100' : 'px-2.5 py-1 text-fg-muted'}
               >
-                {key === 'model' ? '按模型' : '按 Agent'}
+                {key === 'model' ? '按模型' : '按智能体'}
               </button>
             ))}
           </div>
@@ -58,7 +58,7 @@ export function UsagePanel({ ws }: { ws: string }) {
         <>
           <div className="grid gap-3 sm:grid-cols-3">
             <Metric label="调用次数" value={usage.data.total.calls.toLocaleString()} />
-            <Metric label="总 tokens" value={usage.data.total.total_tokens.toLocaleString()} />
+            <Metric label="总词元数" value={usage.data.total.total_tokens.toLocaleString()} />
             <Metric label="估算成本" value={formatCost(usage.data)} />
           </div>
           <Card className="overflow-hidden p-0">
@@ -68,9 +68,9 @@ export function UsagePanel({ ws }: { ws: string }) {
               <table className="w-full text-left text-[13px]">
                 <thead className="bg-ink-900/80 text-[11.5px] uppercase tracking-wider text-fg-muted">
                   <tr>
-                    <th className="px-4 py-2.5">{groupBy === 'model' ? '模型' : 'Agent'}</th>
+                    <th className="px-4 py-2.5">{groupBy === 'model' ? '模型' : '智能体'}</th>
                     <th className="px-4 py-2.5">调用</th>
-                    <th className="px-4 py-2.5">tokens</th>
+                    <th className="px-4 py-2.5">词元数</th>
                     <th className="px-4 py-2.5">成本</th>
                     <th className="px-4 py-2.5">未计价</th>
                     <th className="px-4 py-2.5">平均延迟</th>

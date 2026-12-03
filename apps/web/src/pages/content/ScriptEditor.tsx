@@ -1,5 +1,6 @@
 import { Card } from '../../components/ui/primitives'
 import type { ContentJson, ScriptSection } from '../../lib/content-types'
+import { BEAT_LABELS, beatLabel } from '../../lib/labels'
 
 export function ScriptEditor({
   value,
@@ -37,7 +38,7 @@ export function ScriptEditor({
           <div>
             <Label>分段合计</Label>
             <p className={totalSeconds === value.target_duration_seconds ? 'text-[13px] text-moss-400' : 'text-[13px] text-gold-400'}>
-              {totalSeconds}s {totalSeconds === value.target_duration_seconds ? '✓ 与目标一致' : `（目标 ${value.target_duration_seconds}s）`}
+              {totalSeconds} 秒 {totalSeconds === value.target_duration_seconds ? '✓ 与目标一致' : `（目标 ${value.target_duration_seconds} 秒）`}
             </p>
           </div>
         </div>
@@ -70,13 +71,20 @@ export function ScriptEditor({
             <div key={i} className="rounded-lg border border-ink-700 p-3">
               <div className="flex items-center gap-2">
                 <span className="font-mono text-[11px] text-fg-muted">{String(i + 1).padStart(2, '0')}</span>
-                <input
-                  className="w-28 bg-transparent text-[12.5px] text-mist-200 outline-none"
-                  readOnly={readOnly}
-                  value={s.beat}
-                  placeholder="段落作用"
-                  onChange={(e) => patchSection(i, { beat: e.target.value })}
-                />
+                {readOnly ? (
+                  <span className="w-28 text-[12.5px] text-mist-200">{beatLabel(s.beat) || '未命名分段'}</span>
+                ) : (
+                  <select
+                    className="w-28 bg-transparent text-[12.5px] text-mist-200 outline-none"
+                    value={BEAT_LABELS[s.beat] ? s.beat : ''}
+                    onChange={(e) => patchSection(i, { beat: e.target.value })}
+                  >
+                    <option value="">未命名分段</option>
+                    {Object.entries(BEAT_LABELS).map(([key, label]) => (
+                      <option key={key} value={key}>{label}</option>
+                    ))}
+                  </select>
+                )}
                 <input
                   type="number"
                   className="w-16 rounded border border-ink-700 bg-transparent px-1 text-right text-[12px] text-mist-200 outline-none"

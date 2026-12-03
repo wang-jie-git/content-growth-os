@@ -39,10 +39,10 @@ export function AgentCoverageMatrix({ ws }: { ws: string }) {
   return (
     <div className="space-y-4">
       <Card className="p-4">
-        <h2 className="font-display text-[17px] text-mist-100">Agent 覆盖矩阵 · 只读</h2>
+        <h2 className="font-display text-[17px] text-mist-100">智能体覆盖矩阵 · 只读</h2>
         <p className="mt-1 text-[12.5px] leading-relaxed text-mist-300">
-          当前注册表共 {rows.length} 个 key：{businessCount} 个业务角色、{systemCount} 个系统/解析 key。
-          其中 {calibratedCount} 个有成功离线基线。离线基线只验证固定套件，不代表 live-model 质量或业务校准完成。
+          当前注册表共 {rows.length} 个标识：{businessCount} 个业务角色、{systemCount} 个系统/解析标识。
+          其中 {calibratedCount} 个有成功离线基线。离线基线只验证固定套件，不代表真实线上模型质量或业务校准完成。
         </p>
       </Card>
       <AuditChainNotice kind="feedback" />
@@ -63,7 +63,7 @@ export function AgentCoverageMatrix({ ws }: { ws: string }) {
             <table className="w-full min-w-[980px] text-left text-[12.5px]">
               <thead className="bg-ink-900/80 text-[11px] uppercase tracking-wider text-fg-muted">
                 <tr>
-                  <th className="px-3 py-2.5">Agent</th>
+                  <th className="px-3 py-2.5">智能体</th>
                   <th className="px-3 py-2.5">类型</th>
                   <th className="px-3 py-2.5">任务</th>
                   <th className="px-3 py-2.5">启用</th>

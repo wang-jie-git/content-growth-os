@@ -20,7 +20,7 @@ import { ContextList } from './ContextList'
 import { RawJson } from '../ai-team/OutputSummary'
 
 const TABS = [
-  { key: 'profiles', label: 'DNA 版本' },
+  { key: 'profiles', label: '品牌基因版本' },
   { key: 'interview', label: '品牌访谈' },
   { key: 'context', label: 'AI 上下文' },
 ] as const
@@ -168,7 +168,7 @@ export function BrandDetailPage() {
           {d.current_profile ? (
             <p className="text-[12.5px] text-moss-400">正式版本 v{d.current_profile.version} · {formatTime(d.current_profile.approved_at)} 批准</p>
           ) : (
-            <p className="text-[12.5px] text-gold-400">尚无已批准的 Brand DNA</p>
+            <p className="text-[12.5px] text-gold-400">尚无已批准的品牌基因</p>
           )}
           <p className="mt-1 text-[11.5px] text-fg-muted">共 {d.profiles_count} 个版本</p>
         </div>
@@ -218,7 +218,7 @@ export function BrandDetailPage() {
                 }}
                 loading={generate.isPending}
               >
-                生成 Brand DNA 草稿
+                生成 品牌基因草稿
               </Button>
               {generateError ? (
                 <p className="mt-2 rounded border border-ember-500/30 bg-ember-500/5 p-2 text-[11.5px] text-ember-400">
@@ -297,11 +297,11 @@ export function BrandDetailPage() {
             </div>
           ) : (
             <Card className="p-8 text-center">
-              <p className="font-display text-[17px] text-mist-100">还没有 Brand DNA</p>
+              <p className="font-display text-[17px] text-mist-100">还没有品牌基因</p>
               <p className="mt-2 text-[13px] text-mist-300">
                 {generate.isPending || generate.data
                   ? '正在生成…完成后这里会自动刷新。'
-                  : '先完成品牌访谈，再点左侧「生成 Brand DNA 草稿」。'}
+                  : '先完成品牌访谈，再点左侧「生成 品牌基因草稿」。'}
               </p>
             </Card>
           )}

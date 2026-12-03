@@ -149,9 +149,9 @@ export function ProjectDetailPage() {
           ) : latestDraft ? (
             <p className="text-gold-400">策略草稿 v{latestDraft.version} 待批准</p>
           ) : d.brand_dna_version ? (
-            <p className="text-mist-300">尚未生成策略（品牌 DNA v{d.brand_dna_version} 已就绪）</p>
+            <p className="text-mist-300">尚未生成策略（品牌基因 v{d.brand_dna_version} 已就绪）</p>
           ) : (
-            <p className="text-ember-400">品牌还没有正式 DNA，先完成品牌 DNA</p>
+            <p className="text-ember-400">品牌还没有正式品牌基因，先完成品牌基因</p>
           )}
           <p className="mt-1 text-fg-muted">
             {d.strategies_count} 个策略版本 · {d.pillars_count} 个支柱
@@ -196,7 +196,7 @@ export function ProjectDetailPage() {
       {tab === 'plans' ? (
         <div className="space-y-4">
           <Card className="p-4">
-            <p className="text-[13px] text-mist-200">通过计划执行多 Agent 协作</p>
+            <p className="text-[13px] text-mist-200">通过计划执行多智能体协作</p>
             <p className="mt-1 text-[12px] leading-relaxed text-fg-muted">
               计划包含「检索研究（无检索则跳过）→ 生成策略 → 策略质检」三步。你必须先批准计划，任何一步都不会自动执行。
             </p>

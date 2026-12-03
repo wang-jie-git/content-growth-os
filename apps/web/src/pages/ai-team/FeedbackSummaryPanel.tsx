@@ -33,7 +33,7 @@ export function FeedbackSummaryPanel() {
           <div>
             <h2 className="font-display text-[16px] text-mist-100">引用判断汇总</h2>
             <p className="mt-1 text-[11.5px] text-fg-muted">
-              按 Agent / 版本汇总人工对任务快照引用的 used / not_used / uncertain 判断；这是观察性人工证据，不是质量分、因果采纳率或自动优化依据。
+              按智能体 / 版本汇总人工对任务快照引用的“已采用 / 未采用 / 不确定”判断；这是观察性人工证据，不是质量分、因果采纳率或自动优化依据。
             </p>
           </div>
         </div>
@@ -74,7 +74,7 @@ export function FeedbackSummaryPanel() {
       {q.isLoading ? <Skeleton className="h-56" /> : q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : (q.data?.items.length ?? 0) === 0 ? (
-        <EmptyState title="还没有 Agent 反馈" body="在已结束的 AI 任务详情页提交有用/无用与结果标签后，汇总会出现在这里。" />
+        <EmptyState title="还没有智能体反馈" body="在已结束的 AI 任务详情页提交有用/无用与结果标签后，汇总会出现在这里。" />
       ) : (
         <>
           <div className="grid gap-3 md:grid-cols-2">

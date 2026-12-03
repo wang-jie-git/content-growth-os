@@ -35,8 +35,8 @@ describe('agent console helpers', () => {
         </AuthContext.Provider>
       </QueryClientProvider>,
     )
-    expect(html).toContain('Skill 是可版本化的声明式提示与检查表')
-    expect(html).not.toContain('新建 Skill 版本')
+    expect(html).toContain('技能是可版本化的声明式提示与检查表')
+    expect(html).not.toContain('新建技能版本')
   })
 })
 

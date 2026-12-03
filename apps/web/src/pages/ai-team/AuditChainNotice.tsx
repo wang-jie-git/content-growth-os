@@ -10,7 +10,7 @@ export type AuditChainNoticeData = {
 
 const AUDIT_CHAIN_NOTICES: Record<AuditChainKind, AuditChainNoticeData> = {
   knowledge: {
-    title: '只读审计链路 · Knowledge & Memory',
+    title: '只读审计链路 · 知识与记忆',
     summary: '这里展示任务快照中实际带入的来源引用与检索模式；经验审批、归档与冲突裁决仍在经验库由人工完成。',
     boundaries: [
       '引用进入上下文 ≠ 模型采纳或遵循',
@@ -20,7 +20,7 @@ const AUDIT_CHAIN_NOTICES: Record<AuditChainKind, AuditChainNoticeData> = {
   },
   feedback: {
     title: '只读审计链路 · 人工反馈',
-    summary: '这里按 Agent 与版本汇总人工反馈和引用判断；无版本快照的旧任务单独计数，不拼进版本趋势。',
+    summary: '这里按智能体与版本汇总人工反馈和引用判断；无版本快照的旧任务单独计数，不拼进版本趋势。',
     boundaries: [
       '观察性人工证据 ≠ 质量分或因果采纳率',
       '不训练模型、不修改 prompt',
@@ -29,7 +29,7 @@ const AUDIT_CHAIN_NOTICES: Record<AuditChainKind, AuditChainNoticeData> = {
   },
   usage: {
     title: '只读审计链路 · 用量与成本',
-    summary: '这里只统计实际 provider 调用，以及显式价格表能够计价的部分；成本是观察值，不是供应商账单。',
+    summary: '这里只统计实际模型服务调用，以及显式价格表能够计价的部分；成本是观察值，不是供应商账单。',
     boundaries: [
       '未计价 ≠ $0',
       '不是供应商账单',

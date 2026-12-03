@@ -85,7 +85,7 @@ export function coverageLabel(level: AgentCoverageRow['evidenceLevel']): string 
 }
 
 export function coverageHint(level: AgentCoverageRow['evidenceLevel']): string {
-  if (level === 'calibrated') return '有成功离线评测；不代表 live-model 质量'
+  if (level === 'calibrated') return '有成功离线评测；不代表真实线上模型质量'
   if (level === 'observed') return '有真实用量或人工反馈；未形成离线基线'
   return '尚无评测、反馈或近 30 天真实用量'
 }

@@ -63,7 +63,7 @@ describe('AI team page', () => {
   it('opens on the command center and exposes the complete console tabs', () => {
     const html = renderPage()
     expect(html).toContain('AI 内容团队')
-    for (const label of ['Command Center', 'Agent 团队', '评测中心', 'Skills 库', 'Knowledge &amp; Memory', 'AI 设置']) {
+    for (const label of ['指挥中心', '智能体团队', '评测中心', '技能库', '知识与记忆', 'AI 设置']) {
       expect(html).toContain(label)
     }
   })

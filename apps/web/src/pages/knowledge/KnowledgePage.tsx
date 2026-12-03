@@ -339,7 +339,7 @@ export function KnowledgePage() {
                           </select>
                           <input
                             className={input}
-                            placeholder="置信度，如 low / medium / high"
+                            placeholder="置信度，如 低 / 中 / 高"
                             value={edit.values.confidence}
                             onChange={(e) => setEdit({ ...edit, values: { ...edit.values, confidence: e.target.value } })}
                           />

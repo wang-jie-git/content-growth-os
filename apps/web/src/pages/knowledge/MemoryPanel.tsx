@@ -140,7 +140,7 @@ export function MemoryPanel() {
       ) : list.isError ? (
         <ErrorState error={list.error} />
       ) : items.length === 0 ? (
-        <EmptyState title="还没有记忆" body="手工新增，或等待后续 Agent 沉淀流程接入。" />
+        <EmptyState title="还没有记忆" body="手工新增，或等待后续智能体沉淀流程接入。" />
       ) : (
         <div className="space-y-2">
           {items.map((item) => (

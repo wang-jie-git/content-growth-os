@@ -124,7 +124,7 @@ export function TaskDetailPage() {
       <section className="grid gap-4 md:grid-cols-2">
         <Card className="p-4">
           <h2 className="font-display text-[16px] text-mist-100">上下文装配</h2>
-          <p className="mt-1 text-[11.5px] text-fg-muted">Context Builder 实际加载了哪些章节</p>
+          <p className="mt-1 text-[11.5px] text-fg-muted">上下文装配实际加载了哪些章节</p>
           {memory ? (
             <MemoryCitations summary={memory}>
               {(item) => (
@@ -180,7 +180,7 @@ export function TaskDetailPage() {
                 <th className="px-4 py-2.5">#</th>
                 <th className="px-4 py-2.5">状态</th>
                 <th className="px-4 py-2.5">耗时</th>
-                <th className="px-4 py-2.5">schema 修复</th>
+                <th className="px-4 py-2.5">结构修复</th>
                 <th className="px-4 py-2.5">错误</th>
               </tr>
             </thead>
@@ -393,11 +393,11 @@ function TaskFeedbackPanel({ ws, taskId }: { ws: string; taskId: string }) {
           </select>
         </label>
         <label className="text-[12.5px] text-fg-muted md:col-span-2">
-          标签（逗号分隔，英文小写）
+          标签（逗号分隔，使用小写英文标识）
           <input
             value={values.tags}
             onChange={(e) => updateDraft({ tags: e.target.value })}
-            placeholder="hook, brand-fit"
+            placeholder="开场钩子, 品牌契合"
             className="mt-1 block w-full rounded-md border border-ink-700 bg-ink-900 px-2 py-1.5 text-mist-100"
           />
         </label>

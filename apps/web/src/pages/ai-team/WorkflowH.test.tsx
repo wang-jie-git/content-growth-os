@@ -147,7 +147,7 @@ describe('Command Center Workflow H UI', () => {
         </AuthContext.Provider>
       </QueryClientProvider>,
     )
-    expect(html).toContain('解析指令需要 editor 及以上权限')
+    expect(html).toContain('解析指令需要编辑及以上权限')
     expect(html).not.toContain('解析指令（会调用模型）</button>')
   })
 })

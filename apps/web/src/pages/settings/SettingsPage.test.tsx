@@ -50,7 +50,7 @@ describe('settings page', () => {
     expect(html).toContain('审计日志')
     expect(html).toContain('团队与权限')
     expect(html).toContain('添加成员')
-    expect(html).toContain('API 版本')
+    expect(html).toContain('接口版本')
     expect(html).toContain('前端版本')
   })
 
@@ -62,9 +62,9 @@ describe('settings page', () => {
 
   it('offers workspace export only to owners and admins', () => {
     const ownerHtml = render('owner')
-    expect(ownerHtml).toContain('导出工作区数据（JSON）')
-    expect(ownerHtml).toContain('不能替代 PostgreSQL 整库备份')
-    expect(render('editor')).not.toContain('导出工作区数据（JSON）')
-    expect(render('viewer')).not.toContain('导出工作区数据（JSON）')
+    expect(ownerHtml).toContain('导出工作区数据')
+    expect(ownerHtml).toContain('不能替代数据库整库备份')
+    expect(render('editor')).not.toContain('导出工作区数据')
+    expect(render('viewer')).not.toContain('导出工作区数据')
   })
 })

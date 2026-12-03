@@ -50,7 +50,7 @@ export function budgetForm(budget: AiBudget | undefined): {
 export function budgetSummary(budget: AiBudget | undefined): string {
   if (!budget || !budget.enabled) return '未启用'
   const limits: string[] = []
-  if (budget.max_tokens !== null) limits.push(`${budget.max_tokens} tokens`)
+  if (budget.max_tokens !== null) limits.push(`${budget.max_tokens} 个词元`)
   if (budget.max_cost_usd !== null) limits.push(`$${budget.max_cost_usd.toFixed(2)}`)
   return `近 ${budget.period_days} 天 · ${limits.join(' / ') || '未配置限额'}`
 }

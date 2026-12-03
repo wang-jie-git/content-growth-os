@@ -270,7 +270,7 @@ export function DashboardPage() {
 
               <Card className="p-5">
                 <h2 className="font-display text-lg text-mist-100">运行时自检</h2>
-                <p className="mt-1 text-[12px] text-mist-300">验证上下文装配 → 模型调用 → schema 校验 → 落库 → 追踪可见。</p>
+                <p className="mt-1 text-[12px] text-mist-300">验证上下文装配 → 模型调用 → 结构校验 → 落库 → 追踪可见。</p>
                 <div className="mt-3 space-y-3">
                   <Field label="主题词 / 指令">
                     <input className={inputClass} value={instruction} onChange={(e) => setInstruction(e.target.value)} />

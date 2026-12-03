@@ -46,7 +46,7 @@ export function KnowledgeInspectionPanel({ itemId }: { itemId: string }) {
 
       <div className="mt-2 space-y-1 text-[11.5px]">
         {data.provenance_summary.missing_source ? (
-          <p className="text-ember-400">这条非人工经验没有出处 ID，无法追溯来源。</p>
+          <p className="text-ember-400">这条非人工经验没有出处编号，无法追溯来源。</p>
         ) : null}
         {data.provenance.map((p, index) => (
           <div key={`${p.id ?? 'manual'}-${index}`} className="flex items-start justify-between gap-2">

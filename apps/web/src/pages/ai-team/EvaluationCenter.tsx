@@ -103,7 +103,7 @@ export function EvaluationCenter({ ws }: { ws: string }) {
     <div className="space-y-5">
       <Card className="border-gold-400/25 bg-gold-400/5 p-4 text-[12.5px] leading-relaxed text-mist-300">
         <span className="font-medium text-gold-400">离线回归基线，不代表线上模型质量。</span>{' '}
-        评测使用固定套件与 mock provider，验证 prompt、输出 schema 与评分 rubric 的确定性；结果不是内容审批，也不改变 Agent 版本。
+        评测使用固定套件与演示模型，验证提示词、输出结构与评分标准的确定性；结果不是内容审批，也不改变智能体版本。
       </Card>
 
       <Card className="p-4">
@@ -124,9 +124,9 @@ export function EvaluationCenter({ ws }: { ws: string }) {
             </Field>
           </div>
           <div className="w-52">
-            <Field label="Agent">
+            <Field label="智能体">
               <select className={inputClass} value={activeAgentKey} onChange={(e) => setAgentKey(e.target.value)}>
-                {!activeAgentKey ? <option value="">{suiteKey ? '该套件没有兼容的 Agent' : '请先选择评测套件'}</option> : null}
+                {!activeAgentKey ? <option value="">{suiteKey ? '该套件没有兼容的智能体' : '请先选择评测套件'}</option> : null}
                 {compatibleAgents.map((a) => <option key={a.agent_key} value={a.agent_key}>{a.name}</option>)}
               </select>
             </Field>
@@ -135,7 +135,7 @@ export function EvaluationCenter({ ws }: { ws: string }) {
             {visibleSuite ? (
               <>
                 <p>任务类型：{taskTypeLabel(visibleSuite.task_type)}</p>
-                <p className="mt-1 font-mono">rubric {visibleSuite.rubric_version}</p>
+                <p className="mt-1 font-mono">评分标准 {visibleSuite.rubric_version}</p>
               </>
             ) : null}
           </div>
@@ -144,7 +144,7 @@ export function EvaluationCenter({ ws }: { ws: string }) {
               运行回归评测
             </Button>
           ) : (
-            <span className="text-[12px] text-fg-muted">只读：运行评测需要 editor 及以上权限</span>
+            <span className="text-[12px] text-fg-muted">只读：运行评测需要编辑及以上权限</span>
           )}
         </div>
         {suites.isError ? <ErrorState error={suites.error} onRetry={() => void suites.refetch()} /> : null}
@@ -170,12 +170,12 @@ export function EvaluationCenter({ ws }: { ws: string }) {
           {evals.isLoading ? <Skeleton className="h-48" /> : evals.isError ? (
             <ErrorState error={evals.error} onRetry={() => void evals.refetch()} />
           ) : (evals.data?.items.length ?? 0) === 0 ? (
-            <Card className="p-6 text-[13px] text-mist-300">还没有评测记录。选择套件和 Agent 后运行一次回归基线。</Card>
+            <Card className="p-6 text-[13px] text-mist-300">还没有评测记录。选择套件和智能体后运行一次回归基线。</Card>
           ) : (
             <div className="overflow-hidden rounded-xl border border-ink-700">
               <table className="w-full text-left text-[12.5px]">
                 <thead className="bg-ink-900/80 text-[11px] tracking-wider text-fg-muted">
-                  <tr><th className="px-3 py-2">Agent / 套件</th><th className="px-3 py-2">状态</th><th className="px-3 py-2">通过</th><th className="px-3 py-2">得分</th><th className="px-3 py-2">时间</th><th className="px-3 py-2">比较</th></tr>
+                  <tr><th className="px-3 py-2">智能体 / 套件</th><th className="px-3 py-2">状态</th><th className="px-3 py-2">通过</th><th className="px-3 py-2">得分</th><th className="px-3 py-2">时间</th><th className="px-3 py-2">比较</th></tr>
                 </thead>
                 <tbody className="divide-y divide-ink-800">
                   {evals.data?.items.map((e) => (
@@ -222,8 +222,8 @@ export function EvaluationCenter({ ws }: { ws: string }) {
             <Card className="p-4">
               <button className="text-[12px] text-ember-400 hover:underline" onClick={() => { setSelected(null); setComparisonBase(null) }}>← 返回版本列表</button>
               <p className="mt-2 text-[13px] text-mist-200">{agentLabel(detail.data.agent_key)} · <span className="font-mono">{detail.data.suite_key}</span></p>
-              <p className="mt-1 font-mono text-[11px] text-fg-muted">runner {detail.data.runner} · {detail.data.provider}/{detail.data.model}</p>
-              <p className="mt-1 font-mono text-[11px] text-fg-muted">suite {detail.data.suite_sha256.slice(0, 12)} · rubric {detail.data.rubric_version}</p>
+              <p className="mt-1 font-mono text-[11px] text-fg-muted">执行器 {detail.data.runner} · {detail.data.provider}/{detail.data.model}</p>
+              <p className="mt-1 font-mono text-[11px] text-fg-muted">套件 {detail.data.suite_sha256.slice(0, 12)} · 评分标准 {detail.data.rubric_version}</p>
               {detail.data.error_message ? <p className="mt-2 text-[12px] text-ember-400">{detail.data.error_message}</p> : null}
               <div className="mt-3 space-y-2">
                 {detail.data.case_results.map((c) => (
@@ -247,7 +247,7 @@ export function EvaluationCenter({ ws }: { ws: string }) {
           ) : versions.isLoading ? <Skeleton className="h-48" /> : versions.isError ? (
             <ErrorState error={versions.error} onRetry={() => void versions.refetch()} />
           ) : (versions.data?.items.length ?? 0) === 0 ? (
-            <Card className="p-6 text-[13px] text-mist-300">还没有版本快照。首次运行评测会按当前 Agent 合同登记一个不可变版本。</Card>
+            <Card className="p-6 text-[13px] text-mist-300">还没有版本快照。首次运行评测会按当前智能体合同登记一个不可变版本。</Card>
           ) : (
             <div className="space-y-2">
               {versions.data?.items.map((v) => (
@@ -338,7 +338,7 @@ function RegressionPanel({
         <span className="text-[11.5px] text-fg-muted">只读回归证据 · 不阻断发布 · 不晋升版本</span>
       </div>
       <div>
-        <Field label="作为对照的已完成评测（须同 Agent、同套件、同 rubric、不同版本）">
+        <Field label="作为对照的已完成评测（须同智能体、同套件、同评分标准、不同版本）">
           <select className={inputClass} value={candidateId ?? ''} onChange={(event) => onCandidate(event.target.value)}>
             <option value="">{candidates.isLoading ? '加载中…' : comparable.length ? '请选择对照评测' : '没有可比较的对照评测'}</option>
             {comparable.map((item) => (
@@ -378,7 +378,7 @@ function RegressionPanel({
         <Skeleton className="h-24" />
       ) : !candidateId ? (
         <p className="text-[12.5px] text-fg-muted">
-          先为同一 Agent 创建两个不同版本的已完成评测，或选择一条符合条件的记录。同一版本重复运行、不同套件或失败记录不能比较。
+          先为同一智能体创建两个不同版本的已完成评测，或选择一条符合条件的记录。同一版本重复运行、不同套件或失败记录不能比较。
         </p>
       ) : loading ? <Skeleton className="h-48" /> : error ? (
         <ErrorState error={error} onRetry={onRetry} />
@@ -401,7 +401,7 @@ function RegressionPanel({
             <p>通过 {comparison.baseline.passed_count} → {comparison.candidate.passed_count}（{comparison.passed_delta >= 0 ? '+' : ''}{comparison.passed_delta}）</p>
             <p>平均分 {comparison.baseline.average_score ?? '—'} → {comparison.candidate.average_score ?? '—'}{comparison.average_score_delta == null ? '' : `（${comparison.average_score_delta >= 0 ? '+' : ''}${comparison.average_score_delta}）`}</p>
           </div>
-          <p className="font-mono text-[11px] text-fg-muted">suite {comparison.suite_sha256.slice(0, 12)} · rubric {comparison.rubric_version}</p>
+          <p className="font-mono text-[11px] text-fg-muted">套件 {comparison.suite_sha256.slice(0, 12)} · 评分标准 {comparison.rubric_version}</p>
           <div className="space-y-2">
             {comparison.cases.map((item) => (
               <div key={item.case_key} className={cx(

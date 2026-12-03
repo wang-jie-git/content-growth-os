@@ -9,7 +9,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-ink-950">
-        <p className="font-display text-sm tracking-[0.3em] text-fg-muted">LOADING</p>
+        <p className="font-display text-sm tracking-[0.3em] text-fg-muted">正在加载…</p>
       </div>
     )
   }

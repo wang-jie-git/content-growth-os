@@ -51,7 +51,7 @@ export function evaluationCreateBody(
   agentKey: string,
   suite: Pick<EvalSuite, 'key' | 'task_type'> | undefined,
 ) {
-  if (!agentKey || !suite) throw new Error('请选择 Agent 和评测套件')
+  if (!agentKey || !suite) throw new Error('请选择智能体和评测套件')
   return { agent_key: agentKey, task_type: suite.task_type, suite_key: suite.key }
 }
 

@@ -19,15 +19,15 @@ import { MemoryPanel } from '../knowledge/MemoryPanel'
 import { agentLabel, artifactLabel, taskStatusLabel, taskTypeLabel } from '../../lib/labels'
 
 const TABS = [
-  { key: 'command', label: 'Command Center' },
+  { key: 'command', label: '指挥中心' },
   { key: 'dynamic', label: '动态草案' },
   { key: 'tasks', label: '任务中心' },
-  { key: 'agents', label: 'Agent 团队' },
+  { key: 'agents', label: '智能体团队' },
   { key: 'coverage', label: '覆盖矩阵' },
   { key: 'tools', label: '工具注册表' },
   { key: 'evaluations', label: '评测中心' },
-  { key: 'skills', label: 'Skills 库' },
-  { key: 'memories', label: 'Knowledge & Memory' },
+  { key: 'skills', label: '技能库' },
+  { key: 'memories', label: '知识与记忆' },
   { key: 'feedback', label: '反馈汇总' },
   { key: 'usage', label: '用量与成本' },
   { key: 'settings', label: 'AI 设置' },
@@ -121,7 +121,7 @@ function TaskList({ ws }: { ws: string }) {
           <table className="w-full text-left text-[13px]">
             <thead className="bg-ink-900/80 text-[11.5px] uppercase tracking-wider text-fg-muted">
               <tr>
-                <th className="px-4 py-2.5">Agent / 任务类型</th>
+                <th className="px-4 py-2.5">智能体 / 任务类型</th>
                 <th className="px-4 py-2.5">状态</th>
                 <th className="px-4 py-2.5">模型</th>
                 <th className="px-4 py-2.5">耗时</th>
@@ -192,7 +192,7 @@ function AgentList({ ws }: { ws: string }) {
       setNotice(`${agentLabel(data.agent_key)}已${data.enabled ? '启用' : '停用'}`)
       void qc.invalidateQueries({ queryKey: ['agents', ws] })
     },
-    onError: (error: unknown) => setNotice(error instanceof Error ? error.message : '切换 Agent 状态失败'),
+    onError: (error: unknown) => setNotice(error instanceof Error ? error.message : '切换智能体状态失败'),
   })
   if (q.isLoading) return <Skeleton className="h-40" />
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />
@@ -205,7 +205,7 @@ function AgentList({ ws }: { ws: string }) {
       <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div>
           <p className="font-display text-[16px] text-mist-100">
-            {agents.length} 个注册 Agent
+            {agents.length} 个注册智能体
             <span className="ml-2 font-sans text-[12.5px] font-normal text-fg-muted">
               {businessAgents.length} 个业务角色 + {systemAgents} 个系统自检 · {enabledCount} 个已启用
             </span>

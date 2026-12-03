@@ -15,7 +15,7 @@ export const AGENT_LABELS: Record<string, string> = {
   script_writer: '脚本撰写',
   content_researcher: '资料研究',
   content_strategist: '内容策略',
-  content_auditor: '内容审计',
+  content_auditor: '内容审核',
   brand_strategist: '品牌策略',
   diagnostician: '问题诊断',
   growth_analyst: '增长复盘',
@@ -99,7 +99,7 @@ export const CONTEXT_SECTION_LABELS: Record<string, string> = {
   product_rules: '通用规则',
   workspace: '工作区',
   user: '当前用户',
-  agent_contract: 'Agent 职责约定',
+  agent_contract: '智能体职责约定',
   content_id: '内容标识',
   project_id: '项目标识',
   project: '项目信息',
@@ -157,7 +157,7 @@ export const ROLE_LABELS: Record<string, string> = {
 
 /** 模型供应商 */
 export const PROVIDER_LABELS: Record<string, string> = {
-  anthropic: 'Anthropic',
+  anthropic: 'Anthropic（模型品牌）',
   openai_compatible: '兼容接口',
   mock: '演示模式',
   demo: '演示模式',

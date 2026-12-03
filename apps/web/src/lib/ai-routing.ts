@@ -86,8 +86,8 @@ export function agentTierBody(tiers: Record<string, string>): Record<string, Age
 export function routingSummary(routing: AiRouting | undefined): string {
   if (!routing) return '—'
   const overridden = Object.keys(routing.agent_overrides).length
-  const agents = overridden ? ` · ${overridden} 个 Agent 已覆盖` : ''
-  return `默认 ${routing.models.default} · 快速 ${routing.models.fast} · 上限 ${routing.max_tokens} tokens / ${routing.timeout_seconds}s${agents}`
+  const agents = overridden ? ` · ${overridden} 个智能体已覆盖` : ''
+  return `默认 ${routing.models.default} · 快速 ${routing.models.fast} · 上限 ${routing.max_tokens} 个词元 / ${routing.timeout_seconds} 秒${agents}`
 }
 
 export type AiProviderConnection = {

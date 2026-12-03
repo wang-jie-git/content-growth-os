@@ -91,7 +91,7 @@ export function OutputSummary({ artifactType, output }: { artifactType: string |
       return (
         <div>
           <p className="text-[13px] text-mist-100">
-            Brand DNA 草稿：{s(o.brand_name) || '未命名品牌'}
+            品牌基因草稿：{s(o.brand_name) || '未命名品牌'}
           </p>
           <Row k="定位" v={s(o.positioning) || '（缺失）'} />
           <Row k="目标受众" v={s(o.audience) || '（缺失）'} />

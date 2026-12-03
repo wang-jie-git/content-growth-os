@@ -40,7 +40,7 @@ describe('workspace model routing form', () => {
     expect(routingSummary(undefined)).toBe('—')
   })
 
-  it('maps each Agent tier without exposing per-Agent caps in the UI', () => {
+  it('maps each 智能体 tier without exposing per-智能体 caps in the UI', () => {
     expect(agentTierBody( { content_auditor: 'fast', brand_strategist: 'default' })).toEqual({
       content_auditor: { tier: 'fast' },
       brand_strategist: { tier: 'default' },
@@ -55,6 +55,6 @@ describe('workspace model routing form', () => {
 
   it('summarizes how many Agent overrides are active', () => {
     const routing = sample({ agent_overrides: { content_auditor: { tier: 'fast' } } })
-    expect(routingSummary(routing)).toContain('1 个 Agent 已覆盖')
+    expect(routingSummary(routing)).toContain('1 个智能体已覆盖')
   })
 })

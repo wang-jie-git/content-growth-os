@@ -84,7 +84,7 @@ export function InterviewPanel({ ws, brandId, onDone }: { ws: string; brandId: s
       <Card className="h-fit p-4 text-[12.5px] leading-relaxed text-mist-300">
         <p className="font-display text-[16px] text-mist-100">访谈不需要填完</p>
         <p className="mt-2">
-          已回答 {data.answered}/{data.total}。任何一条都可以跳过 —— 跳过会变成 DNA 里的「待确认项」，而不是被编造出来。
+          已回答 {data.answered}/{data.total}。任何一条都可以跳过 —— 跳过会变成品牌基因里的「待确认项」，而不是被编造出来。
         </p>
         <p className="mt-2 text-fg-muted">回答越具体（原话、数字、体型），后面生成的内容越不像模板。</p>
       </Card>

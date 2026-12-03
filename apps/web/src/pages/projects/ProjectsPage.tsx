@@ -81,7 +81,7 @@ export function ProjectsPage() {
       {brandList.length === 0 && !brands.isLoading ? (
         <EmptyState
           title="还没有品牌"
-          body="项目必须挂在一个品牌下。先去品牌中心建立品牌并批准一份 Brand DNA。"
+          body="项目必须挂在一个品牌下。先去品牌中心建立品牌并批准一份 品牌基因。"
           action={<Link to="/brands"><Button>去品牌中心</Button></Link>}
         />
       ) : null}
@@ -95,7 +95,7 @@ export function ProjectsPage() {
                 {brandList.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
-                    {b.current_version ? `（正式 DNA v${b.current_version}）` : '（尚无正式 DNA）'}
+                    {b.current_version ? `（正式品牌基因 v${b.current_version}）` : '（尚无正式品牌基因）'}
                   </option>
                 ))}
               </select>

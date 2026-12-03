@@ -212,7 +212,7 @@ export function SettingsPage() {
             <dd className="text-mist-200">{health.data?.env ?? '—'}</dd>
           </div>
           <div className="flex justify-between border-b border-ink-800 pb-2">
-            <dt className="text-fg-muted">API 版本</dt>
+            <dt className="text-fg-muted">接口版本</dt>
             <dd className="text-mist-200">{health.data?.version ?? '—'}</dd>
           </div>
           <div className="flex justify-between border-b border-ink-800 pb-2">
@@ -221,7 +221,7 @@ export function SettingsPage() {
           </div>
         </dl>
         <p className="mt-4 text-[12px] leading-relaxed text-fg-muted">
-          API 密钥只存在服务端环境变量中，永远不会下发到前端。模型与部署级路由通过 .env 管理；工作区可按 Agent 覆盖模型并配置 AI 预算（AI 团队 → AI 设置）。
+          接口密钥只存在服务端环境变量中，永远不会下发到前端。模型与部署级路由通过 .env 管理；工作区可按智能体覆盖模型并配置 AI 预算（AI 团队 → AI 设置）。
         </p>
       </Card>
 
@@ -235,24 +235,24 @@ export function SettingsPage() {
         <Card className="p-6">
           <h2 className="font-display text-lg text-mist-100">数据导出</h2>
           <p className="mt-2 text-[12.5px] leading-relaxed text-fg-muted">
-            下载当前工作区的业务数据 JSON 快照：品牌与 DNA、项目、选题、内容与版本、拍摄、素材元数据、发布记录、指标、洞察、审核与知识库。不含凭据、成员邮箱、AI 任务快照或素材文件本体；每次导出写入审计日志。
+            下载当前工作区的业务数据快照：品牌与品牌基因、项目、选题、内容与版本、拍摄、素材元数据、发布记录、指标、洞察、审核与知识库。不含凭据、成员邮箱、AI 任务快照或素材文件本体；每次导出写入审计日志。
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <Button variant="outline" disabled={exportData.isPending} onClick={() => exportData.mutate()}>
-              {exportData.isPending ? '正在生成…' : '导出工作区数据（JSON）'}
+              {exportData.isPending ? '正在生成…' : '导出工作区数据'}
             </Button>
             <span className="text-[12px] text-fg-muted">
-              {exportData.isSuccess ? '导出已生成' : exportData.isError ? '导出失败，请重试' : '仅 owner / admin 可导出'}
+              {exportData.isSuccess ? '导出已生成' : exportData.isError ? '导出失败，请重试' : '仅所有者 / 管理员可导出'}
             </span>
           </div>
-          <p className="mt-3 text-[12px] text-fg-muted">此导出用于带走业务数据，不能替代 PostgreSQL 整库备份与恢复演练。</p>
+          <p className="mt-3 text-[12px] text-fg-muted">此导出用于带走业务数据，不能替代数据库整库备份与恢复演练。</p>
         </Card>
       ) : null}
 
       <Card className="p-6">
         <h2 className="font-display text-lg text-mist-100">已可使用</h2>
         <ul className="mt-3 space-y-1.5 text-[12.5px] text-mist-300">
-          <li>· 资产上传与下载：本地磁盘或 S3 兼容对象存储，签名链接 15 分钟有效（资产页）</li>
+          <li>· 资产上传与下载：本地磁盘或兼容对象存储，签名链接 15 分钟有效（资产页）</li>
           <li>· 数据导入：平台导出预览 → 人工确认；单条内容指标可手工录入（增长分析页）</li>
           <li>· 数据备份与恢复演练：运维脚本，见 docs/BACKUP-AND-DEPLOY.md</li>
           <li>· 每个账号注册时自动创建独立工作区，角色权限由后端校验</li>
@@ -262,10 +262,10 @@ export function SettingsPage() {
       <Card className="p-6">
         <h2 className="font-display text-lg text-mist-100">已知限制</h2>
         <ul className="mt-3 space-y-1.5 text-[12.5px] text-mist-300">
-          <li>· 素材存储由部署配置选择本地磁盘或 S3（AWS S3 / MinIO / R2）；桶不可达或凭据错误时服务拒绝启动，不会静默回退</li>
-          <li>· 登录/注册/刷新与 AI 任务创建已由 API 按 Redis 共享窗口限流；网关层仍建议配置连接级防护</li>
-          <li>· 团队管理仅可添加已注册账号；邮件邀请、成员移除与 owner 转让尚未实现</li>
-          <li>· 部署级模型路由与凭据仍通过服务端 .env 管理；工作区只可切换已登记模型层级和预算，不可自建 provider 或凭据</li>
+          <li>· 素材存储由部署配置选择本地磁盘或对象存储；存储桶不可达或凭据错误时服务拒绝启动，不会静默回退</li>
+          <li>· 登录/注册/刷新与 AI 任务创建已由接口按缓存数据库共享窗口限流；网关层仍建议配置连接级防护</li>
+          <li>· 团队管理仅可添加已注册账号；邮件邀请、成员移除与 所有者转让尚未实现</li>
+          <li>· 部署级模型路由与凭据仍通过服务端 .env 管理；工作区只可切换已登记模型层级和预算，不可自建模型服务或凭据</li>
         </ul>
       </Card>
     </div>
@@ -287,7 +287,7 @@ function AuditTrail({ ws }: { ws: string }) {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="font-display text-lg text-mist-100">审计日志</h2>
-          <p className="mt-1 text-[12px] text-fg-muted">工作区内有记录的变更。只读；仅 owner/admin 可见。</p>
+          <p className="mt-1 text-[12px] text-fg-muted">工作区内有记录的变更。只读；仅所有者 / 管理员可见。</p>
         </div>
         {total > 0 ? <span className="text-[11.5px] text-fg-muted">共 {total} 条</span> : null}
       </div>
@@ -304,7 +304,7 @@ function AuditTrail({ ws }: { ws: string }) {
             <div key={e.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 text-[12px]">
               <span className="font-mono text-mist-200">{e.action}</span>
               <span className="text-fg-muted">{e.entity_type}</span>
-              <span className="text-fg-muted">{e.actor_kind === 'agent' ? 'Agent' : '成员'}</span>
+              <span className="text-fg-muted">{e.actor_kind === 'agent' ? '智能体' : '成员'}</span>
               <span className="ml-auto text-[11.5px] text-fg-muted">{formatTime(e.created_at)}</span>
             </div>
           ))}
@@ -363,7 +363,7 @@ function MembersPanel({ ws, role, ownUserId }: { ws: string; role: string; ownUs
     <Card className="p-6">
       <h2 className="font-display text-lg text-mist-100">团队与权限</h2>
       <p className="mt-1 text-[12px] leading-relaxed text-fg-muted">
-        添加已注册的账号并分配角色。owner 可授予 admin；admin 只能管理 editor/viewer。每次变更写审计日志。
+        添加已注册的账号并分配角色。所有者可授予管理员；管理员只能管理编辑和只读成员。每次变更写审计日志。
       </p>
       {members.isLoading ? <Skeleton className="mt-4 h-28" /> : null}
       {members.isError ? <ErrorState error={members.error} /> : null}
@@ -387,12 +387,12 @@ function MembersPanel({ ws, role, ownUserId }: { ws: string; role: string; ownUs
                     disabled={change.isPending}
                     onChange={(e) => change.mutate({ userId: m.user_id, nextRole: e.target.value })}
                   >
-                    <option value="viewer">viewer</option>
-                    <option value="editor">editor</option>
-                    {role === 'owner' ? <option value="admin">admin</option> : null}
+                    <option value="viewer">只读</option>
+                    <option value="editor">编辑</option>
+                    {role === 'owner' ? <option value="admin">管理员</option> : null}
                   </select>
                 ) : (
-                  <span className="rounded border border-ink-700 px-2 py-1 text-[11.5px] text-fg-muted">owner</span>
+                  <span className="rounded border border-ink-700 px-2 py-1 text-[11.5px] text-fg-muted">所有者</span>
                 )}
               </div>
             )
@@ -411,9 +411,9 @@ function MembersPanel({ ws, role, ownUserId }: { ws: string; role: string; ownUs
         </Field>
         <Field label="角色">
           <select className={inputClass} value={newRole} onChange={(e) => setNewRole(e.target.value as typeof newRole)}>
-            <option value="viewer">viewer</option>
-            <option value="editor">editor</option>
-            {role === 'owner' ? <option value="admin">admin</option> : null}
+            <option value="viewer">只读</option>
+            <option value="editor">编辑</option>
+            {role === 'owner' ? <option value="admin">管理员</option> : null}
           </select>
         </Field>
         <Button onClick={() => add.mutate()} loading={add.isPending} disabled={!email.trim()}>
