@@ -13,7 +13,14 @@ Bluetooth work to a process the operator started, keeps one tool call in flight 
 
 This module is the **read** half: is a phone reachable, and what is on its screen. Acting
 on the phone (tap / swipe / type) is a separate decision — see
-``docs/task-plans/iphone-agent-integration.md``.
+``docs/task-plans/phone-agent-integration.md``.
+
+The phone this drives is **Android**, not iPhone: the upstream CLI is named
+``esp32agent`` and its help still says "iPhone", but an Android build reports ``abs: 1``
+and gets its frames from the phone's own MediaProjection screen share rather than AirPlay
+(``cli/internal/daemon/android.go``). Nothing in this adapter is OS-specific — it reads
+whatever the board reports — but the setup steps differ, so do not repeat the iPhone
+instructions here.
 """
 
 from __future__ import annotations
