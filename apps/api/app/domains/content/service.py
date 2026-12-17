@@ -295,6 +295,18 @@ def change_status(db: Session, *, workspace_id: uuid.UUID, content_id: uuid.UUID
         report = script_logic.completeness(version.content_json)
         if report["blockers"]:
             raise Conflict("脚本还不完整，无法进入下一步", details={"blockers": report["blockers"]})
+    if target in ("approved", "scheduled"):
+        # Redline 12 first: a brand fact changed after this piece was written, so any
+        # existing review was made against facts that no longer hold. Reporting that
+        # before "no review yet" is the more useful answer, and the honest one.
+        from app.domains.staleness import service as staleness
+
+        marks = staleness.open_marks_for(db, workspace_id=workspace_id, object_type="content", object_id=content.id)
+        if marks:
+            raise Conflict(
+                f"品牌与平台信息已变更，需先核对再{'批准' if target == 'approved' else '排期'}",
+                details=staleness.block_details(db, workspace_id=workspace_id, marks=marks),
+            )
     if target == "approved":
         # Approval is a human status decision, but it can only follow a recorded
         # pass for the exact version that is about to become approved.

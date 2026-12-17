@@ -19,9 +19,18 @@
 6. ✅ API：`GET /workspaces/{ws}/stale-marks`、`POST /stale-marks/{id}/clear`（basis 必填，无批量清除端点）
 7. ✅ 测试：`app/tests/test_redline12_staleness.py` 6 项；全量 492 通过
 
-## 明确未做（属于 L12-3 / L12-5）
-- 审批与发布路径的硬拦未接线：`assert_not_stale()` 已提供，但 `content` 审批、`publishing` 就绪检查尚未调用它 → 当前标记是**提示性**，不是门禁
-- 前端 stale 徽标与核对入口未做
+## L12-3 硬拦（已完成 2026-12-17）
+| 门禁 | 位置 | 行为 |
+|---|---|---|
+| 策略批准 | `projects.service.approve_strategy` | 有未清除标记 → `409` + `details.stale_marks` |
+| 内容批准 / 排期 | `content.service.change_status`（`approved` / `scheduled`） | 同上；该检查排在审核记录检查**之前** |
+| 发布就绪 | `publishing.service.readiness` | 新增 `key=stale` 阻塞项，`ready=false`，回传 `stale_marks` |
+| 发布结果登记 | `publishing.service.record_publish` | **不拦**：记录已发生的事实，拦它只会导致不记录 |
+
+测试：`app/tests/test_redline12_gates.py` 4 项；全量 496 通过。
+
+## 明确未做（属于 L12-5）
+前端 stale 徽标与核对入口未做
 
 ## 行为契约（实现并已验证）
 | 场景 | 行为 |

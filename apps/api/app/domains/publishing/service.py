@@ -235,7 +235,7 @@ def readiness(db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID) -> di
         {"id": str(a.id), "asset_type": a.asset_type, "tags": a.tags, "filename": a.filename}
         for a in list_assets(db, workspace_id, content_id=content_id, limit=100, offset=0)
     ]
-    return readiness_logic.evaluate(
+    result = readiness_logic.evaluate(
         content=content,
         script=version.content_json if version else None,
         plan_status=plan.status if plan else None,
@@ -243,6 +243,25 @@ def readiness(db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID) -> di
         approved=content.status in ("approved", "scheduled"),
         platform=content.platform,
     )
+    # Redline 12: publishing is manual, so this checklist is the last place the system
+    # can say "a fact you built this on has changed". It blocks like any other check.
+    from app.domains.staleness import service as staleness
+
+    marks = staleness.open_marks_for(db, workspace_id=workspace_id, object_type="content", object_id=content_id)
+    if marks:
+        detail = "；".join((m.reason or "需重新核对") for m in marks[:2])
+        stale_check = {
+            "key": "stale",
+            "label": "品牌/平台变更后已重新核对",
+            "ok": False,
+            "detail": detail,
+            "blocking": True,
+        }
+        result["checks"].insert(0, stale_check)
+        result["blockers"].insert(0, f"{stale_check['label']}：{detail}")
+        result["ready"] = False
+        result["stale_marks"] = staleness.block_details(db, workspace_id=workspace_id, marks=marks)["stale_marks"]
+    return result
 
 
 # ------------------------------------------------------------------ publishing

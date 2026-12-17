@@ -335,6 +335,18 @@ def approve_strategy(
         if not override_reason:
             raise Conflict("策略存在阻塞问题，需先修复或填写审批理由", details={"blockers": check["blockers"]})
         strategy.strategy_json = {**strategy.strategy_json, "approval_override": override_reason}
+    # Redline 12: the brand DNA this strategy was reasoned from has since changed.
+    # It must be re-checked before it becomes canonical again.
+    from app.domains.staleness import service as staleness
+
+    marks = staleness.open_marks_for(
+        db, workspace_id=workspace_id, object_type="project_strategy", object_id=strategy.id
+    )
+    if marks:
+        raise Conflict(
+            "品牌信息已变更，需先核对策略再批准",
+            details=staleness.block_details(db, workspace_id=workspace_id, marks=marks),
+        )
     previous = current_strategy(db, project_id)
     if previous is not None and previous.id != strategy.id:
         previous.status = "superseded"

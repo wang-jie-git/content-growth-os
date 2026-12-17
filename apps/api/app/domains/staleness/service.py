@@ -270,6 +270,22 @@ def summaries_for(db: Session, *, event_ids: list[uuid.UUID]) -> dict[uuid.UUID,
     ).all()
     return {row[0]: row[1] for row in rows}
 
+def block_details(db: Session, *, workspace_id: uuid.UUID, marks: list[StaleMark]) -> dict[str, Any]:
+    """Shape open marks for a 409 body so the caller can say what changed."""
+    summaries = summaries_for(db, event_ids=[m.event_id for m in marks])
+    return {
+        "stale_marks": [
+            {
+                "mark_id": str(mark.id),
+                "object_type": mark.object_type,
+                "reason": mark.reason,
+                "event_id": str(mark.event_id),
+                "event_summary": summaries.get(mark.event_id),
+            }
+            for mark in marks
+        ]
+    }
+
 def get_mark(db: Session, *, workspace_id: uuid.UUID, mark_id: uuid.UUID) -> StaleMark:
     mark = db.get(StaleMark, mark_id)
     if mark is None or mark.workspace_id != workspace_id:

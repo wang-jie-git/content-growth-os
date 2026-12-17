@@ -406,4 +406,10 @@ Evaluation Center may render a read-only timeline over `GET /agent-evaluations` 
 
 **没有批量清除端点**，这是刻意的：红线 12 禁止一键全清。清除只把 `status` 改为 `cleared` 并保留 `cleared_basis` / `cleared_by` / `cleared_at`，记录不物理删除，失效历史可回溯。
 
-当前边界：标记为**提示性**，审批与发布尚未接线 `assert_not_stale()`（L12-3 待办）。前端尚未展示标记（L12-5 待办）。
+硬拦接线（L12-3 已完成）：
+- 策略批准：`POST /projects/{id}/strategies/{sid}/approve` 在有未清除标记时返回 `409`，`details.stale_marks` 列出标记与触发变更摘要；核对清除后可批准。
+- 内容批准/排期：`POST /contents/{id}/status` 目标为 `approved` 或 `scheduled` 时同样 `409`。该检查在审核记录检查**之前**执行——基于过期事实做出的审核结论本身无效，先报这条更有用。
+- 发布就绪：`GET /contents/{id}/readiness` 新增 `key=stale` 的阻塞检查，`ready` 置 `false`，并回传 `stale_marks`。手工发布前这是系统最后一处能拦住的地方。
+- 发布结果登记 `POST /publishing` 不拦：那是在记录已经发生的事实，拦它只会让人不去记录。
+
+剩余边界：前端尚未展示标记与核对入口（L12-5 待办）。

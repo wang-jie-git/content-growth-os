@@ -67,6 +67,8 @@ class ReadinessOut(BaseModel):
     warnings: list[str]
     publishing_supported: bool
     note: str
+    # Present only when a brand/platform change invalidates this piece (ADR-0042).
+    stale_marks: list[dict[str, Any]] | None = None
 
 
 class PublishRecordIn(BaseModel):
