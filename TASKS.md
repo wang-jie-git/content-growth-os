@@ -67,7 +67,7 @@
 | 4.4 | 选题池 UI（筛选 / 评分调整 / 选中 / 淘汰 / 转内容 / 追踪） | DONE (2026-11-29) |
 | 4.5 | 工作流 C（检索 → 选题）落地 | DONE (2026-11-29) |
 | 4.6 | Trend Researcher / Competitor Analyst 独立 Agent | TODO |
-| 4.7 | Calendar Planner 排期建议 | TODO |
+| 4.7 | Calendar Planner 排期建议（补 `schedule` 上下文段：真实负载 + 积压 + 产能显式未知） | DONE (2026-12-17) |
 
 ## Phase 5 — 内容工作室
 | # | 任务 | 状态 |

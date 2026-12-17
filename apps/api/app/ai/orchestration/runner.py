@@ -533,6 +533,16 @@ class TaskRunner:
                 extra.setdefault("brand", section)
                 extra.setdefault("brand_brief", {"dna": section.get("current_dna"), "name": section.get("brand", {}).get("name")})
 
+        if "schedule" in spec.context_profile.get("sections", ()):
+            from app.ai.orchestration.sections import load_schedule_section
+
+            project_raw = task.input_json.get("project_id") or (str(task.project_id) if task.project_id else None)
+            extra["schedule"] = load_schedule_section(
+                self.db,
+                task.workspace_id,
+                uuid.UUID(str(project_raw)) if project_raw else None,
+            )
+
         if "knowledge" in spec.context_profile.get("sections", ()):
             # Only APPROVED, unexpired, in-scope knowledge may reach the model (ADR-0005).
             from app.domains.knowledge import memory as memory_service

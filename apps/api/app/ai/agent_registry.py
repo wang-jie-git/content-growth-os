@@ -280,7 +280,9 @@ AGENTS: dict[str, AgentSpec] = {
         output_schema=CalendarPlanDraft,
         artifact_type="calendar_plan_proposal",
         allowed_tools=("read_brand_context",),
-        context_profile={"sections": ["workspace", "brand", "project", "knowledge"]},
+        # ``schedule`` is what makes this agent able to plan at all: existing load and
+        # backlog, counted from the database (ADR-0042-era gap closed).
+        context_profile={"sections": ["workspace", "brand", "project", "schedule", "knowledge"]},
         max_tokens=3000,
         human_review_policy="L1",
     ),

@@ -520,3 +520,17 @@ Agent 拿不到「工具返回值」，只拿到上下文段落。`ContextBuilde
 | 其余 | 可拍外景 |
 
 只在日历中存在拍摄日时才请求预报——没人排期的预报是噪音。缓存 30 分钟。
+
+## 日历规划的上下文段（任务 4.7）
+
+`calendar_planner` 此前声明了「策略、支柱、产能、冲突是事实来源」，但 `context_profile` 里**没有任何负载数据**，等于让它在空信息下编日程。现补 `schedule` 段（`ai/orchestration/sections.py:load_schedule_section`）：
+
+| 字段 | 内容 | 来源 |
+|---|---|---|
+| `scheduled_events` | 未来 30 天内的拍摄/计划发布（最多 100 条） | `contents.planned_shoot_at` / `planned_publish_at` |
+| `load_per_day` | 按天统计的负载 `{日期: {shoot: n, publish_planned: n}}` | 同上 |
+| `published_last_n_days` | 过去 30 天已发布数量 | `publishing_records.published_at` |
+| `backlog` | 已批准/待生产但**没有发布日**的内容（最多 20 条） | `contents.status` + `planned_publish_at is null` |
+| `capacity` | `per_week: null`、`source: "unset"`、说明「不得假设一个数字」 | 显式未知 |
+
+纪律：**产能未知就写未知**。工作区没有登记每周产出能力，规划器必须在 `missing_information` 里说明，不得自己假设「一周三条」这种数字。段按 workspace + project 隔离。
