@@ -392,3 +392,18 @@ Evaluation Center may render a read-only timeline over `GET /agent-evaluations` 
 `PUT` body: `{"enabled":true,"agent_key":"content_strategist","baseline_evaluation_id":"...","candidate_evaluation_id":"..."}`. Empty `agent_key` means all Agents. Enabling requires two different evaluation IDs. The gate reuses the read-only `compare_evaluations()` result and only blocks Skill binding enable operations: `regressed` or unverifiable evidence returns `409 AGENT_REGRESSION_BLOCKED`, while `unchanged`/`changed` allows the binding. It does not block content tasks, deployment, promotion, or rollback.
 
 - 按 ADR-0023，`POST /auth/register|login|refresh` 按客户端地址、`POST /workspaces/{id}/ai-tasks` 按 `workspace_id:user_id` 经 Redis 共享 60 秒固定窗口限流；超限 `429 RATE_LIMITED` 并带 `Retry-After`；Redis 故障 go fail closed `503 RATE_LIMITER_UNAVAILABLE`。配置 `0` 仅用于测试/本地调试。
+
+## 失效标记（红线 12，ADR-0042）
+
+| Method | Path | Role | Response |
+|---|---|---|---|
+| GET | `/api/v1/workspaces/{workspace_id}/stale-marks` | viewer+ | 失效标记列表；`status` 默认 `needs_recheck`，可传 `cleared` 查看历史；支持 `object_type` / `object_id` 过滤 |
+| POST | `/api/v1/workspaces/{workspace_id}/stale-marks/{mark_id}/clear` | editor+ | 核对清除；`basis` 必填（1–2000 字），空值返回 `422` |
+
+`object_type` 取值 `project_strategy` / `content`。每条标记带 `event_id` 与 `event_summary`，说明是**哪一次外部变更**导致的失效，而不是只给一个 UUID。
+
+品牌 DNA 批准且版本真正变化时自动级联：标记该品牌下所有 `source_dna_version` 小于新版本、或来源版本未记录的策略与内容。同一版本重复批准不触发；已有未清除标记的对象不重复打标；清除后再次改版会重新打标。
+
+**没有批量清除端点**，这是刻意的：红线 12 禁止一键全清。清除只把 `status` 改为 `cleared` 并保留 `cleared_basis` / `cleared_by` / `cleared_at`，记录不物理删除，失效历史可回溯。
+
+当前边界：标记为**提示性**，审批与发布尚未接线 `assert_not_stale()`（L12-3 待办）。前端尚未展示标记（L12-5 待办）。

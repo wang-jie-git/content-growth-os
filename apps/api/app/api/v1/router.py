@@ -21,6 +21,7 @@ from app.api.v1.endpoints import (
     publishing,
     reviews,
     skills,
+    staleness,
     topics,
     workspaces,
 )
@@ -46,4 +47,5 @@ api_router.include_router(publishing.router)
 api_router.include_router(insights.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(memories.router)
+api_router.include_router(staleness.router)
 api_router.include_router(publishing.storage_router)

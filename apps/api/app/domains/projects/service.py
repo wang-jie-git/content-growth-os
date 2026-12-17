@@ -263,6 +263,9 @@ def create_strategy(
         summary=summary,
         checks=strategy_logic.run_checks(normalized, _brand_dna(db, project)),
         sources=ledger,
+        # Provenance: which DNA version this strategy was reasoned from. Redline 12
+        # cannot flag stale work without it.
+        source_dna_version=_brand_dna_version(db, project),
         status="draft",
         source=source,
         task_id=task_id,
@@ -486,6 +489,13 @@ def _brand_dna(db: Session, project: ContentProject) -> dict[str, Any] | None:
 
     profile = brand_service.current_profile(db, project.brand_id)
     return profile.profile_json.get("dna") if profile else None
+
+def _brand_dna_version(db: Session, project: ContentProject) -> int | None:
+    """Which approved DNA version this brand is on right now (ADR-0042 provenance)."""
+    from app.domains.brands import service as brand_service
+
+    profile = brand_service.current_profile(db, project.brand_id)
+    return profile.version if profile else None
 
 
 def validate_citations(strategy_json: dict[str, Any], allowed: list[str]) -> list[str]:

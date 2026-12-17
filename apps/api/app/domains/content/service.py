@@ -31,6 +31,15 @@ DEFAULT_CONTENT_TYPE: dict[str, str] = {
     "long_post": "article",
 }
 
+def _project_dna_version(db: Session, project: ContentProject | None) -> int | None:
+    """Approved DNA version this project's brand is on (ADR-0042 provenance)."""
+    if project is None:
+        return None
+    from app.domains.brands import service as brand_service
+
+    profile = brand_service.current_profile(db, project.brand_id)
+    return profile.version if profile else None
+
 
 def get_content(db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID) -> Content:
     content = db.scalar(select(Content).where(Content.id == content_id, Content.workspace_id == workspace_id))
@@ -146,6 +155,8 @@ def create_from_topic(
         platform=project.primary_platform if project else "shipinhao",
         objective=topic.content_goal,
         status="draft",
+        # Provenance: which DNA version the topic's reasoning came from (ADR-0042).
+        source_dna_version=_project_dna_version(db, project),
         created_by=user_id,
     )
     db.add(content)

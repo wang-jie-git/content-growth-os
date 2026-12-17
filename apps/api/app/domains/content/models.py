@@ -60,6 +60,8 @@ class Content(Base, TimestampMixin):
     actual_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     publish_url: Mapped[str | None] = mapped_column(Text)
     current_version_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    # Which approved brand DNA version the topic's reasoning came from (ADR-0042).
+    source_dna_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True, ondelete="SET NULL")
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

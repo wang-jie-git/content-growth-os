@@ -313,6 +313,19 @@ def approve_profile(
             "override": bool(override_reason),
         },
     )
+    # Redline 12: a new canonical DNA invalidates work reasoned from the old one.
+    # Re-approving the same version changes nothing, so it triggers no cascade.
+    if previous is None or previous.id != profile.id:
+        from app.domains.staleness import service as staleness
+
+        staleness.cascade_brand_profile_change(
+            db,
+            workspace_id=workspace_id,
+            brand_id=brand_id,
+            new_version=profile.version,
+            previous_version=previous.version if previous else None,
+            user_id=user_id,
+        )
     db.commit()
     return profile
 
