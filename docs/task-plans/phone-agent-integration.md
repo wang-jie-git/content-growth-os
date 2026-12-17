@@ -156,6 +156,31 @@ $ esp32agent device info
 
 （这一步会动系统蓝牙配对，可能影响你 Codex 侧正在用的连接，所以我没自动执行。）
 
+## 6.1 三个版本号是三个命名空间（别试图「对齐」它们）
+
+排查时很容易误判成版本冲突，实际不是：
+
+| 数字 | 是什么 | 实测值 |
+|---|---|---|
+| 0.1.9 | **Go 二进制版本**（daemon / mcp / serve 都是用它的，`-ldflags` 写死） | 最新发布就是 0.1.9 |
+| 0.1.10 | npm 包装包 `package.json` 的版本 | 已是最新发布 |
+| 0.1.11 | 仓库 `cli/npm/package.json`，**未发布** | 不能装 |
+
+`daemon/client.go:44` 的 `ensure()` **只比较二进制版本**（daemon 自报 vs 客户端自报），
+与 npm 包装版本无关。所以只要大家用同一份二进制，就不会互相 `stop`。
+
+实测（2026-12-18）：
+
+```
+全局   /Users/mac/.npm-global/lib/node_modules/esp32agent/bin/esp32agent
+npx 缓存 ~/.npm/_npx/1e9e79768fdfd446/node_modules/esp32agent/bin/esp32agent
+shasum 两者完全相同（358c7481…），版本都报 0.1.9
+```
+
+**真正的风险不是版本号，而是「将来只升级了其中一份」**：那时两份会不同版本，
+`ensure()` 就会互相踢。所以升级时要么 `npm i -g` 后重装 npx 缓存，要么把调用方
+（如 Codex 的 `config.toml`）固定到绝对路径。
+
 ## 7. 仍然诚实的边界
 
 - **本文档没有一次真实手机画面（本机也未连上，`connected:false`）。** 至今只验证到通道层与错误传递；`status`/`screenshot` 的成功路径要靠你刷好固件、配好 App 之后才能确认。
