@@ -69,7 +69,7 @@ def test_rejected_token_is_reported_as_such() -> None:
 
 # ------------------------------------------------------------------ request shape
 def test_it_speaks_tools_call_with_a_bearer_token() -> None:
-    poster = Poster(_text_result('{"ap":true,"fz":false}'))
+    poster = Poster(_text_result('{"board":"android","hid":"ok"}'))
     result = fetch_phone({}, http_post=poster, config=CONFIG)
     assert result.ok is True
     url, body, headers = poster.calls[0]
@@ -122,14 +122,27 @@ def test_unknown_op_is_rejected_without_calling() -> None:
 
 # ------------------------------------------------------------------ status view
 def test_status_surfaces_parsed_state_with_the_raw_text_kept() -> None:
-    payload = '{"ap":true,"fz":true,"busy":false,"usb":false,"ble":"connected"}'
+    payload = '{"board":"android","hid":"ok","fz":true,"busy":false,"usb":false}'
     result = fetch_phone({}, http_post=Poster(_text_result(payload)), config=CONFIG)
     assert result.ok is True
-    assert result.data["ap"] is True
+    assert result.data["board"] == "android"
     assert result.data["fz"] is True
     assert result.data["raw"] == payload
     assert result.source_url == DEFAULT_PHONE_URL
     assert result.fetched_at
+
+def test_status_without_a_board_is_not_reported_as_healthy() -> None:
+    """A daemon that just started answers with an empty dict before any board connects.
+
+    Returning ok there would claim the phone is reachable when nothing is, which is the
+    one thing this connector must never do.
+    """
+    for payload in ("{}", '{"age_ms":3}', '{"ap":"idle"}'):
+        result = fetch_phone({}, http_post=Poster(_text_result(payload)), config=CONFIG)
+        assert result.ok is False, payload
+        assert result.error_kind == "unavailable"
+        assert "板子还没连上" in result.message
+
 
 def test_status_keeps_plain_text_when_it_is_not_json() -> None:
     result = fetch_phone({}, http_post=Poster(_text_result("mirroring on, battery low")), config=CONFIG)

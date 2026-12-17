@@ -36,6 +36,9 @@ from app.domains.connectors.registry import DEFAULT_PHONE_URL
 from app.domains.connectors.result import ConnectorResult, failure, success
 
 CONNECTOR = "android_agent"
+# Any one of these means the daemon actually spoke to a board. Present together in every
+# real reply; absent together in the empty answer a freshly started daemon gives.
+BOARD_FIELDS = frozenset({"board", "hid", "fw", "abs"})
 HTTP_TIMEOUT_SECONDS = 20.0
 # A screenshot is a few megabytes of base64; refuse to hand back something absurd rather
 # than quietly filling a response or a log with it.
@@ -135,6 +138,14 @@ def _status(config: dict[str, Any] | None, http_post: HttpPost | None) -> Connec
     except ValueError:
         parsed = None
     if isinstance(parsed, dict):
+        # A daemon that has just started answers before it has a board, with a dict that
+        # carries none of these. Reporting success there would tell CGOS the phone is fine
+        # when nothing has connected yet.
+        if not BOARD_FIELDS & parsed.keys():
+            raise _PhoneError(
+                "unavailable",
+                "板子还没连上（daemon 刚启动通常需要几秒）；稍后重试，别把它当成正常状态",
+            )
         data = parsed
         data["raw"] = text
     return success(CONNECTOR, data=data, source_url=url)
