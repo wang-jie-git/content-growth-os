@@ -179,7 +179,7 @@
 |---|---|---|
 | C1 | 统一返回结构 `{ok, data, error_kind, message, source_url, fetched_at}`，四种失败类别 | DONE |
 | C2 | 天气适配器（Open-Meteo，无需 key，需坐标） | DONE |
-| C3 | 汇率适配器（open.er-api.com，无需 key，货币白名单防 R办MB 类笔误） | DONE |
+| C3 | 汇率适配器（open.er-api.com，无需 key，货币白名单防 RMB 类笔误） | DONE |
 | C4 | `runner.run()` 守卫先行 + 结果反馈熔断器 | DONE |
 | C5 | API：`GET /connectors`、`PUT /connectors/{key}`（admin）、`POST /connectors/{key}/try`（editor+） | DONE |
 | C6 | 真实联网验证：上海 6.0℃/湿度 63%；CNY→USD 0.14899 | DONE |
