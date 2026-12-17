@@ -31,6 +31,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/analytics', label: '增长分析', ready: true },
   { to: '/knowledge', label: '经验库', ready: true },
   { to: '/ai-team', label: 'AI 内容团队', ready: true },
+  { to: '/settings/connectors', label: '外部连接器', ready: true },
   { to: '/settings', label: '设置', ready: true },
 ]
 

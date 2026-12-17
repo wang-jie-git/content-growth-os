@@ -25,6 +25,7 @@ from app.domains.projects import models as _project_models  # noqa: F401
 from app.domains.publishing import models as _publishing_models  # noqa: F401
 from app.domains.skills import models as _skills_models  # noqa: F401
 from app.domains.staleness import models as _staleness_models  # noqa: F401
+from app.domains.connectors import config as _connector_models  # noqa: F401
 from app.domains.topics import models as _topic_models  # noqa: F401
 
 config = context.config

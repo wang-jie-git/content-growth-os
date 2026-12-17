@@ -24,8 +24,22 @@ def _default_get(url: str) -> dict[str, Any]:
     resp.raise_for_status()
     return resp.json()
 
-def fetch_weather(params: dict[str, Any], *, http_get: HttpGet | None = None) -> ConnectorResult:
-    """Current conditions for a coordinate, via Open-Meteo (no API key)."""
+DEFAULT_WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
+DEFAULT_FX_URL = "https://open.er-api.com/v6/latest"
+GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
+
+# Connector config keys an adapter may read: the operator-supplied endpoint and key.
+# Secrets are injected by the runner; adapters never read the database themselves.
+ConnectorConfig = dict[str, Any]
+
+def _endpoint(config: ConnectorConfig | None, default: str) -> str:
+    base = (config or {}).get("base_url")
+    return base.rstrip("/") if isinstance(base, str) and base.strip() else default
+
+def fetch_weather(
+    params: dict[str, Any], *, http_get: HttpGet | None = None, config: ConnectorConfig | None = None
+) -> ConnectorResult:
+    """Current conditions for a coordinate, via Open-Meteo (no API key required)."""
     lat = params.get("latitude")
     lon = params.get("longitude")
     if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
@@ -34,10 +48,8 @@ def fetch_weather(params: dict[str, Any], *, http_get: HttpGet | None = None) ->
             error_kind="bad_request",
             message="需要 latitude / longitude（数字）；不提供坐标就不猜城市",
         )
-    url = (
-        "https://api.open-meteo.com/v1/forecast"
-        f"?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,weather_code"
-    )
+    fields = "current=temperature_2m,relative_humidity_2m,weather_code"
+    url = f"{_endpoint(config, DEFAULT_WEATHER_URL)}?latitude={lat}&longitude={lon}&{fields}"
     try:
         payload = (http_get or _default_get)(url)
     except httpx.HTTPError as exc:
@@ -72,8 +84,10 @@ COMMON_CURRENCIES = frozenset(
     {"CNY", "USD", "EUR", "JPY", "GBP", "HKD", "TWD", "KRW", "SGD", "AUD", "CAD", "CHF", "THB", "MYR", "RUB"}
 )
 
-def fetch_fx_rates(params: dict[str, Any], *, http_get: HttpGet | None = None) -> ConnectorResult:
-    """Latest rates for a base currency, via open.er-api.com (no API key)."""
+def fetch_fx_rates(
+    params: dict[str, Any], *, http_get: HttpGet | None = None, config: ConnectorConfig | None = None
+) -> ConnectorResult:
+    """Latest rates for a base currency, via open.er-api.com (no API key required)."""
     base = str(params.get("base") or "CNY").upper()
     if base not in COMMON_CURRENCIES:
         return failure(
@@ -81,7 +95,7 @@ def fetch_fx_rates(params: dict[str, Any], *, http_get: HttpGet | None = None) -
             error_kind="bad_request",
             message=f"base 必须是受支持的货币代码（如 CNY / USD / EUR）；收到 {base}",
         )
-    url = f"https://open.er-api.com/v6/latest/{base}"
+    url = f"{_endpoint(config, DEFAULT_FX_URL)}/{base}"
     try:
         payload = (http_get or _default_get)(url)
     except httpx.HTTPError as exc:
@@ -98,6 +112,45 @@ def fetch_fx_rates(params: dict[str, Any], *, http_get: HttpGet | None = None) -
             "base": payload.get("base_code", base),
             "rates": rates,
             "provider_updated_at": payload.get("time_last_update_utc"),
+        },
+        source_url=url,
+    )
+
+def geocode(query: str, *, http_get: HttpGet | None = None, count: int = 5) -> ConnectorResult:
+    """City name to coordinates via Open-Meteo geocoding — no key, no browser permission.
+
+    Returns candidates so the operator picks one, rather than silently guessing which
+    "朝阳" was meant.
+    """
+    name = (query or "").strip()
+    if not name:
+        return failure("geocode", error_kind="bad_request", message="请给出城市名，例如「上海」或「Hangzhou」")
+    url = f"{GEOCODE_URL}?name={name}&count={count}&language=zh&format=json"
+    try:
+        payload = (http_get or _default_get)(url)
+    except httpx.HTTPError as exc:
+        return failure("geocode", error_kind="unavailable", message=f"地理编码服务不可用：{exc}")
+    except ValueError as exc:
+        return failure("geocode", error_kind="invalid_response", message=f"地理编码返回无法解析：{exc}")
+
+    results = payload.get("results") if isinstance(payload, dict) else None
+    if not results:
+        return failure("geocode", error_kind="invalid_response", message=f"没有找到「{name}」的坐标；不猜一个位置")
+    return success(
+        "geocode",
+        data={
+            "candidates": [
+                {
+                    "name": item.get("name"),
+                    "country": item.get("country"),
+                    "admin1": item.get("admin1"),
+                    "latitude": item.get("latitude"),
+                    "longitude": item.get("longitude"),
+                    "timezone": item.get("timezone"),
+                }
+                for item in results
+                if isinstance(item, dict)
+            ]
         },
         source_url=url,
     )

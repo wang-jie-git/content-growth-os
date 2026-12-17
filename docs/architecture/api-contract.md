@@ -485,3 +485,20 @@ Agent 拿不到「工具返回值」，只拿到上下文段落。`ContextBuilde
 失败段落里刻意没有值字段：没有可引用的数字，模型就没有可编造的对象。
 
 工具注册表新增 `read_weather` / `read_fx_rates`（`category=connector`, `risk=read`）。注册只表示「Agent 可以被授权询问」，真正取数仍只经 `runner.run()` 一条路径——保证对外只有一个出口。
+
+## 连接器配置（凭据与位置）
+
+| Method | Path | Role | 说明 |
+|---|---|---|---|
+| GET | `/workspaces/{ws}/connectors` | viewer+ | 含 `base_url` / `has_api_key` / `location` |
+| PUT | `/workspaces/{ws}/connectors/{key}` | admin | `enabled` / `base_url` / `api_key` / `location`，字段可省略表示不改 |
+| GET | `/workspaces/{ws}/connectors/geocode/search?q=` | viewer+ | 城市名 → 候选坐标列表（无需 key） |
+
+关键约束：
+
+- **API Key 永不出现在响应里**。写入后只返回 `has_api_key: true`；`api_key: ""` 表示删除已存密钥。密钥加密存 `connector_secrets` 表，复用 `WORKSPACE_PROVIDER_SECRET_KEY` 部署密钥（一套密钥管理，不新增第二把）。
+- **非保密配置存 `workspaces.settings.connectors.<key>`**（`enabled` / `base_url` / `location`），与 ADR-0036「settings 不得含密钥」一致。
+- **位置不猜**：`geocode` 返回候选列表（同一城市名可能对应多个经纬度，实测「杭州」返回浙江与四川两个），由人点选；无候选时明确报错而非给一个随机位置。
+- **试跑回退**：天气试跑未传坐标时使用已保存位置；显式坐标优先。
+
+前端：`/settings/connectors` 页面（导航「外部连接器」），仅 owner/admin 可改。

@@ -19,6 +19,14 @@ def _enabled(key: str) -> SimpleNamespace:
     return SimpleNamespace(id=uuid.uuid4(), settings={"connectors": {key: {"enabled": True}}})
 
 @pytest.fixture(autouse=True)
+def _secret_key(monkeypatch):
+    """Connector keys reuse the deployment secret (ADR-0036): one key to manage."""
+    monkeypatch.setenv("WORKSPACE_PROVIDER_SECRET_KEY", "connector-test-secret")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+@pytest.fixture(autouse=True)
 def _clean_breakers():
     policy.reset_breakers()
     yield
@@ -230,3 +238,111 @@ def test_connector_tools_are_registered_as_read() -> None:
         assert key in TOOLS
         assert TOOLS[key].risk == "read"
         assert TOOLS[key].category == "connector"
+
+# ------------------------------------------------------------------ config page backend
+def test_location_is_saved_and_used_when_coords_omitted(ws_client: dict, monkeypatch) -> None:
+    c = ws_client
+    base = f"/api/v1/workspaces/{c['ws']}/connectors"
+    saved = c["client"].put(
+        f"{base}/weather",
+        json={"enabled": True, "location": {"latitude": 31.2304, "longitude": 121.4737, "name": "上海"}},
+        headers=c["h"],
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["location"]["name"] == "上海"
+
+    # Trial with no coordinates must not 500 or invent a place; the deterministic
+    # fallback behaviour itself is asserted below without touching the network.
+    r = c["client"].post(f"{base}/weather/try", json={"params": {}}, headers=c["h"])
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["ok"] in (True, False)
+    if not body["ok"]:
+        assert body["error_kind"] in ("unavailable", "invalid_response")
+
+def test_saved_location_is_the_fallback() -> None:
+    from app.domains.connectors.config import weather_params_with_saved_location
+
+    entry = {"location": {"latitude": 31.23, "longitude": 121.47, "name": "上海"}}
+    assert weather_params_with_saved_location(entry, {}) == {"latitude": 31.23, "longitude": 121.47}
+    # An explicit coordinate always wins over the saved one.
+    explicit = weather_params_with_saved_location(entry, {"latitude": 39.9, "longitude": 116.4})
+    assert explicit == {"latitude": 39.9, "longitude": 116.4}
+    # No saved location means no invented one.
+    assert weather_params_with_saved_location({}, {}) == {}
+
+def test_api_key_is_stored_but_never_echoed(ws_client: dict) -> None:
+    c = ws_client
+    base = f"/api/v1/workspaces/{c['ws']}/connectors"
+    r = c["client"].put(
+        f"{base}/fx_rates", json={"enabled": True, "api_key": "sk-test-secret"}, headers=c["h"]
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["has_api_key"] is True
+    assert "sk-test-secret" not in r.text, "API key 不得出现在响应里"
+
+    # Listing must not leak it either.
+    listed = c["client"].get(base, headers=c["h"]).text
+    assert "sk-test-secret" not in listed
+
+    removed = c["client"].put(f"{base}/fx_rates", json={"api_key": ""}, headers=c["h"])
+    assert removed.json()["has_api_key"] is False
+
+def test_bad_location_is_rejected(ws_client: dict) -> None:
+    c = ws_client
+    r = c["client"].put(
+        f"/api/v1/workspaces/{c['ws']}/connectors/weather",
+        json={"location": {"latitude": 999, "longitude": 0}},
+        headers=c["h"],
+    )
+    assert r.status_code in (400, 422), r.text
+
+def test_base_url_must_be_http(ws_client: dict) -> None:
+    c = ws_client
+    r = c["client"].put(
+        f"/api/v1/workspaces/{c['ws']}/connectors/weather",
+        json={"base_url": "ftp://evil.example"},
+        headers=c["h"],
+    )
+    assert r.status_code in (400, 422), r.text
+
+def test_custom_base_url_is_used_by_adapter() -> None:
+    from app.domains.connectors.adapters import fetch_weather
+
+    seen: list[str] = []
+
+    def fake(url: str) -> dict:
+        seen.append(url)
+        return {"current": {"temperature_2m": 1.0}}
+
+    fetch_weather(
+        {"latitude": 1, "longitude": 2},
+        http_get=fake,
+        config={"base_url": "https://my-weather.example/v2/forecast", "api_key": None},
+    )
+    assert seen and seen[0].startswith("https://my-weather.example/v2/forecast?")
+
+def test_geocode_returns_candidates_not_a_guess() -> None:
+    from app.domains.connectors.adapters import geocode
+
+    def fake(url: str) -> dict:
+        assert "name=" in url
+        return {
+            "results": [
+                {"name": "上海", "country": "中国", "admin1": "上海市", "latitude": 31.22, "longitude": 121.46},
+                {"name": "上海", "country": "中国", "admin1": "辽宁省", "latitude": 40.0, "longitude": 122.0},
+            ]
+        }
+
+    result = geocode("上海", http_get=fake)
+    assert result.ok is True
+    assert len(result.data["candidates"]) == 2  # 两个「上海」都摆出来，由人挑
+
+def test_geocode_without_results_refuses_to_invent() -> None:
+    from app.domains.connectors.adapters import geocode
+
+    result = geocode("火星基地", http_get=lambda url: {"results": []})
+    assert result.ok is False
+    assert result.error_kind == "invalid_response"
+    assert "不猜" in result.message

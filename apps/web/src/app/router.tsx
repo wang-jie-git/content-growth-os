@@ -6,6 +6,7 @@ import { ResetPasswordPage } from '../pages/login/ResetPasswordPage'
 import { DashboardPage } from '../pages/dashboard/DashboardPage'
 import { AiTeamPage } from '../pages/ai-team/AiTeamPage'
 import { SettingsPage } from '../pages/settings/SettingsPage'
+import { ConnectorsPage } from '../pages/settings/ConnectorsPage'
 import { BrandsPage } from '../pages/brands/BrandsPage'
 import { BrandDetailPage } from '../pages/brands/BrandDetailPage'
 import { ProjectsPage } from '../pages/projects/ProjectsPage'
@@ -47,6 +48,7 @@ const router = createBrowserRouter([
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
       { path: 'ai-team/*', element: <AiTeamPage /> },
       { path: 'settings', element: <SettingsPage /> },
+      { path: 'settings/connectors', element: <ConnectorsPage /> },
     ],
   },
   { path: '*', element: <Navigate to="/dashboard" replace /> },

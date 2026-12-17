@@ -183,6 +183,9 @@
 | C4 | `runner.run()` 守卫先行 + 结果反馈熔断器 | DONE |
 | C5 | API：`GET /connectors`、`PUT /connectors/{key}`（admin）、`POST /connectors/{key}/try`（editor+） | DONE |
 | C6 | 真实联网验证：上海 6.0℃/湿度 63%；CNY→USD 0.14899 | DONE |
+| C7 | 配置页：手填 API 地址 / API Key（加密存储，只回 `has_api_key`）/ 启用开关 / 试跑 | DONE |
+| C8 | 位置获取：城市名 → 候选列表（不让系统猜）、浏览器定位、手填坐标 | DONE |
+| C9 | 加密凭据表 `connector_secrets`（复用 ADR-0036 部署密钥） | DONE |
 
 ### P3 — 接外部连接器时（红线 6 输入侧）
 | # | 任务 | 状态 |

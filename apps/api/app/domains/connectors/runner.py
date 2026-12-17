@@ -8,13 +8,17 @@ stop hammering a broken service.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.core.config import get_settings
+from app.domains.connectors import config as connector_config
 from app.domains.connectors import policy
 from app.domains.connectors.adapters import ADAPTERS, HttpGet
 from app.domains.connectors.policy import ConnectorBlocked
 from app.domains.connectors.result import ConnectorResult, failure
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 
 def run(
@@ -23,6 +27,7 @@ def run(
     params: dict[str, Any] | None = None,
     *,
     http_get: HttpGet | None = None,
+    db: Session | None = None,
 ) -> ConnectorResult:
     """Guarded connector call. Never raises for an expected failure — returns it."""
     try:
@@ -35,7 +40,12 @@ def run(
         # Registered but not implemented yet: say so instead of pretending success.
         return failure(connector, error_kind="unavailable", message=f"连接器「{connector}」尚未实现适配器")
 
-    result = adapter(params or {}, http_get=http_get)
+    entry = connector_config.get_entry(workspace, connector)
+    secret = (
+        connector_config.get_secret(db, workspace.id, connector) if db is not None else None
+    )
+    adapter_config = {"base_url": entry.get("base_url"), "api_key": secret}
+    result = adapter(params or {}, http_get=http_get, config=adapter_config)
     cooldown = get_settings().connector_breaker_cooldown_seconds
     policy.breaker_for(connector).record(result.ok, now=None)
     if not result.ok and cooldown <= 0:  # pragma: no cover - defensive
