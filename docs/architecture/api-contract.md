@@ -451,3 +451,24 @@ Evaluation Center may render a read-only timeline over `GET /agent-evaluations` 
 | `AI_BUDGET_MODEL_UNPRICED` | 配置了额度但模型无登记价格，拒绝猜测成本 |
 
 启用额度本身不再要求必须配置 `max_tokens` 或 `max_cost_usd`——任一级日额度也算有效上限。
+
+## 只读连接器（红线 7 第二步）
+
+| Method | Path | Role | 说明 |
+|---|---|---|---|
+| GET | `/workspaces/{ws}/connectors` | viewer+ | 列出注册表 + 生效状态 + 熔断/急停标记 |
+| PUT | `/workspaces/{ws}/connectors/{key}` | admin | 开关单个连接器；未注册 → `404` |
+| POST | `/workspaces/{ws}/connectors/{key}/try` | editor+ | 试跑一次，返回统一结果结构 |
+
+统一结果：`{connector, ok, error_kind, message, data, source_url, fetched_at}`。`error_kind` 四类：
+
+| kind | 含义 |
+|---|---|
+| `blocked` | 守卫拒绝（急停 / 未启用 / 熔断 / 未注册），**未发生网络调用** |
+| `bad_request` | 参数无法满足（天气缺坐标、货币码不在白名单） |
+| `unavailable` | 网络/超时/上游错误 |
+| `invalid_response` | 上游有响应但不是可用数据 |
+
+纪律：**缺数据永不补默认值**。天气没返回温度 → `invalid_response` 并注明「不把它当成 0 度」；汇率没返回 rates → 注明「不填 1.0 冒充」。这是 CGOS「无假数据」红线的延续。
+
+实现要点：`runner.run()` 先过 `policy.assert_allowed()` 再调适配器，守卫提前意味着被禁的连接器零网络成本；适配器结果回写熔断器，成功即清零。

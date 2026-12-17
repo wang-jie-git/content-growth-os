@@ -9,6 +9,7 @@ from app.api.v1.endpoints import (
     ai_tasks,
     auth,
     brands,
+    connectors,
     content,
     director,
     evals,
@@ -48,4 +49,5 @@ api_router.include_router(insights.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(memories.router)
 api_router.include_router(staleness.router)
+api_router.include_router(connectors.router)
 api_router.include_router(publishing.storage_router)
