@@ -12,6 +12,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+# Where each connector points when the operator leaves the address blank. Kept here so
+# the UI can show the truth instead of hardcoding one connector's URL for all of them.
+DEFAULT_WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
+DEFAULT_FX_URL = "https://open.er-api.com/v6/latest"
+DEFAULT_PHONE_URL = "http://127.0.0.1:7300/mcp"
 
 @dataclass(frozen=True)
 class ConnectorSpec:
@@ -23,16 +28,28 @@ class ConnectorSpec:
     read_only: bool
     # Off by default: enabling an external dependency should be an explicit choice.
     default_enabled: bool = False
+    # Shown as the placeholder so a blank address is never mistaken for "no endpoint".
+    default_base_url: str | None = None
 
 CONNECTORS: dict[str, ConnectorSpec] = {
     "web_search": ConnectorSpec("web_search", "网页检索", kind="api", read_only=True, default_enabled=True),
-    "weather": ConnectorSpec("weather", "天气", kind="api", read_only=True),
-    "fx_rates": ConnectorSpec("fx_rates", "汇率", kind="api", read_only=True),
+    "weather": ConnectorSpec(
+        "weather", "天气", kind="api", read_only=True, default_base_url=DEFAULT_WEATHER_URL
+    ),
+    "fx_rates": ConnectorSpec(
+        "fx_rates", "汇率", kind="api", read_only=True, default_base_url=DEFAULT_FX_URL
+    ),
     # The board tool's own local endpoint (``esp32agent serve``): CGOS reads a phone's
     # state and screen over HTTP, it never speaks Bluetooth itself. Read-only for now —
     # acting on the phone (tap / swipe / type) is a separate, unreviewed decision
     # (see docs/task-plans/phone-agent-integration.md).
-    "android_agent": ConnectorSpec("android_agent", "手机操作代理（ESP32）", kind="mcp", read_only=True),
+    "android_agent": ConnectorSpec(
+        "android_agent",
+        "安卓手机代理（ESP32）",
+        kind="mcp",
+        read_only=True,
+        default_base_url=DEFAULT_PHONE_URL,
+    ),
 }
 
 def spec_for(key: str) -> ConnectorSpec | None:

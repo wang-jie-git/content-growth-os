@@ -22,6 +22,7 @@ type Connector = {
   breaker_open: boolean
   kill_switch: boolean
   base_url: string | null
+  default_base_url: string | null
   has_api_key: boolean
   location: { latitude: number; longitude: number; name?: string } | null
 }
@@ -169,10 +170,13 @@ function ConnectorCard({
       ) : null}
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <Field label="API 地址（可选）" hint="留空使用默认公共端点">
+        <Field
+          label="API 地址（可选）"
+          hint={connector.default_base_url ? '留空即使用上面的默认端点' : '这类连接器没有默认地址，必须填写'}
+        >
           <input
             className={inputClass}
-            placeholder={isWeather ? 'https://api.open-meteo.com/v1/forecast' : 'https://open.er-api.com/v6/latest'}
+            placeholder={connector.default_base_url ?? '（该连接器无默认地址）'}
             value={baseUrl}
             disabled={!canEdit}
             onChange={(e) => setBaseUrl(e.target.value)}

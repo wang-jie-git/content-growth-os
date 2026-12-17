@@ -99,6 +99,7 @@ def resolve_connectors(workspace: Any) -> list[dict[str, Any]]:
                 "kind": spec.kind,
                 "read_only": spec.read_only,
                 "enabled": bool(enabled),
+                "default_base_url": spec.default_base_url,
                 "breaker_open": breaker_for(key).opened_at is not None,
                 "kill_switch": bool(s.connectors_kill_switch),
             }

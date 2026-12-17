@@ -23,6 +23,9 @@ class ConnectorOut(BaseModel):
     breaker_open: bool
     kill_switch: bool
     base_url: str | None = None
+    # What a blank address will actually use; the UI shows it as the placeholder so one
+    # connector's endpoint cannot be displayed on another connector's card.
+    default_base_url: str | None = None
     has_api_key: bool = False
     location: dict[str, Any] | None = None
 

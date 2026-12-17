@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 
 from app.domains.connectors.phone import fetch_phone
+from app.domains.connectors.registry import DEFAULT_FX_URL, DEFAULT_WEATHER_URL
 from app.domains.connectors.result import ConnectorResult, failure, success
 
 HTTP_TIMEOUT_SECONDS = 8.0
@@ -25,8 +26,6 @@ def _default_get(url: str) -> dict[str, Any]:
     resp.raise_for_status()
     return resp.json()
 
-DEFAULT_WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
-DEFAULT_FX_URL = "https://open.er-api.com/v6/latest"
 GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 
 # Connector config keys an adapter may read: the operator-supplied endpoint and key.
