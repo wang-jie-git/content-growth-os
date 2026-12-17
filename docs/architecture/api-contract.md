@@ -412,4 +412,4 @@ Evaluation Center may render a read-only timeline over `GET /agent-evaluations` 
 - 发布就绪：`GET /contents/{id}/readiness` 新增 `key=stale` 的阻塞检查，`ready` 置 `false`，并回传 `stale_marks`。手工发布前这是系统最后一处能拦住的地方。
 - 发布结果登记 `POST /publishing` 不拦：那是在记录已经发生的事实，拦它只会让人不去记录。
 
-剩余边界：前端尚未展示标记与核对入口（L12-5 待办）。
+前端（L12-5 已完成）：内容列表与日历显示「待核对」金色徽标；内容详情页显示变更摘要、原因与「已核对，解除」输入框，`basis` 为空时前端即拦截不提交。没有批量清除入口。

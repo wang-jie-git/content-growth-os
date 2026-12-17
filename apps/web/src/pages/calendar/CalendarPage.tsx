@@ -6,6 +6,8 @@ import { cx } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
 import { KIND_LABELS, KIND_TONE, type CalendarEntry } from '../../lib/publishing-types'
+import { indexByObject, useStaleMarks } from '../../lib/staleness'
+import { StaleBadge } from '../../components/StaleNotice'
 
 function monthRange(d: Date): { start: string; end: string } {
   const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1))
@@ -23,6 +25,9 @@ export function CalendarPage() {
     queryFn: () =>
       request<Page<CalendarEntry>>(`/api/v1/workspaces/${ws}/calendar`, { params: { start, end } }),
   })
+
+  const stale = useStaleMarks(ws)
+  const staleByObject = indexByObject(stale.data)
 
   const byDay = new Map<string, CalendarEntry[]>()
   for (const e of entries.data?.items ?? []) {
@@ -72,6 +77,7 @@ export function CalendarPage() {
                       {e.title}
                     </Link>
                     <span className="text-fg-faint">{e.platform}</span>
+                    {staleByObject.has(e.content_id) ? <StaleBadge /> : null}
                   </div>
                 ))}
               </div>

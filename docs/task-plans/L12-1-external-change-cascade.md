@@ -29,8 +29,14 @@
 
 测试：`app/tests/test_redline12_gates.py` 4 项；全量 496 通过。
 
-## 明确未做（属于 L12-5）
-前端 stale 徽标与核对入口未做
+## L12-5 前端（已完成 2026-12-17）
+- `src/lib/staleness.ts`：工作区级一次拉取 + 按对象索引；清除后失效重取；从 409 body 提取标记
+- `src/components/StaleNotice.tsx`：`StaleBadge`（列表用）+ `StaleNotice`（详情用，含依据输入框，空依据前端不提交）
+- 接线：内容列表、内容日历、内容详情
+- 实测：真实浏览器登录 QA 账号 → 列表出现「待核对」→ 详情出现变更摘要与原因 → 填写依据解除 → `stale-marks` 未清除 0 条、`cleared` 1 条且 basis 已持久化
+- 前端测试 82 项通过（新增 `staleness.test.ts` 4 项）
+
+## 已无剩余待办（P0 红线段 5/5 完成）
 
 ## 行为契约（实现并已验证）
 | 场景 | 行为 |

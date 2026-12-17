@@ -35,6 +35,8 @@ import type { PlanDetail } from '../../lib/project-types'
 import { ScriptEditor } from './ScriptEditor'
 import { ProductionPanel } from './ProductionPanel'
 import { PublishPanel } from './PublishPanel'
+import { StaleNotice } from '../../components/StaleNotice'
+import { indexByObject, useStaleMarks } from '../../lib/staleness'
 
 const TABS = [
   { key: 'script', label: '脚本' },
@@ -54,6 +56,7 @@ export function useContent(ws: string, id: string | undefined) {
 
 export function ContentDetailPage({ contentId }: { contentId: string }) {
   const ws = useWorkspaceId()
+  const staleQuery = useStaleMarks(ws)
   const { workspace } = useAuth()
   const canEdit = Boolean(workspace && workspace.role !== 'viewer')
   const qc = useQueryClient()
@@ -199,6 +202,15 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
           批准按钮已锁定：{reviews.data?.summary.approval_blockers[0] ?? '正在读取当前版本审核状态…'}。请在「审核」标签处理。
         </p>
       ) : null}
+
+      <StaleNotice
+        marks={indexByObject(staleQuery.data).get(contentId) ?? []}
+        ws={ws}
+        onCleared={() => {
+          void staleQuery.refetch()
+          void detail.refetch()
+        }}
+      />
 
       {d.readiness ? <ReadinessBar readiness={d.readiness} /> : null}
 

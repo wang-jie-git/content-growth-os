@@ -7,6 +7,8 @@ import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
 import { CONTENT_STATUS_LABELS, CONTENT_STATUS_TONE, type Content } from '../../lib/content-types'
 import { contentTypeLabel, platformLabel } from '../../lib/labels'
+import { indexByObject, useStaleMarks } from '../../lib/staleness'
+import { StaleBadge } from '../../components/StaleNotice'
 
 const FILTERS = ['all', 'draft', 'ready', 'in_production', 'review', 'approved', 'published'] as const
 
@@ -23,6 +25,9 @@ export function ContentListPage() {
         params: { limit: pageSize, offset, ...(filter === 'all' ? {} : { status: filter }) },
       }),
   })
+
+  const stale = useStaleMarks(ws)
+  const staleByObject = indexByObject(stale.data)
 
   const items = contents.data?.items ?? []
   const total = contents.data?.total ?? 0
@@ -70,7 +75,10 @@ export function ContentListPage() {
                     {contentTypeLabel(c.content_type)} · {platformLabel(c.platform)} · {new Date(c.created_at).toLocaleDateString('zh-CN')}
                   </p>
                 </div>
-                <StatusPill status={CONTENT_STATUS_TONE[c.status] ?? 'queued'} label={CONTENT_STATUS_LABELS[c.status] ?? c.status} />
+                <div className="flex items-center gap-2">
+                  {staleByObject.has(c.id) ? <StaleBadge /> : null}
+                  <StatusPill status={CONTENT_STATUS_TONE[c.status] ?? 'queued'} label={CONTENT_STATUS_LABELS[c.status] ?? c.status} />
+                </div>
               </Card>
             </Link>
           ))}
