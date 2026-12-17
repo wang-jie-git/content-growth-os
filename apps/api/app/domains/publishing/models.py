@@ -2,6 +2,11 @@
 
 V1 deliberately has **no publishing integration**: a publishing record is a manual
 statement of "I posted this, here is the link". Nothing in this module can post.
+
+:class:`PublishRequest` is the one place that *could* post, and it is built so that it
+cannot do so dishonestly: a request is born ``proposed`` on the server, only an approver
+moves it forward, and execution refuses with ``blocked`` when no connector exists for the
+platform. Saying "sent" without a connector would be a fake publish.
 """
 
 from __future__ import annotations
@@ -62,6 +67,49 @@ class PublishingRecord(Base):
     created_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True, ondelete="SET NULL")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
+
+class PublishRequest(Base):
+    """A request to publish one content item, and the record of whether it ever left.
+
+    Status is server-controlled. The client proposes content and nothing else: there is
+    no field here a caller could set to reach ``approved`` or ``sent``.
+    """
+
+    __tablename__ = "publish_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('proposed','approved','sent','blocked','cancelled','expired')",
+            name="ck_publish_request_status",
+        ),
+        Index("ix_publish_requests_ws_status", "workspace_id", "status"),
+        Index("ix_publish_requests_content", "content_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    workspace_id: Mapped[uuid.UUID] = fk("workspaces.id", ondelete="CASCADE")
+    content_id: Mapped[uuid.UUID] = fk("contents.id", ondelete="CASCADE")
+    platform: Mapped[str] = mapped_column(String(40), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="proposed", nullable=False)
+    # What exactly was approved. Frozen at propose time so a later edit to the content
+    # cannot silently become what gets published under the same approval.
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    # Why it was allowed to be proposed: the readiness checks as they stood.
+    readiness_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    proposed_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True, ondelete="SET NULL")
+    approved_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True, ondelete="SET NULL")
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    external_receipt: Mapped[str | None] = mapped_column(Text)
+    error_code: Mapped[str | None] = mapped_column(String(60))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    # An old approval must not become a licence to publish stale content months later.
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
 
 class ContentMetric(Base):
     __tablename__ = "content_metrics"

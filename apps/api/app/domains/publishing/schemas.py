@@ -109,3 +109,54 @@ class CalendarEntry(BaseModel):
 
 UploadUrlOut.model_rebuild()
 _ = Any
+
+# ------------------------------------------------------------------ publish requests
+class PublishRequestIn(BaseModel):
+    """Only content choices are accepted here. No status, no approval fields."""
+
+    platform: str | None = None
+    scheduled_for: datetime | None = None
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class ApproveRequestIn(BaseModel):
+    # Edit-then-Approve: the approver may correct the body in the same step.
+    body_override: str | None = None
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class ExecuteRequestIn(BaseModel):
+    live: bool = False
+
+
+class PublishRequestOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    content_id: uuid.UUID
+    platform: str
+    status: str
+    payload_json: dict[str, Any]
+    readiness_json: dict[str, Any] | None
+    scheduled_for: datetime | None
+    proposed_by: uuid.UUID | None
+    approved_by: uuid.UUID | None
+    approved_at: datetime | None
+    executed_at: datetime | None
+    external_receipt: str | None
+    error_code: str | None
+    error_message: str | None
+    expires_at: datetime
+    note: str | None
+    created_at: datetime
+
+
+class ExecuteResultOut(BaseModel):
+    """``sent`` is the only field a caller should trust that anything left the system."""
+
+    mode: str
+    sent: bool
+    connector: str | None
+    would_send: dict[str, Any]
+    blockers: list[str]
+    request: PublishRequestOut

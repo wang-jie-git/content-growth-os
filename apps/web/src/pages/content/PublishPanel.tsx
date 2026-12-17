@@ -2,9 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button, Card, Skeleton } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
-import { request, type Page } from '../../lib/api-client'
+import { ApiError, request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
-import type { Readiness } from '../../lib/publishing-types'
+import {
+  REQUEST_STATUS_LABELS,
+  REQUEST_STATUS_TONE,
+  type ExecuteResult,
+  type PublishRequest,
+  type Readiness,
+} from '../../lib/publishing-types'
+
+const OPEN: PublishRequest['status'][] = ['proposed', 'approved']
 
 export function PublishPanel({ contentId }: { contentId: string }) {
   const ws = useWorkspaceId()
@@ -12,10 +20,64 @@ export function PublishPanel({ contentId }: { contentId: string }) {
   const [url, setUrl] = useState('')
   const [account, setAccount] = useState('')
   const [notes, setNotes] = useState('')
+  const [preview, setPreview] = useState<ExecuteResult | null>(null)
+  const [blocked, setBlocked] = useState<string | null>(null)
 
   const readiness = useQuery({
     queryKey: ['readiness', ws, contentId],
     queryFn: () => request<Readiness>(`/api/v1/workspaces/${ws}/contents/${contentId}/readiness`),
+  })
+
+  const requests = useQuery({
+    queryKey: ['publish-requests', ws, contentId],
+    queryFn: () =>
+      request<Page<PublishRequest>>(`/api/v1/workspaces/${ws}/publish-requests?content_id=${contentId}`),
+  })
+
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ['publish-requests', ws, contentId] })
+    void qc.invalidateQueries({ queryKey: ['readiness', ws, contentId] })
+  }
+
+  const latest = requests.data?.items[0] ?? null
+  const open = latest && OPEN.includes(latest.status) ? latest : null
+
+  const propose = useMutation({
+    mutationFn: () =>
+      request<PublishRequest>(`/api/v1/workspaces/${ws}/contents/${contentId}/publish-requests`, {
+        method: 'POST',
+        body: {},
+      }),
+    onSuccess: invalidate,
+  })
+
+  const act = useMutation({
+    mutationFn: ({ id, action }: { id: string; action: 'approve' | 'cancel' }) =>
+      request<PublishRequest>(`/api/v1/workspaces/${ws}/publish-requests/${id}/${action}`, {
+        method: 'POST',
+        body: {},
+      }),
+    onSuccess: invalidate,
+  })
+
+  const run = useMutation({
+    mutationFn: ({ id, live }: { id: string; live: boolean }) =>
+      request<ExecuteResult>(`/api/v1/workspaces/${ws}/publish-requests/${id}/execute`, {
+        method: 'POST',
+        body: { live },
+      }),
+    onSuccess: (data) => {
+      setPreview(data)
+      setBlocked(null)
+      invalidate()
+    },
+    onError: (err) => {
+      // A blocked send is not a failure to hide: it is the answer. Show the reason.
+      const code = err instanceof ApiError ? String(err.details.error_code ?? err.code) : 'unknown'
+      setPreview(null)
+      setBlocked(code === 'no_connector' ? 'no_connector' : (err as Error).message)
+      invalidate()
+    },
   })
 
   const record = useMutation({
@@ -38,43 +100,133 @@ export function PublishPanel({ contentId }: { contentId: string }) {
 
   const records = useQuery({
     queryKey: ['publish-records', ws, contentId],
-    queryFn: () => request<Page<{ id: string; platform: string; published_at: string; post_url: string | null }>>(
-      `/api/v1/workspaces/${ws}/publish-records?content_id=${contentId}`,
-    ),
+    queryFn: () =>
+      request<Page<{ id: string; platform: string; published_at: string; post_url: string | null }>>(
+        `/api/v1/workspaces/${ws}/publish-records?content_id=${contentId}`,
+      ),
   })
 
-  if (readiness.isLoading) return <Skeleton className="h-40" />
-  const r = readiness.data
+  const busy = propose.isPending || act.isPending || run.isPending
 
   return (
     <div className="space-y-3">
-      {r ? (
-        <Card className={cx('p-4', r.ready ? 'border-moss-400/25 bg-moss-400/5' : 'border-gold-400/25 bg-gold-400/5')}>
-          <div className="flex items-center justify-between">
-            <p className={cx('text-[13px]', r.ready ? 'text-moss-400' : 'text-gold-400')}>
-              {r.ready ? '具备发布条件' : '还不能发布'}
+      <Card className="p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[13px] text-mist-100">发布申请</p>
+            <p className="mt-1 text-[12px] text-fg-muted">
+              自动发布必须先过审批。审批通过后也只有这一处能发出去。
             </p>
-            <p className="text-[11.5px] text-fg-muted">检查于入口时</p>
           </div>
-          <div className="mt-2 space-y-1">
-            {r.checks.map((c) => (
-              <p key={c.key} className="text-[12.5px]">
-                <span className={c.ok ? 'text-moss-400' : c.blocking ? 'text-ember-400' : 'text-gold-400'}>
-                  {c.ok ? '✓' : c.blocking ? '✕' : '⚠'}
-                </span>{' '}
-                <span className={c.ok ? 'text-fg-muted' : 'text-mist-200'}>{c.label}</span>
-                <span className="ml-2 text-fg-faint">{c.detail}</span>
-              </p>
-            ))}
+          {latest ? (
+            <span className={cx('shrink-0 text-[12px]', REQUEST_STATUS_TONE[latest.status])}>
+              {REQUEST_STATUS_LABELS[latest.status]}
+            </span>
+          ) : null}
+        </div>
+
+        {latest ? (
+          <div className="mt-2 space-y-1 text-[12px] text-fg-muted">
+            <p>
+              · 平台 {latest.platform} · 提交于 {new Date(latest.created_at).toLocaleString('zh-CN')}
+            </p>
+            <p>· 审批有效期至 {new Date(latest.expires_at).toLocaleString('zh-CN')}（过期需重新提交）</p>
+            {latest.error_message ? <p className="text-ember-400">· {latest.error_message}</p> : null}
+            {latest.status === 'sent' && latest.external_receipt ? (
+              <p className="text-moss-400">· 回执 {latest.external_receipt}</p>
+            ) : null}
           </div>
-          <p className="mt-3 rounded border border-ink-700 bg-ink-950/40 p-2 text-[12px] text-mist-300">⚠ {r.note}</p>
-        </Card>
-      ) : null}
+        ) : null}
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          {open === null ? (
+            <Button size="sm" onClick={() => propose.mutate()} loading={busy}>
+              申请发布
+            </Button>
+          ) : null}
+
+          {open?.status === 'proposed' ? (
+            <>
+              <Button
+                size="sm"
+                onClick={() => act.mutate({ id: open.id, action: 'approve' })}
+                loading={busy}
+              >
+                批准
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => act.mutate({ id: open.id, action: 'cancel' })}
+                loading={busy}
+              >
+                撤回
+              </Button>
+            </>
+          ) : null}
+
+          {open?.status === 'approved' ? (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => run.mutate({ id: open.id, live: false })}
+                loading={busy}
+              >
+                演练一次（不发出）
+              </Button>
+              <Button size="sm" onClick={() => run.mutate({ id: open.id, live: true })} loading={busy}>
+                真实发布
+              </Button>
+            </>
+          ) : null}
+        </div>
+
+        {propose.isError || act.isError ? (
+          <p className="mt-2 text-[12px] text-ember-400">
+            {((propose.error ?? act.error) as Error).message}
+          </p>
+        ) : null}
+
+        {preview ? (
+          <div className="mt-3 rounded border border-ink-700 bg-ink-950/40 p-2.5">
+            <p className="text-[12px] text-fg-muted">
+              演练结果：<span className="text-mist-200">没有发出</span>（sent = false）
+            </p>
+            <p className="mt-1 text-[12.5px] text-mist-200">
+              将要发布：{String(preview.would_send.title ?? '（无标题）')} · {preview.would_send.platform as string}
+            </p>
+            {preview.blockers.length > 0 ? (
+              <div className="mt-1.5 space-y-0.5">
+                {preview.blockers.map((b) => (
+                  <p key={b} className="text-[12px] text-gold-400">
+                    ⚠ {b}
+                  </p>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {blocked === 'no_connector' ? (
+          <div className="mt-3 rounded border border-ember-400/30 bg-ember-400/5 p-2.5">
+            <p className="text-[12.5px] text-ember-400">这条没有发出去。</p>
+            <p className="mt-1 text-[12px] text-mist-300">
+              该平台还没有配置发布连接器，系统拒绝标记为已发布。接入平台官方接口后才谈得上自动发出。
+            </p>
+          </div>
+        ) : blocked && blocked !== 'no_connector' ? (
+          <p className="mt-2 text-[12px] text-ember-400">{blocked}</p>
+        ) : null}
+      </Card>
+
+      {readiness.isLoading ? <Skeleton className="h-40" /> : null}
+      {readiness.data ? <ReadinessCard r={readiness.data} /> : null}
 
       <Card className="p-4">
         <p className="text-[13px] text-mist-100">登记发布结果（手动）</p>
         <p className="mt-1 text-[12px] text-fg-muted">
-          本系统不会替你发布。你在平台发完后，把链接填在这里，后面复盘才有依据。
+          平台发完后把链接填在这里，后面复盘才有依据。这一步永远是人工的。
         </p>
         <div className="mt-3 space-y-2">
           <input className={input} placeholder="发布链接（必填或填备注）" value={url} onChange={(e) => setUrl(e.target.value)} />
@@ -105,6 +257,31 @@ export function PublishPanel({ contentId }: { contentId: string }) {
         </Card>
       ) : null}
     </div>
+  )
+}
+
+function ReadinessCard({ r }: { r: Readiness }) {
+  return (
+    <Card className={cx('p-4', r.ready ? 'border-moss-400/25 bg-moss-400/5' : 'border-gold-400/25 bg-gold-400/5')}>
+      <div className="flex items-center justify-between">
+        <p className={cx('text-[13px]', r.ready ? 'text-moss-400' : 'text-gold-400')}>
+          {r.ready ? '具备发布条件' : '还不能发布'}
+        </p>
+        <p className="text-[11.5px] text-fg-muted">检查于入口时</p>
+      </div>
+      <div className="mt-2 space-y-1">
+        {r.checks.map((c) => (
+          <p key={c.key} className="text-[12.5px]">
+            <span className={c.ok ? 'text-moss-400' : c.blocking ? 'text-ember-400' : 'text-gold-400'}>
+              {c.ok ? '✓' : c.blocking ? '✕' : '⚠'}
+            </span>{' '}
+            <span className={c.ok ? 'text-fg-muted' : 'text-mist-200'}>{c.label}</span>
+            <span className="ml-2 text-fg-faint">{c.detail}</span>
+          </p>
+        ))}
+      </div>
+      <p className="mt-3 rounded border border-ink-700 bg-ink-950/40 p-2 text-[12px] text-mist-300">⚠ {r.note}</p>
+    </Card>
   )
 }
 

@@ -13,15 +13,21 @@ from app.api.envelopes import Page
 from app.api.pagination import Pagination, pagination
 from app.core.config import get_settings
 from app.core.dependencies import DbSession, WsCtx
-from app.core.errors import NotFound, ValidationFailed
+from app.core.errors import Conflict, NotFound, ValidationFailed
 from app.domains.content.schemas import ContentOut
+from app.domains.publishing import requests as request_service
 from app.domains.publishing import service
 from app.domains.publishing.schemas import (
+    ApproveRequestIn,
     AssetOut,
     AssetPatch,
     CalendarEntry,
+    ExecuteRequestIn,
+    ExecuteResultOut,
     PublishRecordIn,
     PublishRecordOut,
+    PublishRequestIn,
+    PublishRequestOut,
     ReadinessOut,
     ScheduleIn,
     UploadUrlIn,
@@ -250,3 +256,99 @@ def apply_calendar_proposal(
             for c in created
         ]
     }
+
+
+# ------------------------------------------------------------------ publish requests
+# The one path that could ever publish. See domains/publishing/requests.py for the rules;
+# the short version is that status is server-controlled and no connector means no send.
+@router.post("/contents/{content_id}/publish-requests", response_model=PublishRequestOut, status_code=201)
+def propose_publish(
+    content_id: uuid.UUID, payload: PublishRequestIn, db: DbSession, ctx: WsCtx
+) -> PublishRequestOut:
+    ctx.require("editor")
+    req = request_service.propose(
+        db,
+        workspace_id=ctx.workspace.id,
+        content_id=content_id,
+        user_id=ctx.user.id,
+        platform=payload.platform,
+        scheduled_for=payload.scheduled_for,
+        note=payload.note,
+    )
+    return PublishRequestOut.model_validate(req)
+
+
+@router.get("/publish-requests", response_model=Page[PublishRequestOut])
+def list_publish_requests(
+    db: DbSession,
+    ctx: WsCtx,
+    page: Pagination = Depends(pagination),
+    content_id: uuid.UUID | None = None,
+    status: str | None = None,
+) -> Page[PublishRequestOut]:
+    rows, total = request_service.list_requests(
+        db,
+        ctx.workspace.id,
+        content_id=content_id,
+        status=status,
+        limit=page.limit,
+        offset=page.offset,
+    )
+    return Page[PublishRequestOut](
+        items=[PublishRequestOut.model_validate(r) for r in rows], total=total, next_cursor=None
+    )
+
+
+@router.post("/publish-requests/{request_id}/approve", response_model=PublishRequestOut)
+def approve_publish(
+    request_id: uuid.UUID, payload: ApproveRequestIn, db: DbSession, ctx: WsCtx
+) -> PublishRequestOut:
+    # Approval is a higher bar than proposing: an editor can ask, an admin must agree.
+    ctx.require("admin")
+    req = request_service.approve(
+        db,
+        workspace_id=ctx.workspace.id,
+        request_id=request_id,
+        user_id=ctx.user.id,
+        body_override=payload.body_override,
+        note=payload.note,
+    )
+    return PublishRequestOut.model_validate(req)
+
+
+@router.post("/publish-requests/{request_id}/cancel", response_model=PublishRequestOut)
+def cancel_publish(request_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> PublishRequestOut:
+    ctx.require("editor")
+    req = request_service.cancel(
+        db, workspace_id=ctx.workspace.id, request_id=request_id, user_id=ctx.user.id
+    )
+    return PublishRequestOut.model_validate(req)
+
+
+@router.post("/publish-requests/{request_id}/execute", response_model=ExecuteResultOut)
+def execute_publish(
+    request_id: uuid.UUID, payload: ExecuteRequestIn, db: DbSession, ctx: WsCtx
+) -> ExecuteResultOut:
+    """The single door out. Real sending stays owner-only, as in the reference system."""
+    ctx.require("editor")
+    if payload.live:
+        ctx.require("owner")
+    try:
+        result = request_service.execute(
+            db,
+            workspace_id=ctx.workspace.id,
+            request_id=request_id,
+            user_id=ctx.user.id,
+            live=payload.live,
+        )
+    except request_service.NotSent as exc:
+        # 409 with a machine-readable code: the caller must see "not sent", not "done".
+        raise Conflict(f"{exc.message}", details={"error_code": exc.code}) from exc
+    return ExecuteResultOut(
+        mode=result["mode"],
+        sent=result["sent"],
+        connector=result["connector"],
+        would_send=result["would_send"],
+        blockers=result["blockers"],
+        request=PublishRequestOut.model_validate(result["request"]),
+    )

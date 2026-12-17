@@ -88,7 +88,11 @@ def evaluate(
         "warnings": warnings,
         # explicit so no caller can mistake "ready" for "published"
         "publishing_supported": False,
-        "note": "V1 不提供自动发布：请在所有项通过后手动发布，并回填发布链接。",
+        "note": (
+            "这些检查只说明内容具备发布条件，不代表已发布。"
+            "自动发布需先提交申请并通过审批；当前所有平台都还没有连接器，"
+            "执行会被拦截并明确告知内容没有发出。实际发布后请回填链接。"
+        ),
     }
 
 
