@@ -155,6 +155,73 @@ def geocode(query: str, *, http_get: HttpGet | None = None, count: int = 5) -> C
         source_url=url,
     )
 
+# Days a forecast may cover. Open-Meteo caps free forecasts; staying inside 7 keeps the
+# request cheap and the answer within the range people actually schedule shoots.
+MAX_FORECAST_DAYS = 7
+
+def fetch_weather_forecast(
+    params: dict[str, Any],
+    *,
+    http_get: HttpGet | None = None,
+    config: ConnectorConfig | None = None,
+) -> ConnectorResult:
+    """Daily forecast for a coordinate. Values are quoted as returned, never smoothed."""
+    lat = params.get("latitude")
+    lon = params.get("longitude")
+    if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+        return failure(
+            "weather_forecast",
+            error_kind="bad_request",
+            message="需要 latitude / longitude（数字）；不提供坐标就不猜城市",
+        )
+    days = params.get("days", MAX_FORECAST_DAYS)
+    if not isinstance(days, int) or not 1 <= days <= MAX_FORECAST_DAYS:
+        return failure(
+            "weather_forecast",
+            error_kind="bad_request",
+            message=f"days 必须是 1–{MAX_FORECAST_DAYS} 的整数",
+        )
+    fields = (
+        "daily=temperature_2m_max,temperature_2m_min,"
+        "precipitation_probability_max,weather_code"
+    )
+    url = f"{_endpoint(config, DEFAULT_WEATHER_URL)}?latitude={lat}&longitude={lon}&{fields}&forecast_days={days}"
+    try:
+        payload = (http_get or _default_get)(url)
+    except httpx.HTTPError as exc:
+        return failure("weather_forecast", error_kind="unavailable", message=f"天气源不可用：{exc}")
+    except ValueError as exc:
+        return failure("weather_forecast", error_kind="invalid_response", message=f"天气源返回无法解析：{exc}")
+
+    daily = payload.get("daily") if isinstance(payload, dict) else None
+    dates = daily.get("time") if isinstance(daily, dict) else None
+    if not isinstance(dates, list) or not dates:
+        return failure(
+            "weather_forecast",
+            error_kind="invalid_response",
+            message="天气源未返回逐日数据；不编造预报",
+        )
+    highs = daily.get("temperature_2m_max") or []
+    lows = daily.get("temperature_2m_min") or []
+    rains = daily.get("precipitation_probability_max") or []
+    codes = daily.get("weather_code") or []
+    out: list[dict[str, Any]] = []
+    for index, date in enumerate(dates):
+        out.append(
+            {
+                "date": date,
+                "temp_max_c": highs[index] if index < len(highs) else None,
+                "temp_min_c": lows[index] if index < len(lows) else None,
+                "precip_probability_max": rains[index] if index < len(rains) else None,
+                "weather_code": codes[index] if index < len(codes) else None,
+            }
+        )
+    return success(
+        "weather_forecast",
+        data={"days": out, "timezone": payload.get("timezone")},
+        source_url=url,
+    )
+
 ADAPTERS: dict[str, Callable[..., ConnectorResult]] = {
     "weather": fetch_weather,
     "fx_rates": fetch_fx_rates,

@@ -502,3 +502,21 @@ Agent 拿不到「工具返回值」，只拿到上下文段落。`ContextBuilde
 - **试跑回退**：天气试跑未传坐标时使用已保存位置；显式坐标优先。
 
 前端：`/settings/connectors` 页面（导航「外部连接器」），仅 owner/admin 可改。
+
+## 天气用起来：日历外景参考
+
+`GET /workspaces/{ws}/connectors/weather/forecast?days=7`（viewer+）
+
+- 取已保存位置，守卫先行：未启用/急停/熔断 → `error_kind=blocked`，页面显示「天气不可用（原因）」，**不渲染一周空白**（空白会读成「都是好天气」）
+- 最多 7 天（`MAX_FORECAST_DAYS`），越界 `bad_request`
+- 返回 `<date, temp_max_c, temp_min_c, precip_probability_max, weather_code>`，缺项为 `null`，不补默认值
+
+前端 `/calendar` 顶部「未来 7 天 · 外景参考」把规则写在界面上，可被质疑：
+| 条件 | 结论 |
+|---|---|
+| `weather_code ∈ {65,67,82,95,96,99}` | 不宜外景（大雨/雷暴） |
+| `precip_probability_max ≥ 50` | 不宜外景 |
+| `30 ≤ 概率 < 50` | 谨慎 |
+| 其余 | 可拍外景 |
+
+只在日历中存在拍摄日时才请求预报——没人排期的预报是噪音。缓存 30 分钟。

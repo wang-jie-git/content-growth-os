@@ -367,3 +367,61 @@ def test_iphone_agent_is_declared_but_inert() -> None:
     assert blocked.ok is False
     assert blocked.error_kind == "unavailable"
     assert "尚未实现适配器" in blocked.message
+
+# ------------------------------------------------------------------ forecast
+def test_forecast_returns_daily_rows() -> None:
+    from app.domains.connectors.adapters import fetch_weather_forecast
+
+    def fake(url: str) -> dict:
+        assert "daily=" in url and "forecast_days=7" in url
+        return {
+            "timezone": "Asia/Shanghai",
+            "daily": {
+                "time": ["2026-12-18", "2026-12-19"],
+                "temperature_2m_max": [12.4, 9.1],
+                "temperature_2m_min": [4.0, 2.2],
+                "precipitation_probability_max": [10, 65],
+                "weather_code": [1, 61],
+            },
+        }
+
+    result = fetch_weather_forecast({"latitude": 30.29, "longitude": 120.16}, http_get=fake)
+    assert result.ok is True
+    days = result.data["days"]
+    assert len(days) == 2
+    assert days[0]["temp_max_c"] == 12.4
+    assert days[1]["precip_probability_max"] == 65
+    assert result.source_url and "open-meteo" in result.source_url
+
+def test_forecast_requires_coordinates() -> None:
+    from app.domains.connectors.adapters import fetch_weather_forecast
+
+    result = fetch_weather_forecast({})
+    assert result.ok is False
+    assert result.error_kind == "bad_request"
+
+def test_forecast_day_limit_is_enforced() -> None:
+    from app.domains.connectors.adapters import MAX_FORECAST_DAYS, fetch_weather_forecast
+
+    too_many = fetch_weather_forecast(
+        {"latitude": 1, "longitude": 2, "days": MAX_FORECAST_DAYS + 1}, http_get=lambda u: {}
+    )
+    assert too_many.ok is False
+    assert too_many.error_kind == "bad_request"
+    assert str(MAX_FORECAST_DAYS) in too_many.message
+
+def test_forecast_without_daily_block_refuses_to_invent() -> None:
+    from app.domains.connectors.adapters import fetch_weather_forecast
+
+    result = fetch_weather_forecast({"latitude": 1, "longitude": 2}, http_get=lambda u: {"timezone": "x"})
+    assert result.ok is False
+    assert result.error_kind == "invalid_response"
+    assert "不编造" in result.message
+
+def test_forecast_endpoint_reports_blocked_when_disabled(ws_client: dict) -> None:
+    c = ws_client
+    r = c["client"].get(f"/api/v1/workspaces/{c['ws']}/connectors/weather/forecast", headers=c["h"])
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["ok"] is False
+    assert body["error_kind"] == "blocked"

@@ -9,7 +9,7 @@ from app.core.dependencies import DbSession, WsCtx
 from app.core.errors import NotFound
 from app.domains.connectors import config as connector_config
 from app.domains.connectors import policy, runner
-from app.domains.connectors.adapters import geocode
+from app.domains.connectors.adapters import MAX_FORECAST_DAYS, fetch_weather_forecast, geocode
 from app.domains.connectors.registry import is_registered
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/connectors", tags=["connectors"])
@@ -107,3 +107,21 @@ def search_location(q: str, ctx: WsCtx) -> GeocodeOut:
         candidates=result.data.get("candidates", []) if result.ok else [],
         source_url=result.source_url,
     )
+
+@router.get("/weather/forecast")
+def weather_forecast(ctx: WsCtx, db: DbSession, days: int = MAX_FORECAST_DAYS) -> dict[str, Any]:
+    """Daily forecast at the saved location, for planning shoot days.
+
+    Guarded like any connector call: a disabled or killed connector returns ``blocked``
+    rather than an empty list, so the calendar can say "unavailable" instead of showing
+    a week of blanks that looks like good weather everywhere.
+    """
+    entry = connector_config.get_entry(ctx.workspace, "weather")
+    params = connector_config.weather_params_with_saved_location(entry, {"days": days})
+    return runner.run(
+        ctx.workspace,
+        "weather",
+        params,
+        db=db,
+        adapter=fetch_weather_forecast,
+    ).as_dict()

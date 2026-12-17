@@ -8,6 +8,7 @@ import { useWorkspaceId } from '../../lib/auth'
 import { KIND_LABELS, KIND_TONE, type CalendarEntry } from '../../lib/publishing-types'
 import { indexByObject, useStaleMarks } from '../../lib/staleness'
 import { StaleBadge } from '../../components/StaleNotice'
+import { shootAdvice, useWeatherForecast } from '../../lib/weather'
 
 function monthRange(d: Date): { start: string; end: string } {
   const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1))
@@ -28,6 +29,10 @@ export function CalendarPage() {
 
   const stale = useStaleMarks(ws)
   const staleByObject = indexByObject(stale.data)
+
+  // Only ask for weather when a shoot day exists: a forecast nobody plans around is noise.
+  const hasShootDay = (entries.data?.items ?? []).some((e) => e.kind === 'shoot')
+  const forecast = useWeatherForecast(ws, 7, hasShootDay)
 
   const byDay = new Map<string, CalendarEntry[]>()
   for (const e of entries.data?.items ?? []) {
@@ -57,6 +62,52 @@ export function CalendarPage() {
           </button>
         </div>
       </header>
+
+      {hasShootDay ? (
+        <Card className="mb-4 p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-[13px] font-medium text-mist-200">未来 7 天 · 外景参考</p>
+            <p className="text-[11.5px] text-fg-muted">规则：降水概率 ≥50% 或大雨/雷暴 → 不宜；30–50% → 谨慎</p>
+          </div>
+          {forecast.isLoading ? (
+            <p className="mt-2 text-[12px] text-fg-muted">读取中…</p>
+          ) : forecast.data && !forecast.data.ok ? (
+            <p className="mt-2 text-[12px] text-gold-400">
+              天气不可用（{forecast.data.error_kind}）：{forecast.data.message}
+            </p>
+          ) : (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {(forecast.data?.data?.days ?? []).map((day) => {
+                const advice = shootAdvice(day)
+                const tone =
+                  advice.tone === 'good'
+                    ? 'border-ink-700 text-mist-200'
+                    : advice.tone === 'caution'
+                      ? 'border-gold-400/40 text-gold-400'
+                      : advice.tone === 'bad'
+                        ? 'border-ember-400/40 text-ember-400'
+                        : 'border-ink-700 text-fg-faint'
+                return (
+                  <div
+                    key={day.date}
+                    className={`rounded border px-2 py-1 text-[11.5px] ${tone}`}
+                    title={advice.reason}
+                  >
+                    <span className="text-fg-muted">{day.date.slice(5)}</span>{' '}
+                    <span>{day.temp_max_c === null ? '—' : `${Math.round(day.temp_max_c)}°`}</span>{' '}
+                    <span>{advice.label}</span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+          {forecast.data?.source_url ? (
+            <p className="mt-2 text-[11px] text-fg-faint">
+              来源：{forecast.data.source_url.split('?')[0]}（读数即停，不补默认值）
+            </p>
+          ) : null}
+        </Card>
+      ) : null}
 
       {entries.isLoading ? (
         <Skeleton className="h-40" />
