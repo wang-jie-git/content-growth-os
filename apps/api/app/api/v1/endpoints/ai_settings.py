@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.core.dependencies import DbSession, WsCtx
 from app.core.errors import Forbidden, NotFound, ValidationFailed
 from app.domains import audit
+from app.domains.identity import workspace_settings
 from app.domains.identity.agent_regression_gate import describe_gate, resolve_gate
 from app.domains.identity.ai_budget import resolve_budget
 from app.domains.identity.model_routing import (
@@ -122,10 +123,8 @@ def get_regression_gate(db: DbSession, ctx: WsCtx) -> AgentRegressionGateOut:
 def put_regression_gate(payload: AgentRegressionGateConfig, db: DbSession, ctx: WsCtx) -> AgentRegressionGateOut:
     if ctx.role not in ("owner", "admin"):
         raise Forbidden("只有 owner/admin 可以修改自动回归拦截策略")
-    current = dict(ctx.workspace.settings or {})
     old = resolve_gate(ctx.workspace)
-    current["agent_regression_gate"] = payload.model_dump(mode="json")
-    ctx.workspace.settings = current
+    workspace_settings.write_key(ctx.workspace, "agent_regression_gate", payload.model_dump(mode="json"))
     audit.record(
         db,
         workspace_id=ctx.workspace.id,
@@ -144,10 +143,8 @@ def put_regression_gate(payload: AgentRegressionGateConfig, db: DbSession, ctx: 
 def put_budget(payload: AiBudgetConfig, db: DbSession, ctx: WsCtx) -> AiBudgetOut:
     if ctx.role not in ("owner", "admin"):
         raise Forbidden("只有 owner/admin 可以修改 AI 预算")
-    current = dict(ctx.workspace.settings or {})
     old = resolve_budget(ctx.workspace)
-    current["ai_budget"] = payload.model_dump()
-    ctx.workspace.settings = current
+    workspace_settings.write_key(ctx.workspace, "ai_budget", payload.model_dump())
     audit.record(
         db,
         workspace_id=ctx.workspace.id,
@@ -187,23 +184,25 @@ def put_routing(payload: AiRoutingConfig, db: DbSession, ctx: WsCtx) -> AiRoutin
         ):
             raise ValidationFailed(f"Agent {key} 的 timeout_seconds 不能超过工作区超时")
 
-    current = dict(ctx.workspace.settings or {})
     old = resolve_routing(ctx.workspace, s)
     old_models = dict(old.models)
     models = {
         "default": payload.models.default or default_routing(s)["models"]["default"],
         "fast": payload.models.fast or default_routing(s)["models"]["fast"],
     }
-    current["ai_routing"] = {
-        "models": models,
-        "max_tokens": payload.max_tokens,
-        "timeout_seconds": payload.timeout_seconds,
-        "provider_mode": payload.provider_mode,
-        "agent_overrides": {
-            key: override.model_dump(exclude_none=True) for key, override in payload.agent_overrides.items()
+    workspace_settings.write_key(
+        ctx.workspace,
+        "ai_routing",
+        {
+            "models": models,
+            "max_tokens": payload.max_tokens,
+            "timeout_seconds": payload.timeout_seconds,
+            "provider_mode": payload.provider_mode,
+            "agent_overrides": {
+                key: override.model_dump(exclude_none=True) for key, override in payload.agent_overrides.items()
+            },
         },
-    }
-    ctx.workspace.settings = current
+    )
     audit.record(
         db,
         workspace_id=ctx.workspace.id,

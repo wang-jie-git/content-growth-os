@@ -94,6 +94,11 @@ class EffectiveRouting:
 
 def resolve_routing(workspace: Workspace | None, settings: Settings | None = None) -> EffectiveRouting:
     s = settings or get_settings()
+    if workspace is not None:
+        # Redline 13: an unknown settings version must not be read as the current shape.
+        from app.domains.identity.workspace_settings import assert_supported
+
+        assert_supported(workspace.settings)
     default = default_routing(s)
     raw = (workspace.settings or {}).get(_SETTINGS_KEY) if workspace is not None else None
     if not isinstance(raw, dict):

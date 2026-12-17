@@ -44,6 +44,10 @@ def default_budget() -> BudgetConfig:
 
 
 def resolve_budget(workspace: Workspace | None) -> BudgetConfig:
+    if workspace is not None:
+        from app.domains.identity.workspace_settings import assert_supported
+
+        assert_supported(workspace.settings)
     raw = (workspace.settings or {}).get(_SETTINGS_KEY) if workspace is not None else None
     if raw is None:
         return default_budget()

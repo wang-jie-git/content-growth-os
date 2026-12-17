@@ -35,6 +35,10 @@ def default_gate() -> AgentRegressionGateConfig:
 
 
 def resolve_gate(workspace: Workspace | None) -> AgentRegressionGateConfig:
+    if workspace is not None:
+        from app.domains.identity.workspace_settings import assert_supported
+
+        assert_supported(workspace.settings)
     raw = (workspace.settings or {}).get(_SETTINGS_KEY) if workspace is not None else None
     if not isinstance(raw, dict):
         return default_gate()
