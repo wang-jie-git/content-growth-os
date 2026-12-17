@@ -181,7 +181,7 @@ def test_disabled_connector_never_reaches_the_board() -> None:
     """Same rule as every other connector: the guard runs before anything leaves the box."""
     poster = Poster(_text_result("{}"))
     workspace = SimpleNamespace(id=uuid.uuid4(), settings={})
-    result = runner.run(workspace, "iphone_agent", {}, http_post=poster, adapter=fetch_phone)
+    result = runner.run(workspace, "android_agent", {}, http_post=poster, adapter=fetch_phone)
     assert result.ok is False
     assert result.error_kind == "blocked"
     assert poster.calls == []
@@ -190,9 +190,9 @@ def test_enabled_connector_does_reach_it() -> None:
     """The counter-test: with the switch on, the call is actually made."""
     poster = Poster(_text_result('{"ap":true}'))
     workspace = SimpleNamespace(
-        id=uuid.uuid4(), settings={"connectors": {"iphone_agent": {"enabled": True}}}
+        id=uuid.uuid4(), settings={"connectors": {"android_agent": {"enabled": True}}}
     )
     # no db: the runner therefore passes api_key=None, which the adapter refuses
-    result = runner.run(workspace, "iphone_agent", {}, http_post=poster, adapter=fetch_phone)
+    result = runner.run(workspace, "android_agent", {}, http_post=poster, adapter=fetch_phone)
     assert result.error_kind == "bad_request"
     assert poster.calls == []

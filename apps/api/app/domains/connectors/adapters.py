@@ -236,5 +236,5 @@ ADAPTERS: dict[str, Callable[..., ConnectorResult]] = {
     "fx_rates": fetch_fx_rates,
     # Imported here so the registry stays one dict. The phone speaks JSON-RPC over POST to
     # a locally running esp32agent serve, never Bluetooth from this process.
-    "iphone_agent": fetch_phone,
+    "android_agent": fetch_phone,
 }

@@ -34,7 +34,7 @@ import httpx
 
 from app.domains.connectors.result import ConnectorResult, failure, success
 
-CONNECTOR = "iphone_agent"
+CONNECTOR = "android_agent"
 DEFAULT_PHONE_URL = "http://127.0.0.1:7300/mcp"
 HTTP_TIMEOUT_SECONDS = 20.0
 # A screenshot is a few megabytes of base64; refuse to hand back something absurd rather

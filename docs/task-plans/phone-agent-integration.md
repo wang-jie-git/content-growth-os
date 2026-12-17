@@ -1,7 +1,7 @@
 # 方案：接入 ESP32 手机代理（**安卓**）
 
 > 状态：读侧已落地 · 动作侧待拍板 · 2026-12-17
-> 外部依据：`/Users/mac/Desktop/ESP-IPHONE`（上游 `onehumanbeing/esp32-iphone-agent`，MIT）实读代码
+> 外部依据：`/Users/mac/Desktop/ESP-ANDROID`（上游 `onehumanbeing/esp32-iphone-agent`，MIT）实读代码
 > 内部依据：CGOS 连接器守卫（`domains/connectors/`）、ADR-0042 红线 7
 
 ## 0. 目标手机是安卓，不是 iPhone（本文曾写错）
@@ -70,11 +70,12 @@ $ curl -o /dev/null -w '%{http_code}' -X POST .../mcp   # 无 token → 401
 | 项 | 位置 |
 |---|---|
 | 适配器：`device_info` / `screenshot` 两个视图 | `apps/api/app/domains/connectors/phone.py` |
-| 注册表：`iphone_agent`（**key 沿用上游命名**，实际控安卓），`kind=mcp`，`read_only=True`，默认关闭 | `domains/connectors/registry.py` |
+| 注册表：`android_agent`，`kind=mcp`，`read_only=True`，默认关闭 | `domains/connectors/registry.py` |
 | Agent 工具：`read_phone_status`（只读状态，无任何点击能力） | `ai/tool_registry.py` |
-| 试跑入口：`POST /connectors/iphone_agent/try`，参数 `{"op":"status"}` | `endpoints/connectors.py` |
+| 试跑入口：`POST /connectors/android_agent/try`，参数 `{"op":"status"}` | `endpoints/connectors.py` |
 
-连接器 key 保留 `iphone_agent` 是为了不迁移已有配置；UI 显示名是「手机操作代理（ESP32）」。
+连接器 key 是 `android_agent`；UI 显示名是「手机操作代理（ESP32）」。
+（上游仓库仍叫 `esp32-iphone-agent`，那是它的项目名，不是我们控的手机。）
 
 错误映射（经真实 `serve` 端点验证）：
 
@@ -102,7 +103,7 @@ $ curl -o /dev/null -w '%{http_code}' -X POST .../mcp   # 无 token → 401
 
 ```bash
 # 1) 板子刷安卓固件（只需一次；<端口> 是串口，如 /dev/cu.usbmodem1101）
-cd ~/Desktop/ESP-IPHONE/android && firmware/build.sh <端口>
+cd ~/Desktop/ESP-ANDROID/android && firmware/build.sh <端口>
 
 # 2) 在一个能用蓝牙的终端里启动服务（窗口保持开着）
 esp32agent serve --listen 127.0.0.1:7300
@@ -133,9 +134,31 @@ esp32agent screenshot --output /tmp/android-phone.png
 | `no frame from the Android phone yet` | 刚开始投屏，等一两秒重试 |
 | `can't reach the Android phone's screen share` | 电脑和手机不在同一 Wi-Fi |
 
-## 6. 仍然诚实的边界
+## 6. 本机当前真实状态（2026-12-17 实测）
 
-- **本文档没有一次真实手机画面。** 至今只验证到通道层与错误传递；`status`/`screenshot` 的成功路径要靠你刷好固件、配好 App 之后才能确认。
+```json
+$ esp32agent devices
+{"devices":[{"id":"80b54ec14edd","name":"CLI ESP32 Agent 4EDD",
+             "platform":"ios","state":"online","paired":true,"connected":false}]}
+
+$ esp32agent device info
+{"status":"error","error":"connect to CLI ESP32 Agent 4EDD: the board dropped the link
+ (busy, out of range, or no free Bluetooth slot). If this Mac lists the board in
+ System Settings > Bluetooth, choose Forget This Device there: macOS may be holding its slot"}
+```
+
+**`platform:"ios"` 是陷阱，别信它**：`cli/internal/daemon/server.go:257` 对「扫描到但未连接」的设备
+把 platform **硬编码成 "ios"**；真正的安卓判定在 `android.go:46`，要连上后读板子状态里的 `abs:1`。
+所以在未连接状态下，这个字段不说明固件类型。
+
+当前卡点：**板子已配对（paired=true）但链路没建立（connected=false）**，工具给出的修复是
+在 macOS「系统设置 › 蓝牙」里对该板点「忘记此设备」，然后给板子断电重连，3 分钟内 `esp32agent pair`。
+
+（这一步会动系统蓝牙配对，可能影响你 Codex 侧正在用的连接，所以我没自动执行。）
+
+## 7. 仍然诚实的边界
+
+- **本文档没有一次真实手机画面（本机也未连上，`connected:false`）。** 至今只验证到通道层与错误传递；`status`/`screenshot` 的成功路径要靠你刷好固件、配好 App 之后才能确认。
 - `serve` 默认只听本机回环；跨机要 `--listen 0.0.0.0` + Tailscale，**不要公网裸奔**。
 - 本机 CLI 自报 `0.1.9`（npm 包 0.1.10，仓库 `cli/npm` 0.1.11）；若安卓相关命令缺失，先 `esp32agent upgrade`。
 - 我们只经 HTTP 调用其公开接口，未复制其代码，不触发 NOTICE 的署名要求。

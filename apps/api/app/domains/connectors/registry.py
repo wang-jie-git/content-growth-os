@@ -32,7 +32,7 @@ CONNECTORS: dict[str, ConnectorSpec] = {
     # state and screen over HTTP, it never speaks Bluetooth itself. Read-only for now —
     # acting on the phone (tap / swipe / type) is a separate, unreviewed decision
     # (see docs/task-plans/phone-agent-integration.md).
-    "iphone_agent": ConnectorSpec("iphone_agent", "手机操作代理（ESP32）", kind="mcp", read_only=True),
+    "android_agent": ConnectorSpec("android_agent", "手机操作代理（ESP32）", kind="mcp", read_only=True),
 }
 
 def spec_for(key: str) -> ConnectorSpec | None:
