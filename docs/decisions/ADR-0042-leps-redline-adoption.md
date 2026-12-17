@@ -54,6 +54,18 @@ CGOS 现状：只有导出包有 `EXPORT_SCHEMA_VERSION`。知识库、Agent 配
 | 7 对外执行限速、可熔断、可接管 | 已有搜索子进程熔断（`search_breaker_cooldown_seconds`，连续失败快失败） | 缺 per-连接器开关 + 全局紧急停止。V1.0 手工发布无对外执行面，V1.1 接连接器前必须补 |
 | 8 三级模型成本预算 | 只有单级 `AiBudgetConfig`（max_tokens / max_cost_usd，见 `model_routing_schemas.py`） | 补 `per_agent_day` / `global_day` 两级。Agent 密集跑批量任务前必须补 |
 
+### 实测修正（2026-12-17，动工前复核）
+
+补 P1 前重新核对代码，发现对红线 13 的原判断过宽，据此收窄：
+
+| 原判断 | 实测 | 结论 |
+|---|---|---|
+| 「受管配置没有校验」 | `AiRoutingConfig` / `AiBudgetConfig` 是 Pydantic 模型，`put_routing` 还额外对照部署上限逐项校验（max_tokens / timeout / 生产环境禁 mock / Agent 覆盖不超工作区上限） | **校验已存在**，不需要再造一层 |
+| 「没有快照」 | `put_budget` / `put_routing` 的审计事件已记录 `from` / `to` 全量值 | **事实上有变更痕迹**，但不是一等快照，无法按对象回放 |
+| 「只有 export 有 schema_version」 | 成立。`workspaces.settings` 的 `ai_routing` / `ai_budget` / `agent_regression_gate` 都没有版本标记；评测夹具里的 `schema_version` 是被**剥离**而非校验 | **真缺**：版本标记 + 未知版本拒绝 + 可回放快照 |
+
+因此红线 13 的真实工作收窄为三件：给 `workspaces.settings` 的受管键加 `schema_version`；读到未知版本时拒绝静默使用并给出迁移路径；提供可回落的快照。**不新建校验层。**
+
 ## 决策
 
 1. **采用条款对照引进，不采用架构移植。** LEPS 十三条红线成为 CGOS 的架构审计矩阵，逐条维护「满足 / 缺口 / 部分」状态。本 ADR 记录首次对照结果，后续新增或修改红线时同步更新。
