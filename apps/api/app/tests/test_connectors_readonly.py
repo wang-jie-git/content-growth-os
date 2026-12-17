@@ -194,3 +194,39 @@ def test_api_toggle_rejects_unknown_connector(ws_client: dict) -> None:
         f"/api/v1/workspaces/{c['ws']}/connectors/not_real", json={"enabled": True}, headers=c["h"]
     )
     assert r.status_code == 404, r.text
+
+# ------------------------------------------------------------------ context injection
+def test_context_entry_carries_provenance_on_success() -> None:
+    from app.domains.connectors import context as connector_context
+
+    workspace = _enabled("weather")
+    entry = connector_context.as_context(
+        workspace,
+        "weather",
+        {"latitude": 31.2, "longitude": 121.5},
+        http_get=lambda url: {"current": {"temperature_2m": 6.0, "relative_humidity_2m": 63}},
+    )
+    payload = entry["weather"]
+    assert "unavailable" not in payload  # success carries no failure marker
+    assert payload["source_url"] and payload["fetched_at"]
+    assert "temperature_c" in payload
+
+
+def test_context_entry_on_failure_has_no_value_to_quote() -> None:
+    from app.domains.connectors import context as connector_context
+
+    entry = connector_context.as_context(SimpleNamespace(id=uuid.uuid4(), settings={}), "weather", {})
+    payload = entry["weather"]
+    assert payload["unavailable"] is True
+    assert payload["error_kind"] == "blocked"
+    # Nothing to quote means nothing can be invented from it.
+    assert "temperature_c" not in payload
+
+
+def test_connector_tools_are_registered_as_read() -> None:
+    from app.ai.tool_registry import TOOLS
+
+    for key in ("read_weather", "read_fx_rates"):
+        assert key in TOOLS
+        assert TOOLS[key].risk == "read"
+        assert TOOLS[key].category == "connector"

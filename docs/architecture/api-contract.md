@@ -472,3 +472,16 @@ Evaluation Center may render a read-only timeline over `GET /agent-evaluations` 
 纪律：**缺数据永不补默认值**。天气没返回温度 → `invalid_response` 并注明「不把它当成 0 度」；汇率没返回 rates → 注明「不填 1.0 冒充」。这是 CGOS「无假数据」红线的延续。
 
 实现要点：`runner.run()` 先过 `policy.assert_allowed()` 再调适配器，守卫提前意味着被禁的连接器零网络成本；适配器结果回写熔断器，成功即清零。
+
+## 连接器进入 Agent 上下文
+
+Agent 拿不到「工具返回值」，只拿到上下文段落。`ContextBuilder.build(extra=...)` 是唯一接缝，`domains/connectors/context.py:as_context()` 产出该段：
+
+| 情况 | 段落内容 |
+|---|---|
+| 成功 | 读数 + `source_url` + `fetched_at`（可引用、可追溯） |
+| 失败 | `{unavailable: true, error_kind, reason}`，**不含任何数值字段** |
+
+失败段落里刻意没有值字段：没有可引用的数字，模型就没有可编造的对象。
+
+工具注册表新增 `read_weather` / `read_fx_rates`（`category=connector`, `risk=read`）。注册只表示「Agent 可以被授权询问」，真正取数仍只经 `runner.run()` 一条路径——保证对外只有一个出口。

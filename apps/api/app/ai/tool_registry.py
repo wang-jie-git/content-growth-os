@@ -73,6 +73,32 @@ TOOLS: dict[str, ToolSpec] = {
         category="research",
         risk="read",
     ),
+    # Connector tools. Registration authorises an Agent to ask; the reading itself is
+    # produced by ``domains.connectors.runner`` and injected through the context builder,
+    # so there is exactly one code path that can reach the outside world.
+    "read_weather": ToolSpec(
+        key="read_weather",
+        name="读取天气",
+        description="按经纬度读取当前天气；未启用时调用会被拒绝，不返回任何猜测值。",
+        category="connector",
+        risk="read",
+        input_schema={
+            "type": "object",
+            "properties": {"latitude": {"type": "number"}, "longitude": {"type": "number"}},
+            "required": ["latitude", "longitude"],
+        },
+    ),
+    "read_fx_rates": ToolSpec(
+        key="read_fx_rates",
+        name="读取汇率",
+        description="读取指定基准货币的最新汇率；未启用或参数非法时拒绝，不返回伪造汇率。",
+        category="connector",
+        risk="read",
+        input_schema={
+            "type": "object",
+            "properties": {"base": {"type": "string", "description": "三位货币代码，如 CNY"}},
+        },
+    ),
     "create_artifact_proposal": ToolSpec(
         key="create_artifact_proposal",
         name="产出提案工件",
