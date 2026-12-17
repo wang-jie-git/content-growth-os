@@ -28,11 +28,11 @@ CONNECTORS: dict[str, ConnectorSpec] = {
     "web_search": ConnectorSpec("web_search", "网页检索", kind="api", read_only=True, default_enabled=True),
     "weather": ConnectorSpec("weather", "天气", kind="api", read_only=True),
     "fx_rates": ConnectorSpec("fx_rates", "汇率", kind="api", read_only=True),
-    # Declared, not implemented: the guard allows registering before an adapter exists,
-    # and the runner reports "尚未实现适配器" rather than pretending success. Whether this
-    # connector may ever act on the outside world is an open decision
+    # The board tool's own local endpoint (``esp32agent serve``): CGOS reads a phone's
+    # state and screen over HTTP, it never speaks Bluetooth itself. Read-only for now —
+    # acting on the phone (tap / swipe / type) is a separate, unreviewed decision
     # (see docs/task-plans/iphone-agent-integration.md).
-    "iphone_agent": ConnectorSpec("iphone_agent", "iPhone 操作代理", kind="cli", read_only=False),
+    "iphone_agent": ConnectorSpec("iphone_agent", "手机操作代理（ESP32）", kind="mcp", read_only=True),
 }
 
 def spec_for(key: str) -> ConnectorSpec | None:

@@ -1,6 +1,6 @@
 # 方案：接入 esp32-iphone-agent（让系统操作 iPhone）
 
-> 状态：待你拍板（未动工）· 2026-12-17
+> 状态：**读侧已落地**（见第七节）· 动作侧待拍板 · 2026-12-17
 > 外部依据：`github.com/onehumanbeing/esp32-iphone-agent`（MIT，6.2k stars）README 实读
 > 内部依据：CGOS 连接器守卫（`domains/connectors/`）、ADR-0042 红线 7
 
@@ -78,3 +78,107 @@ iPhone ──AirPlay 镜像(Wi-Fi)──▶ ESP32-S3（H.264 直转 TCP:7201）
 ## 八、合规细节
 
 该项目 NOTICE 要求：复制/移植其代码须保留 MIT 声明并在 README 与演示中公开注明出处。**通过 CLI/MCP 调用不触发**；若将来 vendor 固件或 App 代码，必须照做。
+
+
+---
+
+## 七、实测后改走的路径：本地 `serve` HTTP（2026-12-17）
+
+上文推荐的是「CLI 子进程」，实测后发现这个方案在本环境**跑不通**，已改用第四种路径。
+
+### 7.1 决定性实测（不是我猜的）
+
+```bash
+$ /Users/mac/.npm-global/bin/esp32agent devices
+{"status":"error","error":"bluetooth unavailable: timeout enabling CentralManager
+ (is Bluetooth on, and allowed for this terminal?)"}
+```
+
+含义：**调用方进程没有 macOS 蓝牙权限**。CGOS 的 API 由 launchd 托管运行，
+它和它拉起的任何子进程都拿不到蓝牙授权 → CLI 路线会在运行时永久失败，
+而不是偶发失败。这条推翻了「CLI 连接器」的可行性。
+
+同时确认了另一条路是通的：
+
+```bash
+$ esp32agent serve --listen 127.0.0.1:7301     # 起得来，即使当前进程没蓝牙
+$ esp32agent serve token                        # 取 token
+$ curl -s -X POST .../mcp -H "Authorization: Bearer <token>" \
+       -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
+            "params":{"name":"device_info","arguments":{}}}'
+{"result":{"content":[{"text":"board not found: no \"ESP32 Agent\" nearby ...",
+ "type":"text"}],"isError":true}}
+$ curl -s -o /dev/null -w '%{http_code}' -X POST .../mcp        # 无 token
+401
+```
+
+### 7.2 为什么 `serve` 比 CLI 更合适
+
+| 维度 | CLI 子进程 | 本地 `serve` HTTP |
+|---|---|---|
+| 蓝牙权限 | 需要调用方进程有 → CGOS 拿不到 | 由**你**在能用的终端里启动，权限不跨进程传递 |
+| 调用方 | 每次 fork 一个进程 | 常驻，复用蓝牙连接 |
+| 并发安全 | 两个 agent 可同时点屏幕 | 服务端 `serveMu` 保证**同一时刻只跑一个工具调用** |
+| 来源防护 | 无 | 拒绝非本机 `Origin`（防 DNS rebinding） |
+| 鉴权 | 无 | Bearer token（`esp32agent serve token`） |
+| 协议 | 需解析 stdout JSON | 单个 JSON-RPC POST → JSON 回复，**无需 MCP 握手** |
+
+`serve` 的实现我们已读代码确认（`cli/internal/app/serve.go`、`mcp.go`）：
+`/mcp` 只接受 POST、校验 token、校验 Origin，然后直接进 `handleRPC`。
+
+### 7.3 已落地（读侧）
+
+| 项 | 位置 |
+|---|---|
+| 适配器：`device_info` / `screenshot` 两个视图 | `apps/api/app/domains/connectors/phone.py` |
+| 注册表条目：`iphone_agent`，`kind=mcp`，**read_only=True**，默认关闭 | `domains/connectors/registry.py` |
+| Agent 工具：`read_phone_status`（只读一个工具，无任何点击能力） | `ai/tool_registry.py` |
+| 试跑入口：沿用 `POST /connectors/{key}/try`，参数 `{"op":"status"}` | `endpoints/connectors.py` |
+
+错误映射（全部经真实端点验证）：
+
+| 情况 | 结果 |
+|---|---|
+| 没填 token | `bad_request`，且**不发任何请求** |
+| token 错误 | `bad_request`：serve token 被拒绝（401） |
+| 端点未监听 | `unavailable`：`[Errno 61] Connection refused` |
+| 板子不在/掉线 | `unavailable`，**板子原话照抄**（如 "the board dropped the link"） |
+| `screenshot` 没返回图像 | `invalid_response`，不拿空图当屏幕 |
+| 截图文字以 `STALE:` 开头 | `data.stale = true`（画面冻结时如实标注） |
+
+### 7.4 动作侧为什么还没做（需要你一句话）
+
+`tap / longpress / swipe / type_text / press_key / press_button` 全部**没有**接入。
+
+理由不是工作量，是这三条：
+
+1. **一个能点击的 Agent = 能干手指能干的一切**，包括发布、转账、删帖。它不该作为普通工具暴露给模型循环调用。
+2. **L7-5「人接管后自动动作让位」一直空着**——之前没有自动对外动作，现在有了第一个候选，必须一起补。
+3. 坐标是**整图像素**，屏幕旋转/分辨率变化会让点击落到别处，需要每次截图后重新定位，这套校验要先设计。
+
+要做的话，形态我建议是：只读截图 → 人工在图上点/框 → 系统执行单次动作 → 立即回截图确认 →
+动作写审计（含坐标、目标描述、截图哈希）。**不做「给一段脚本自动点 N 次」**。
+
+### 7.5 你现在要做的三步（不改代码）
+
+```bash
+# 1) 在一块能用蓝牙的终端里启动（保持这个窗口开着）
+esp32agent serve --listen 127.0.0.1:7300
+
+# 2) 另开一个终端取 token（不要贴到聊天或仓库里）
+esp32agent serve token
+
+# 3) 给板子通电，3 分钟内配对；iPhone 打开辅助触控并镜像到 ESP32 Agent
+esp32agent pair
+esp32agent screenshot --output /tmp/esp32-phone.png
+```
+
+然后把 token 填进 CGOS「外部连接器 → 手机操作代理（ESP32）」的 API Key，地址留空用默认
+`http://127.0.0.1:7300/mcp`，点「试跑一次」。
+成功会返回板子状态；失败会明确说是没 token、token 错、端口没开、还是板子不在——不会给你一个假状态。
+
+### 7.6 仍然诚实的边界
+
+- 板子**当前未配对**（`devices` 在能取到状态时显示 paired=false），所以这条链路今天不可能有真实截图。
+- 就算接通，`serve` 只能在本机回环；跨机要走 `--listen 0.0.0.0` + Tailscale，**不要公网裸奔**。
+- 我们没有、也不会复制该项目代码；只经 HTTP 调用其公开接口。

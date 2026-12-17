@@ -99,6 +99,17 @@ TOOLS: dict[str, ToolSpec] = {
             "properties": {"base": {"type": "string", "description": "三位货币代码，如 CNY"}},
         },
     ),
+    # The phone is reached through esp32agent serve; this tool only asks for its state.
+    # Acting on the phone is deliberately absent: an Agent that could tap would be able to
+    # do anything a finger can, with no approval step.
+    "read_phone_status": ToolSpec(
+        key="read_phone_status",
+        name="读取手机代理状态",
+        description="读取 ESP32 板子与手机的连接状态（是否镜像、画面是否冻结、是否忙碌）。未启用或不可达时拒绝，不猜测。",
+        category="connector",
+        risk="read",
+        input_schema={"type": "object", "properties": {}},
+    ),
     "create_artifact_proposal": ToolSpec(
         key="create_artifact_proposal",
         name="产出提案工件",

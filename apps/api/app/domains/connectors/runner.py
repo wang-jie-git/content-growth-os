@@ -27,6 +27,7 @@ def run(
     params: dict[str, Any] | None = None,
     *,
     http_get: HttpGet | None = None,
+    http_post: Callable[..., Any] | None = None,
     db: Session | None = None,
     adapter: Callable[..., ConnectorResult] | None = None,
 ) -> ConnectorResult:
@@ -48,7 +49,7 @@ def run(
         connector_config.get_secret(db, workspace.id, connector) if db is not None else None
     )
     adapter_config = {"base_url": entry.get("base_url"), "api_key": secret}
-    result = chosen(params or {}, http_get=http_get, config=adapter_config)
+    result = chosen(params or {}, http_get=http_get, http_post=http_post, config=adapter_config)
     cooldown = get_settings().connector_breaker_cooldown_seconds
     policy.breaker_for(connector).record(result.ok, now=None)
     if not result.ok and cooldown <= 0:  # pragma: no cover - defensive

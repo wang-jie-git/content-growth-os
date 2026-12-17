@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 
+from app.domains.connectors.phone import fetch_phone
 from app.domains.connectors.result import ConnectorResult, failure, success
 
 HTTP_TIMEOUT_SECONDS = 8.0
@@ -37,7 +38,11 @@ def _endpoint(config: ConnectorConfig | None, default: str) -> str:
     return base.rstrip("/") if isinstance(base, str) and base.strip() else default
 
 def fetch_weather(
-    params: dict[str, Any], *, http_get: HttpGet | None = None, config: ConnectorConfig | None = None
+    params: dict[str, Any],
+    *,
+    http_get: HttpGet | None = None,
+    http_post: Any = None,  # unused: this adapter only issues GETs (uniform adapter signature)
+    config: ConnectorConfig | None = None,
 ) -> ConnectorResult:
     """Current conditions for a coordinate, via Open-Meteo (no API key required)."""
     lat = params.get("latitude")
@@ -85,7 +90,11 @@ COMMON_CURRENCIES = frozenset(
 )
 
 def fetch_fx_rates(
-    params: dict[str, Any], *, http_get: HttpGet | None = None, config: ConnectorConfig | None = None
+    params: dict[str, Any],
+    *,
+    http_get: HttpGet | None = None,
+    http_post: Any = None,  # unused: this adapter only issues GETs (uniform adapter signature)
+    config: ConnectorConfig | None = None,
 ) -> ConnectorResult:
     """Latest rates for a base currency, via open.er-api.com (no API key required)."""
     base = str(params.get("base") or "CNY").upper()
@@ -225,4 +234,7 @@ def fetch_weather_forecast(
 ADAPTERS: dict[str, Callable[..., ConnectorResult]] = {
     "weather": fetch_weather,
     "fx_rates": fetch_fx_rates,
+    # Imported here so the registry stays one dict. The phone speaks JSON-RPC over POST to
+    # a locally running esp32agent serve, never Bluetooth from this process.
+    "iphone_agent": fetch_phone,
 }

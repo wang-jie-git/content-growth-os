@@ -169,10 +169,11 @@ def test_api_lists_connectors_with_defaults(ws_client: dict) -> None:
     assert by_key["web_search"]["enabled"] is True
     assert by_key["weather"]["enabled"] is False
     assert by_key["fx_rates"]["enabled"] is False
-    # Read-only connectors stay read-only; the iPhone agent is declared separately.
+    # Read-only connectors stay read-only. The phone agent is read-only in this phase:
+    # acting on the phone is a separate, unreviewed decision.
     assert by_key["weather"]["read_only"] is True
     assert by_key["fx_rates"]["read_only"] is True
-    assert by_key["iphone_agent"]["read_only"] is False
+    assert by_key["iphone_agent"]["read_only"] is True
     assert by_key["iphone_agent"]["enabled"] is False
 
 def test_api_trial_reports_disabled(ws_client: dict) -> None:
@@ -351,22 +352,24 @@ def test_geocode_without_results_refuses_to_invent() -> None:
     assert result.error_kind == "invalid_response"
     assert "不猜" in result.message
 
-def test_iphone_agent_is_declared_but_inert() -> None:
-    """Registered so it appears in the UI, off by default, and honest about no adapter."""
+def test_iphone_agent_needs_an_operator_token() -> None:
+    """Enabled, but with no serve token it refuses — and says what is missing."""
     from app.domains.connectors.registry import spec_for
     from app.domains.connectors.runner import run
 
     spec = spec_for("iphone_agent")
     assert spec is not None
-    # Anything that can act on a phone must never be opt-out: it stays off until chosen.
+    # Anything that can reach a phone must never be opt-out: it stays off until chosen.
     assert spec.default_enabled is False
-    assert spec.read_only is False
-    assert spec.kind == "cli"
+    # Read phase: the adapter reads state and screen, it cannot tap.
+    assert spec.read_only is True
+    assert spec.kind == "mcp"
 
-    blocked = run(_enabled("iphone_agent"), "iphone_agent", {})
-    assert blocked.ok is False
-    assert blocked.error_kind == "unavailable"
-    assert "尚未实现适配器" in blocked.message
+    # No db means no stored secret, so the adapter has nothing to authenticate with.
+    result = run(_enabled("iphone_agent"), "iphone_agent", {})
+    assert result.ok is False
+    assert result.error_kind == "bad_request"
+    assert "serve token" in result.message
 
 # ------------------------------------------------------------------ forecast
 def test_forecast_returns_daily_rows() -> None:
