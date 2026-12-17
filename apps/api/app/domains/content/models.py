@@ -62,6 +62,8 @@ class Content(Base, TimestampMixin):
     current_version_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     # Which approved brand DNA version the topic's reasoning came from (ADR-0042).
     source_dna_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Set when this row came from a planner proposal, so re-applying cannot duplicate it.
+    source_task_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
     created_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True, ondelete="SET NULL")
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

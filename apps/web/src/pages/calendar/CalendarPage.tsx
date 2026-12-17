@@ -9,6 +9,7 @@ import { KIND_LABELS, KIND_TONE, type CalendarEntry } from '../../lib/publishing
 import { indexByObject, useStaleMarks } from '../../lib/staleness'
 import { StaleBadge } from '../../components/StaleNotice'
 import { shootAdvice, useWeatherForecast } from '../../lib/weather'
+import { ProposalList } from './ProposalList'
 
 function monthRange(d: Date): { start: string; end: string } {
   const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1))
@@ -19,6 +20,12 @@ function monthRange(d: Date): { start: string; end: string } {
 export function CalendarPage() {
   const ws = useWorkspaceId()
   const [cursor, setCursor] = useState(() => new Date())
+  // Which project the proposal list writes into; proposals are project-scoped.
+  const [projectFilter, setProjectFilter] = useState<string>('')
+  const projects = useQuery({
+    queryKey: ['projects-lite', ws],
+    queryFn: () => request<Page<{ id: string; name: string }>>(`/api/v1/workspaces/${ws}/projects?limit=100`),
+  })
   const { start, end } = monthRange(cursor)
 
   const entries = useQuery({
@@ -108,6 +115,26 @@ export function CalendarPage() {
           ) : null}
         </Card>
       ) : null}
+
+      <Card className="mb-4 p-4">
+        <label className="text-[12.5px] text-mist-200">
+          排期提案归属项目：
+          <select
+            className="ml-2 rounded border border-ink-700 bg-ink-950/60 px-2 py-1 text-[12.5px] text-mist-100"
+            value={projectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
+          >
+            <option value="">（选择项目后显示提案）</option>
+            {(projects.data?.items ?? []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </Card>
+
+      <ProposalList ws={ws} projectId={projectFilter} />
 
       {entries.isLoading ? (
         <Skeleton className="h-40" />

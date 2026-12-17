@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response, status
+from pydantic import BaseModel, Field
 
 from app.api.envelopes import Page
 from app.api.pagination import Pagination, pagination
@@ -29,6 +30,10 @@ from app.domains.publishing.schemas import (
 from app.storage import local as storage
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["publishing"])
+
+class ApplyProposalIn(BaseModel):
+    project_id: uuid.UUID
+    indexes: list[int] = Field(default_factory=list)
 
 
 # ------------------------------------------------------------------ assets
@@ -208,3 +213,40 @@ def storage_file(key: str, expires: int, sig: str) -> Response:
         media_type="application/octet-stream",
         headers={"Content-Disposition": "inline"},
     )
+
+
+@router.get("/calendar/proposals")
+def list_calendar_proposals(db: DbSession, ctx: WsCtx, limit: int = 20) -> list[dict[str, Any]]:
+    """Schedules the planner suggested. Proposals, not commitments, until applied."""
+    from app.domains.content import calendar_proposals
+
+    return calendar_proposals.list_proposals(db, ctx.workspace.id, limit=min(limit, 50))
+
+@router.post("/calendar/proposals/{task_id}/apply")
+def apply_calendar_proposal(
+    task_id: uuid.UUID, payload: ApplyProposalIn, db: DbSession, ctx: WsCtx
+) -> dict[str, Any]:
+    """Apply only the ticked items. No "apply all": each entry is a separate decision."""
+    ctx.require("editor")
+    from app.domains.content import calendar_proposals
+
+    created = calendar_proposals.apply_items(
+        db,
+        workspace_id=ctx.workspace.id,
+        task_id=task_id,
+        project_id=payload.project_id,
+        indexes=payload.indexes,
+        user_id=ctx.user.id,
+    )
+    db.commit()
+    return {
+        "created": [
+            {
+                "id": str(c.id),
+                "title": c.title,
+                "content_type": c.content_type,
+                "planned_publish_at": c.planned_publish_at.isoformat() if c.planned_publish_at else None,
+            }
+            for c in created
+        ]
+    }
