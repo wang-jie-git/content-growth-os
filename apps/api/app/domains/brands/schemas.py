@@ -74,12 +74,15 @@ class ProfileOut(BaseModel):
     source: str
     task_id: uuid.UUID | None
     restored_from_id: uuid.UUID | None
+    revision: int
     created_at: datetime
     approved_at: datetime | None
 
 
 class ProfileUpdate(BaseModel):
     profile_json: dict[str, Any]
+    # Optimistic concurrency: send the revision you last saw. Omit to opt out.
+    expected_revision: int | None = Field(default=None, ge=0)
 
 
 class ApproveRequest(BaseModel):

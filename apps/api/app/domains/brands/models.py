@@ -74,6 +74,8 @@ class BrandProfile(Base):
     source: Mapped[str] = mapped_column(String(32), default="manual", nullable=False)  # manual | ai | restored
     task_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     restored_from_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    # Bumped on every in-place draft edit so a stale save cannot silently win.
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True, ondelete="SET NULL")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

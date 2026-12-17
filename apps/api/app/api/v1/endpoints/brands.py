@@ -144,6 +144,7 @@ def update_profile(brand_id: uuid.UUID, profile_id: uuid.UUID, payload: ProfileU
         profile_id=profile_id,
         user_id=ctx.user.id,
         profile_json=payload.profile_json,
+        expected_revision=payload.expected_revision,
     )
     return ProfileOut.model_validate(profile)
 

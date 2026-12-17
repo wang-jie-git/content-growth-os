@@ -131,6 +131,7 @@ def update_strategy(
         strategy_id=strategy_id,
         user_id=ctx.user.id,
         strategy_json=payload.strategy_json,
+        expected_revision=payload.expected_revision,
     )
     return StrategyOut.model_validate(strategy)
 

@@ -70,12 +70,16 @@ class StrategyOut(BaseModel):
     source: str
     task_id: uuid.UUID | None
     plan_id: uuid.UUID | None
+    revision: int
     created_at: datetime
     approved_at: datetime | None
 
 
 class StrategyUpdate(BaseModel):
     strategy_json: dict[str, Any]
+    # Optimistic concurrency: send the revision you last saw. Omit to opt out
+    # (backwards compatible with clients that do not track it yet).
+    expected_revision: int | None = Field(default=None, ge=0)
 
 
 class ApproveIn(BaseModel):

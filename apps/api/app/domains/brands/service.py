@@ -245,13 +245,20 @@ def update_profile_draft(
     profile_id: uuid.UUID,
     user_id: uuid.UUID,
     profile_json: dict[str, Any],
+    expected_revision: int | None = None,
 ) -> BrandProfile:
     profile = get_profile(db, workspace_id, brand_id, profile_id)
     if profile.status != "draft":
         raise Conflict("只有草稿版本可以编辑；已批准版本请新建版本", details={"status": profile.status})
+    if expected_revision is not None and expected_revision != profile.revision:
+        raise Conflict(
+            "这份品牌资料已被其他人改过，你的保存会覆盖他们的修改",
+            details={"expected_revision": expected_revision, "current_revision": profile.revision},
+        )
     normalized = _validate_profile_json(profile_json)
     profile.profile_json = normalized
     profile.completeness = dna_logic.completeness(normalized["dna"])
+    profile.revision += 1
     audit.record(
         db,
         workspace_id=workspace_id,
@@ -259,7 +266,7 @@ def update_profile_draft(
         entity_type="brand_profile",
         entity_id=profile.id,
         actor_user_id=user_id,
-        metadata={"version": profile.version},
+        metadata={"version": profile.version, "revision": profile.revision},
     )
     db.commit()
     return profile

@@ -88,6 +88,8 @@ class ProjectStrategy(Base):
     created_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True, ondelete="SET NULL")
     # Which approved brand DNA version this strategy was reasoned from (ADR-0042).
     source_dna_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Bumped on every in-place draft edit so a stale save cannot silently win.
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

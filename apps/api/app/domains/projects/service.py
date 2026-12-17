@@ -295,14 +295,21 @@ def update_strategy_draft(
     strategy_id: uuid.UUID,
     user_id: uuid.UUID,
     strategy_json: dict[str, Any],
+    expected_revision: int | None = None,
 ) -> ProjectStrategy:
     strategy = get_strategy(db, workspace_id, project_id, strategy_id)
     if strategy.status != "draft":
         raise Conflict("只有草稿策略可以编辑", details={"status": strategy.status})
+    if expected_revision is not None and expected_revision != strategy.revision:
+        raise Conflict(
+            "这份策略已被其他人改过，你的保存会覆盖他们的修改",
+            details={"expected_revision": expected_revision, "current_revision": strategy.revision},
+        )
     normalized = strategy_logic.normalize(strategy_json)
     project = get_project(db, workspace_id, project_id)
     strategy.strategy_json = normalized
     strategy.checks = strategy_logic.run_checks(normalized, _brand_dna(db, project))
+    strategy.revision += 1
     audit.record(
         db,
         workspace_id=workspace_id,
@@ -310,7 +317,7 @@ def update_strategy_draft(
         entity_type="project_strategy",
         entity_id=strategy.id,
         actor_user_id=user_id,
-        metadata={"version": strategy.version},
+        metadata={"version": strategy.version, "revision": strategy.revision},
     )
     db.commit()
     return strategy

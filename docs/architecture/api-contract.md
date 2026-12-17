@@ -413,3 +413,14 @@ Evaluation Center may render a read-only timeline over `GET /agent-evaluations` 
 - 发布结果登记 `POST /publishing` 不拦：那是在记录已经发生的事实，拦它只会让人不去记录。
 
 前端（L12-5 已完成）：内容列表与日历显示「待核对」金色徽标；内容详情页显示变更摘要、原因与「已核对，解除」输入框，`basis` 为空时前端即拦截不提交。没有批量清除入口。
+
+## 并发覆盖检测（红线 2 最小范围，ADR-0042）
+
+| Method | Path | 字段 | 行为 |
+|---|---|---|---|
+| PATCH | `/projects/{pid}/strategies/{sid}` | `expected_revision`（可选，`>=0`） | 与当前 `revision` 不符 → `409`，`details` 为 `{expected_revision, current_revision}` |
+| PATCH | `/brands/{bid}/profiles/{pid}` | `expected_revision`（可选，`>=0`） | 同上 |
+
+`StrategyOut` / `ProfileOut` 新增 `revision`（从 0 开始，每次原地编辑 +1）。不传 `expected_revision` 时保持旧行为，老客户端不受影响。
+
+范围说明：CGOS 其余写入都是追加式（新版本行 / 状态列），不存在静默覆盖，因此**不加**版本校验。幂等键 `op_id`/`op_fingerprint` 与统一写入口 dispatcher 明确不做，理由见 `docs/task-plans/L2-write-entry-tradeoff.md`。
