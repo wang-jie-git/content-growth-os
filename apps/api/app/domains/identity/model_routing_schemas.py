@@ -72,11 +72,16 @@ class AiBudgetConfig(BaseModel):
     period_days: int = Field(default=30, ge=1, le=365)
     max_tokens: int | None = Field(default=None, ge=1)
     max_cost_usd: float | None = Field(default=None, ge=0)
+    # Redline 8: three tiers, checked independently. None means "no limit here".
+    per_call_max_usd: float | None = Field(default=None, ge=0)
+    per_agent_day_usd: float | None = Field(default=None, ge=0)
+    global_day_usd: float | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def _has_a_limit(self) -> AiBudgetConfig:
-        if self.enabled and self.max_tokens is None and self.max_cost_usd is None:
-            raise ValueError("启用预算时至少配置 max_tokens 或 max_cost_usd")
+        tiers = (self.per_call_max_usd, self.per_agent_day_usd, self.global_day_usd)
+        if self.enabled and self.max_tokens is None and self.max_cost_usd is None and not any(tiers):
+            raise ValueError("启用预算时至少配置 max_tokens、max_cost_usd 或某一级日额度")
         return self
 
 
@@ -85,6 +90,9 @@ class AiBudgetOut(BaseModel):
     period_days: int
     max_tokens: int | None
     max_cost_usd: float | None
+    per_call_max_usd: float | None = None
+    per_agent_day_usd: float | None = None
+    global_day_usd: float | None = None
     can_edit: bool
 
 

@@ -424,3 +424,30 @@ Evaluation Center may render a read-only timeline over `GET /agent-evaluations` 
 `StrategyOut` / `ProfileOut` 新增 `revision`（从 0 开始，每次原地编辑 +1）。不传 `expected_revision` 时保持旧行为，老客户端不受影响。
 
 范围说明：CGOS 其余写入都是追加式（新版本行 / 状态列），不存在静默覆盖，因此**不加**版本校验。幂等键 `op_id`/`op_fingerprint` 与统一写入口 dispatcher 明确不做，理由见 `docs/task-plans/L2-write-entry-tradeoff.md`。
+
+## 连接器守卫（红线 7，ADR-0042）
+
+三道独立闸门，按顺序检查，任一不过即拒绝，且**均不影响本地读写**：
+
+| 闸门 | 来源 | 拦截码 |
+|---|---|---|
+| 全局急停 | 部署级 `CONNECTORS_KILL_SWITCH=1`（不依赖数据库） | `CONNECTORS_KILL_SWITCH` |
+| 连接器开关 | `workspaces.settings.connectors.<key>.enabled`，**默认关闭** | `CONNECTOR_DISABLED` |
+| 熔断器 | 进程内，连续失败 N 次后冷却 `CONNECTOR_BREAKER_COOLDOWN_SECONDS` | `CONNECTOR_BREAKER_OPEN` |
+
+注册表 `domains/connectors/registry.py` 是白名单：未注册的连接器一律 `CONNECTOR_UNKNOWN`，无论 Agent 要求什么。当前注册 `web_search`（默认开启，只读）、`weather` / `fx_rates`（默认关闭，只读）。
+
+`web_search` 仍使用 `ai/research` 里自有的 `_Circuit`：该函数没有 workspace 上下文。迁移到通用熔断器是 L7-4，等第一个真实连接器需要共享状态时再做，避免为迁移而迁移。
+
+## 三级 AI 额度（红线 8，ADR-0042）
+
+`AiBudgetConfig` / `AiBudgetOut` 新增 `per_call_max_usd`、`per_agent_day_usd`、`global_day_usd`，`None` 表示该级不设限，三级独立判定：
+
+| 拦截码 | 含义 |
+|---|---|
+| `AI_BUDGET_PER_CALL_LIMIT` | 单次调用预留成本超过单次上限 |
+| `AI_BUDGET_AGENT_DAY_LIMIT` | 某 Agent 今日累计 + 本次预留超过日上限 |
+| `AI_BUDGET_GLOBAL_DAY_LIMIT` | 工作区今日累计 + 本次预留超过日上限 |
+| `AI_BUDGET_MODEL_UNPRICED` | 配置了额度但模型无登记价格，拒绝猜测成本 |
+
+启用额度本身不再要求必须配置 `max_tokens` 或 `max_cost_usd`——任一级日额度也算有效上限。

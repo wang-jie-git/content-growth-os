@@ -29,6 +29,11 @@ class BudgetConfig:
     period_days: int
     max_tokens: int | None
     max_cost_usd: Decimal | None
+    # Redline 8 three tiers. ``None`` means "no limit at this level"; a call must pass
+    # all three, so a generous day cap cannot override a strict per-call cap.
+    per_call_max_usd: Decimal | None = None
+    per_agent_day_usd: Decimal | None = None
+    global_day_usd: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -73,9 +78,30 @@ def resolve_budget(workspace: Workspace | None) -> BudgetConfig:
             raise ValidationFailed("AI 预算 max_cost_usd 不是有效数字") from exc
         if max_cost_usd < 0:
             raise ValidationFailed("AI 预算 max_cost_usd 不能为负")
-    if enabled and max_tokens is None and max_cost_usd is None:
-        raise ValidationFailed("启用 AI 预算时至少配置 max_tokens 或 max_cost_usd")
-    return BudgetConfig(enabled=enabled, period_days=period_days, max_tokens=max_tokens, max_cost_usd=max_cost_usd)
+    tiers: dict[str, Decimal | None] = {}
+    for field_name in ("per_call_max_usd", "per_agent_day_usd", "global_day_usd"):
+        value = raw.get(field_name)
+        if value is None:
+            tiers[field_name] = None
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+            raise ValidationFailed(f"AI 预算 {field_name} 必须是数字")
+        try:
+            parsed = Decimal(str(value))
+        except InvalidOperation as exc:
+            raise ValidationFailed(f"AI 预算 {field_name} 不是有效数字") from exc
+        if parsed < 0:
+            raise ValidationFailed(f"AI 预算 {field_name} 不能为负")
+        tiers[field_name] = parsed
+    if enabled and max_tokens is None and max_cost_usd is None and not any(tiers.values()):
+        raise ValidationFailed("启用 AI 预算时至少配置 max_tokens、max_cost_usd 或某一级日额度")
+    return BudgetConfig(
+        enabled=enabled,
+        period_days=period_days,
+        max_tokens=max_tokens,
+        max_cost_usd=max_cost_usd,
+        **tiers,
+    )
 
 
 def evaluate(
@@ -158,6 +184,69 @@ def evaluate(
                 ),
                 details=details,
             )
+
+    tiers_configured = any((budget.per_call_max_usd, budget.per_agent_day_usd, budget.global_day_usd))
+    if tiers_configured:
+        price = load_prices(s).get(routing.model)
+        if price is None:
+            details["code"] = "AI_BUDGET_MODEL_UNPRICED"
+            return BudgetDecision(
+                allowed=False,
+                code="AI_BUDGET_MODEL_UNPRICED",
+                message=f"日额度已配置，但模型 {routing.model} 未登记精确价格，无法核实本次成本",
+                details=details,
+            )
+        unit = max(price.input_per_million, price.output_per_million)
+        reservation_cost = (Decimal(reservation) / Decimal(1_000_000)) * unit
+        details["reserved_cost_usd"] = float(reservation_cost)
+
+        if budget.per_call_max_usd is not None and reservation_cost > budget.per_call_max_usd:
+            details["code"] = "AI_BUDGET_PER_CALL_LIMIT"
+            details["per_call_limit_usd"] = float(budget.per_call_max_usd)
+            return BudgetDecision(
+                allowed=False,
+                code="AI_BUDGET_PER_CALL_LIMIT",
+                message=(
+                    f"单次调用上限拦截：本次最多占用 ${reservation_cost:.4f}，"
+                    f"超过单次上限 ${budget.per_call_max_usd:.4f}"
+                ),
+                details=details,
+            )
+
+        if budget.per_agent_day_usd is not None or budget.global_day_usd is not None:
+            today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+            day = summary(db, workspace_id=workspace.id, since=today, group_by="agent")
+            agent_today = next((b for b in day["buckets"] if b["key"] == agent_key), None)
+            agent_cost = Decimal(str(agent_today["cost_usd"])) if agent_today else Decimal(0)
+            day_total = day["total"]["cost_usd"]
+            details["agent_cost_today_usd"] = float(agent_cost)
+            details["workspace_cost_today_usd"] = float(day_total)
+
+            if budget.per_agent_day_usd is not None and agent_cost + reservation_cost > budget.per_agent_day_usd:
+                details["code"] = "AI_BUDGET_AGENT_DAY_LIMIT"
+                details["per_agent_day_limit_usd"] = float(budget.per_agent_day_usd)
+                return BudgetDecision(
+                    allowed=False,
+                    code="AI_BUDGET_AGENT_DAY_LIMIT",
+                    message=(
+                        f"Agent 日额度拦截：{agent_key} 今日已用 ${agent_cost:.4f}，"
+                        f"本次最多 ${reservation_cost:.4f}，超过日上限 ${budget.per_agent_day_usd:.4f}"
+                    ),
+                    details=details,
+                )
+
+            if budget.global_day_usd is not None and day_total + reservation_cost > budget.global_day_usd:
+                details["code"] = "AI_BUDGET_GLOBAL_DAY_LIMIT"
+                details["global_day_limit_usd"] = float(budget.global_day_usd)
+                return BudgetDecision(
+                    allowed=False,
+                    code="AI_BUDGET_GLOBAL_DAY_LIMIT",
+                    message=(
+                        f"全局日额度拦截：今日已用 ${day_total:.4f}，本次最多 ${reservation_cost:.4f}，"
+                        f"超过日上限 ${budget.global_day_usd:.4f}"
+                    ),
+                    details=details,
+                )
 
     return BudgetDecision(allowed=True, details=details)
 

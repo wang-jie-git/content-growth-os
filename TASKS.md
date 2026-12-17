@@ -166,11 +166,13 @@
 ### P2 — V1.1 连接器开工前必须补（红线 7 / 红线 8）
 | # | 任务 | 状态 |
 |---|---|---|
-| L7-1 | per-连接器开关（熔断只停该外部能力，不影响本地读写） | TODO |
-| L7-2 | 全局紧急停止（Kill Switch）+ 人接管后自动动作让位 | TODO |
-| L7-3 | 把搜索熔断（`search_breaker`）扩展为连接器通用熔断 + 告警 | TODO |
-| L8-1 | 在 `AiBudgetConfig` 之上补 `per_agent_day` / `global_day` 两级配额 | TODO |
-| L8-2 | 超限置 `failed` 或暂停并告警，不自动无限重试 | TODO |
+| L7-1 | per-连接器开关（`settings.connectors.<key>.enabled`，默认关闭） | DONE (2026-12-17) |
+| L7-2 | 全局紧急停止（部署级 `CONNECTORS_KILL_SWITCH`，不依赖数据库） | DONE (2026-12-17) |
+| L7-3 | 连接器通用熔断器（`domains/connectors/policy.py`）；搜索保留自有熔断待迁移 | DONE (2026-12-17) |
+| L8-1 | 三级额度 `per_call` / `per_agent_day` / `global_day` | DONE (2026-12-17) |
+| L8-2 | 超限返回明确拦截（`AI_BUDGET_*_LIMIT`），不做无限重试 | DONE (2026-12-17) |
+| L7-4 | 把 `web_search` 现有 `_Circuit` 迁到通用熔断器（需 workspace 上下文） | TODO |
+| L7-5 | 人接管后自动动作让位（尚未有自动对外动作，随第一个写连接器实现） | TODO |
 
 ### P3 — 接外部连接器时（红线 6 输入侧）
 | # | 任务 | 状态 |

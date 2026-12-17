@@ -100,6 +100,9 @@ def get_budget(ctx: WsCtx) -> AiBudgetOut:
         period_days=budget.period_days,
         max_tokens=budget.max_tokens,
         max_cost_usd=float(budget.max_cost_usd) if budget.max_cost_usd is not None else None,
+        per_call_max_usd=float(budget.per_call_max_usd) if budget.per_call_max_usd is not None else None,
+        per_agent_day_usd=float(budget.per_agent_day_usd) if budget.per_agent_day_usd is not None else None,
+        global_day_usd=float(budget.global_day_usd) if budget.global_day_usd is not None else None,
         can_edit=ctx.role in ("owner", "admin"),
     )
 

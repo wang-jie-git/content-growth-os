@@ -99,6 +99,10 @@ class Settings(BaseSettings):
     search_timeout_seconds: float = 70.0
     search_cache_ttl_seconds: int = 3600
     search_breaker_cooldown_seconds: int = 300
+    # Redline 7: one deployment-level switch stops every outward action at once. It is
+    # env-only on purpose so it still works when the data layer is the broken part.
+    connectors_kill_switch: bool = False
+    connector_breaker_cooldown_seconds: int = 300
 
     # --- storage: local disk or an S3-compatible bucket (AWS S3 / MinIO / R2) ---
     # S3 startup validation is fail-closed: a bad bucket or credential must not fall back
