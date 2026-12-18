@@ -91,6 +91,7 @@ AGENTS: dict[str, AgentSpec] = {
         allowed_tools=("read_brand_context", "read_workspace_summary"),
         context_profile={"sections": ["workspace", "brand"]},
         max_tokens=3000,
+        prompt_version="v2",
         human_review_policy="L1",
     ),
     "content_researcher": AgentSpec(
