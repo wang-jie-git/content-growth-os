@@ -124,7 +124,13 @@ def update_brand(
             setattr(brand, field, patch[field])
     if "facts" in patch and isinstance(patch["facts"], dict):
         changed["facts"] = {"keys": sorted(patch["facts"].keys())}
-        brand.facts = {**brand.facts, **patch["facts"]}
+        merged = dict(brand.facts)
+        for key, value in patch["facts"].items():
+            if value is None:
+                merged.pop(key, None)
+            else:
+                merged[key] = value
+        brand.facts = merged
     if changed:
         audit.record(
             db,

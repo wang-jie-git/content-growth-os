@@ -203,3 +203,49 @@ def test_ai_dna_generation_creates_draft_only(ws_client: dict) -> None:
     # diff against canonical (none yet) lists every differing section
     diff = c["client"].get(f"{base}/{bid}/profiles/{draft['id']}/diff", headers=c["h"]).json()
     assert diff["total"] > 0
+
+
+def test_brand_facts_patch_merge_and_prompt_context(ws_client: dict) -> None:
+    """Human-entered facts are editable, merged, and visible to prompt context."""
+    c = ws_client
+    base = f"/api/v1/workspaces/{c['ws']}/brands"
+    bid = _create_brand(c, "外贸事实品牌")
+
+    first = c["client"].patch(
+        f"{base}/{bid}",
+        json={
+            "facts": {
+                "true_selling_points": ["小批量快反", "可提供英文规格书"],
+                "certifications": ["待补"],
+            }
+        },
+        headers=c["h"],
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["facts"]["true_selling_points"] == ["小批量快反", "可提供英文规格书"]
+
+    second = c["client"].patch(
+        f"{base}/{bid}",
+        json={"facts": {"main_markets": ["中东", "拉美"], "true_selling_points": ["已核实：30 天交期"]}},
+        headers=c["h"],
+    )
+    assert second.status_code == 200, second.text
+    facts = second.json()["facts"]
+    assert facts["certifications"] == ["待补"]
+    assert facts["main_markets"] == ["中东", "拉美"]
+    assert facts["true_selling_points"] == ["已核实：30 天交期"]
+
+    detail = c["client"].get(f"{base}/{bid}", headers=c["h"]).json()
+    assert detail["brand"]["facts"] == facts
+
+    ctx = c["client"].get(f"{base}/{bid}/context-preview", headers=c["h"]).json()["context"]
+    assert ctx["facts"] == facts
+
+    cleared = c["client"].patch(
+        f"{base}/{bid}",
+        json={"facts": {"certifications": None}},
+        headers=c["h"],
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert "certifications" not in cleared.json()["facts"]
+    assert cleared.json()["facts"]["main_markets"] == ["中东", "拉美"]

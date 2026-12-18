@@ -17,9 +17,11 @@ import { DnaEditor } from './DnaEditor'
 import { InterviewPanel } from './InterviewPanel'
 import { ProfileBadge } from './ProfileBadge'
 import { ContextList } from './ContextList'
+import { BrandFactsPanel } from './BrandFactsPanel'
 import { RawJson } from '../ai-team/OutputSummary'
 
 const TABS = [
+  { key: 'facts', label: '品牌事实' },
   { key: 'profiles', label: '品牌基因版本' },
   { key: 'interview', label: '品牌访谈' },
   { key: 'context', label: 'AI 上下文' },
@@ -188,7 +190,9 @@ export function BrandDetailPage() {
         ))}
       </div>
 
-      {tab === 'interview' ? (
+      {tab === 'facts' ? (
+        <BrandFactsPanel brand={d.brand} />
+      ) : tab === 'interview' ? (
         <InterviewPanel ws={ws} brandId={brandId!} onDone={() => {
           void qc.invalidateQueries({ queryKey: ['brand', ws, brandId] })
         }} />
