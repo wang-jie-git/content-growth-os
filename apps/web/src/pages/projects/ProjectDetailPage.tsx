@@ -6,6 +6,8 @@ import { cx } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
 import {
+  BUYER_TYPE_LABELS,
+  MARKET_LABELS,
   OBJECTIVE_LABELS,
   PLATFORM_LABELS,
   PROJECT_STATUS_LABELS,
@@ -139,8 +141,10 @@ export function ProjectDetailPage() {
             <Link to={`/brands/${p.brand_id}`} className="hover:text-ember-400">
               {d.brand_name}
             </Link>{' '}
-            · {PLATFORM_LABELS[p.primary_platform] ?? p.primary_platform} · {OBJECTIVE_LABELS[p.objective] ?? p.objective} ·{' '}
-            {PROJECT_STATUS_LABELS[p.status] ?? p.status}
+            · {PLATFORM_LABELS[p.primary_platform] ?? p.primary_platform} ·{' '}
+            {MARKET_LABELS[p.market ?? ''] ?? p.market ?? '未设市场'} ·{' '}
+            {BUYER_TYPE_LABELS[p.buyer_type ?? ''] ?? p.buyer_type ?? '未设买家类型'} ·{' '}
+            {OBJECTIVE_LABELS[p.objective] ?? p.objective} · {PROJECT_STATUS_LABELS[p.status] ?? p.status}
           </p>
         </div>
         <div className="text-right text-[12.5px]">

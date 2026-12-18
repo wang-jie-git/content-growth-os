@@ -37,6 +37,8 @@
 ## 后续 Phase（已定契约，未建表）
 `brands` / `brand_profiles` / `content_projects` / `project_strategies` / `content_pillars` / `topics` / `contents` / `content_versions` / `production_plans` / `production_checklist_items` / `assets` / `publishing_records` / `content_metrics` / `reviews` / `insights` —— 字段以蓝图 §7 为基线，落地时随 Phase 迁移。
 
+`content_projects` 额外登记 `market` / `locale` / `buyer_type`（可空；ADR-0043），用于内贸/外贸项目结构化语言、市场与买家类型；空值保持默认国内行为。
+
 ## 规则
 - 每条查询带 workspace 作用域（repository 强制）。
 - 恢复 = 新版本；已发布/已分析内容不可物理删除。

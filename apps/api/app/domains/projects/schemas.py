@@ -6,7 +6,9 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.domains.projects.models import BUYER_TYPES, MARKETS, PLATFORMS
 
 
 class ProjectCreate(BaseModel):
@@ -15,11 +17,35 @@ class ProjectCreate(BaseModel):
     description: str | None = None
     objective: str = "awareness"
     primary_platform: str = "xiaohongshu"
+    market: str | None = None
+    locale: str | None = None
+    buyer_type: str | None = None
     target_audience: dict[str, Any] = Field(default_factory=dict)
     start_date: date | None = None
     end_date: date | None = None
     cadence: dict[str, Any] = Field(default_factory=dict)
     success_metrics: list[str] = Field(default_factory=list)
+
+    @field_validator("primary_platform")
+    @classmethod
+    def _platform(cls, value: str) -> str:
+        if value not in PLATFORMS:
+            raise ValueError(f"未知平台：{value}")
+        return value
+
+    @field_validator("market")
+    @classmethod
+    def _market(cls, value: str | None) -> str | None:
+        if value is not None and value not in MARKETS:
+            raise ValueError(f"未知市场：{value}")
+        return value
+
+    @field_validator("buyer_type")
+    @classmethod
+    def _buyer_type(cls, value: str | None) -> str | None:
+        if value is not None and value not in BUYER_TYPES:
+            raise ValueError(f"未知买家类型：{value}")
+        return value
 
 
 class ProjectPatch(BaseModel):
@@ -27,11 +53,35 @@ class ProjectPatch(BaseModel):
     description: str | None = None
     objective: str | None = None
     primary_platform: str | None = None
+    market: str | None = None
+    locale: str | None = None
+    buyer_type: str | None = None
     target_audience: dict[str, Any] | None = None
     start_date: date | None = None
     end_date: date | None = None
     cadence: dict[str, Any] | None = None
     success_metrics: list[str] | None = None
+
+    @field_validator("primary_platform")
+    @classmethod
+    def _platform(cls, value: str | None) -> str | None:
+        if value is not None and value not in PLATFORMS:
+            raise ValueError(f"未知平台：{value}")
+        return value
+
+    @field_validator("market")
+    @classmethod
+    def _market(cls, value: str | None) -> str | None:
+        if value is not None and value not in MARKETS:
+            raise ValueError(f"未知市场：{value}")
+        return value
+
+    @field_validator("buyer_type")
+    @classmethod
+    def _buyer_type(cls, value: str | None) -> str | None:
+        if value is not None and value not in BUYER_TYPES:
+            raise ValueError(f"未知买家类型：{value}")
+        return value
 
 
 class ProjectStatusIn(BaseModel):
@@ -47,6 +97,9 @@ class ProjectOut(BaseModel):
     description: str | None
     objective: str
     primary_platform: str
+    market: str | None
+    locale: str | None
+    buyer_type: str | None
     target_audience: dict[str, Any]
     start_date: date | None
     end_date: date | None

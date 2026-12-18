@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from app.domains.ai_runtime.models import AgentTask
 from app.main import app as shared_app
 from app.storage import local as storage
 
@@ -74,6 +75,33 @@ def _approve_content(c: dict) -> None:
     assert review.status_code == 201, review.text
     approved = c["client"].post(f"{base}/status", json={"status": "approved"}, headers=c["h"])
     assert approved.status_code == 200, approved.text
+
+    # The deterministic publishing gate also requires platform-format copy.
+    from app.db import session as session_module
+
+    with session_module.SessionLocal() as db:
+        db.add(
+            AgentTask(
+                workspace_id=uuid.UUID(c["ws"]),
+                project_id=uuid.UUID(c["pid"]),
+                subject_type="content",
+                subject_id=uuid.UUID(c["content"]["id"]),
+                task_type="platform_format",
+                agent_key="platform_format_advisor",
+                status="succeeded",
+                input_json={"content_id": c["content"]["id"]},
+                output_json={
+                    "title": "发布标题",
+                    "caption": "发布正文",
+                    "cover_text": "封面文字",
+                    "hashtags": [],
+                    "platform_notes": [],
+                    "guidance_stale": False,
+                    "summary": "平台格式",
+                },
+            )
+        )
+        db.commit()
 
 
 # ------------------------------------------------------------------ storage safety

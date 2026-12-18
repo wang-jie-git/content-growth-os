@@ -6,6 +6,8 @@ import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
 import type { BrandListItem } from '../../lib/brand-types'
 import {
+  BUYER_TYPE_LABELS,
+  MARKET_LABELS,
   OBJECTIVE_LABELS,
   PLATFORM_LABELS,
   PROJECT_STATUS_LABELS,
@@ -28,6 +30,9 @@ export function ProjectsPage() {
   const [name, setName] = useState('')
   const [objective, setObjective] = useState('leads')
   const [platform, setPlatform] = useState('shipinhao')
+  const [market, setMarket] = useState('domestic')
+  const [locale, setLocale] = useState('zh-CN')
+  const [buyerType, setBuyerType] = useState('end_consumer')
   const [metric, setMetric] = useState('')
   const [offset, setOffset] = useState(0)
   const pageSize = 20
@@ -51,6 +56,9 @@ export function ProjectsPage() {
           name,
           objective,
           primary_platform: platform,
+          market,
+          locale: locale || null,
+          buyer_type: buyerType || null,
           success_metrics: metric ? [metric] : [],
         },
       }),
@@ -121,6 +129,27 @@ export function ProjectsPage() {
                 ))}
               </select>
             </Field>
+            <Field label="市场">
+              <select className={inputClass} value={market} onChange={(e) => setMarket(e.target.value)}>
+                {Object.entries(MARKET_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="内容语言 / locale" hint="例如 zh-CN、en-US、ar-SA、es-ES、pt-BR">
+              <input className={inputClass} value={locale} onChange={(e) => setLocale(e.target.value)} placeholder="zh-CN" />
+            </Field>
+            <Field label="目标买家类型">
+              <select className={inputClass} value={buyerType} onChange={(e) => setBuyerType(e.target.value)}>
+                {Object.entries(BUYER_TYPE_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </Field>
           </div>
           <div className="mt-4">
             <Field label="成功指标" hint="要能观测；没有基线就写「需建立基线：…」">
@@ -154,6 +183,8 @@ export function ProjectsPage() {
                     <p className="font-display text-[19px] text-mist-100">{p.name}</p>
                     <p className="mt-0.5 text-[12px] text-fg-muted">
                       {brandById.get(p.brand_id)?.name ?? '未知品牌'} · {PLATFORM_LABELS[p.primary_platform] ?? p.primary_platform} ·{' '}
+                      {MARKET_LABELS[p.market ?? ''] ?? p.market ?? '未设市场'} ·{' '}
+                      {BUYER_TYPE_LABELS[p.buyer_type ?? ''] ?? p.buyer_type ?? '未设买家类型'} ·{' '}
                       {OBJECTIVE_LABELS[p.objective] ?? p.objective}
                     </p>
                   </div>

@@ -340,3 +340,67 @@ def test_source_ledger_keeps_retrieved_sources_when_model_omits_refs() -> None:
     # provider sources keep priority even when the model also cites them
     both = collect_sources({"research_refs": ["https://a.example/x"]}, retrieved)
     assert [x["origin"] for x in both] == ["research_step"]
+
+
+def test_foreign_trade_project_fields_and_platform_are_structured() -> None:
+    c = _signup(TestClient(shared_app))
+    bid = _brand_with_approved_dna(c)
+    base = f"/api/v1/workspaces/{c['ws']}/projects"
+    r = c["client"].post(
+        base,
+        json={
+            "brand_id": bid,
+            "name": "中东经销商 TikTok 线",
+            "objective": "leads",
+            "primary_platform": "tiktok",
+            "market": "middle_east",
+            "locale": "ar-SA",
+            "buyer_type": "distributor",
+            "success_metrics": ["询盘数"],
+        },
+        headers=c["h"],
+    )
+    assert r.status_code == 201, r.text
+    project = r.json()
+    assert project["market"] == "middle_east"
+    assert project["locale"] == "ar-SA"
+    assert project["buyer_type"] == "distributor"
+    detail = c["client"].get(f"{base}/{project['id']}", headers=c["h"]).json()
+    assert detail["project"]["primary_platform"] == "tiktok"
+
+    patched = c["client"].patch(
+        f"{base}/{project['id']}",
+        json={"market": "africa", "buyer_type": "b2b_importer"},
+        headers=c["h"],
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["market"] == "africa"
+    assert patched.json()["buyer_type"] == "b2b_importer"
+
+
+def test_unknown_foreign_trade_platform_is_rejected() -> None:
+    c = _signup(TestClient(shared_app))
+    bid = _brand_with_approved_dna(c)
+    r = c["client"].post(
+        f"/api/v1/workspaces/{c['ws']}/projects",
+        json={"brand_id": bid, "name": "坏平台", "primary_platform": "threads"},
+        headers=c["h"],
+    )
+    assert r.status_code == 422
+
+
+def test_language_rule_reads_nested_project_section() -> None:
+    from app.ai.orchestration.runner import _language_rule
+
+    assert "en-US" in _language_rule({"project": {"project": {"locale": "en-US", "market": "asia"}}})
+    assert "外贸项目" in _language_rule({"project": {"project": {"market": "middle_east"}}})
+    assert "默认用简体中文" in _language_rule({"project": {"project": {"market": "domestic", "locale": None}}})
+
+
+def test_foreign_trade_fields_are_in_project_detail() -> None:
+    c = _signup(TestClient(shared_app))
+    bid = _brand_with_approved_dna(c)
+    pid = _project(c, bid, "外贸详情字段")
+    detail = c["client"].get(f"/api/v1/workspaces/{c['ws']}/projects/{pid}", headers=c["h"]).json()["project"]
+    assert detail["primary_platform"] == "shipinhao"
+    assert "market" in detail and "locale" in detail and "buyer_type" in detail

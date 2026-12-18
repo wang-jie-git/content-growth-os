@@ -4,6 +4,7 @@ import { Button, Card, Skeleton } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
 import { ApiError, request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
+import { platformLabel } from '../../lib/labels'
 import {
   REQUEST_STATUS_LABELS,
   REQUEST_STATUS_TONE,
@@ -14,7 +15,7 @@ import {
 
 const OPEN: PublishRequest['status'][] = ['proposed', 'approved']
 
-export function PublishPanel({ contentId }: { contentId: string }) {
+export function PublishPanel({ contentId, platform: contentPlatform }: { contentId: string; platform?: string }) {
   const ws = useWorkspaceId()
   const qc = useQueryClient()
   const [url, setUrl] = useState('')
@@ -22,6 +23,7 @@ export function PublishPanel({ contentId }: { contentId: string }) {
   const [notes, setNotes] = useState('')
   const [preview, setPreview] = useState<ExecuteResult | null>(null)
   const [blocked, setBlocked] = useState<string | null>(null)
+  const [planError, setPlanError] = useState<string | null>(null)
 
   const readiness = useQuery({
     queryKey: ['readiness', ws, contentId],
@@ -38,6 +40,16 @@ export function PublishPanel({ contentId }: { contentId: string }) {
     void qc.invalidateQueries({ queryKey: ['publish-requests', ws, contentId] })
     void qc.invalidateQueries({ queryKey: ['readiness', ws, contentId] })
   }
+
+  const generateCopy = useMutation({
+    mutationFn: () =>
+      request<{ plan: { id: string } }>(
+        `/api/v1/workspaces/${ws}/contents/${contentId}/generate-platform-copy`,
+        { method: 'POST' },
+      ),
+    onSuccess: () => setPlanError(null),
+    onError: (e) => setPlanError((e as Error).message),
+  })
 
   const latest = requests.data?.items[0] ?? null
   const open = latest && OPEN.includes(latest.status) ? latest : null
@@ -85,7 +97,7 @@ export function PublishPanel({ contentId }: { contentId: string }) {
       request<unknown>(`/api/v1/workspaces/${ws}/contents/${contentId}/publish-records`, {
         method: 'POST',
         body: {
-          platform: 'shipinhao',
+          platform: readiness.data?.platform ?? contentPlatform,
           published_at: new Date().toISOString(),
           post_url: url || null,
           account_name: account || null,
@@ -106,7 +118,9 @@ export function PublishPanel({ contentId }: { contentId: string }) {
       ),
   })
 
-  const busy = propose.isPending || act.isPending || run.isPending
+  const platform = readiness.data?.platform ?? contentPlatform ?? ''
+  const busy = propose.isPending || act.isPending || run.isPending || generateCopy.isPending
+  const copy = readiness.data?.platform_copy ?? null
 
   return (
     <div className="space-y-3">
@@ -117,6 +131,17 @@ export function PublishPanel({ contentId }: { contentId: string }) {
             <p className="mt-1 text-[12px] text-fg-muted">
               自动发布必须先过审批。审批通过后也只有这一处能发出去。
             </p>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-mist-300">
+              <span>当前内容平台：<span className="text-mist-100">{platformLabel(platform)}</span></span>
+              <span>
+                发布连接器：
+                <span className={readiness.data?.connector_configured ? 'text-moss-400' : 'text-gold-400'}>
+                  {readiness.data?.connector_configured
+                    ? `已配置（${readiness.data.connector_id}）`
+                    : '未配置；只能演练或人工登记'}
+                </span>
+              </span>
+            </div>
           </div>
           {latest ? (
             <span className={cx('shrink-0 text-[12px]', REQUEST_STATUS_TONE[latest.status])}>
@@ -124,6 +149,14 @@ export function PublishPanel({ contentId }: { contentId: string }) {
             </span>
           ) : null}
         </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => generateCopy.mutate()} loading={generateCopy.isPending}>
+            {copy ? '重新生成平台格式' : '生成平台格式'}
+          </Button>
+          <span className="text-[11.5px] text-fg-muted">生成计划后需人工批准，批准前不会调用模型。</span>
+        </div>
+        {planError ? <p className="mt-1 text-[12px] text-ember-400">{planError}</p> : null}
 
         {latest ? (
           <div className="mt-2 space-y-1 text-[12px] text-fg-muted">
@@ -222,6 +255,25 @@ export function PublishPanel({ contentId }: { contentId: string }) {
 
       {readiness.isLoading ? <Skeleton className="h-40" /> : null}
       {readiness.data ? <ReadinessCard r={readiness.data} /> : null}
+
+      {copy ? (
+        <Card className="p-4" data-testid="platform-copy">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-[13px] text-mist-100">目标平台发布格式 · {platformLabel(platform)}</p>
+            <p className="text-[11.5px] text-fg-muted">任务 {copy.task_id.slice(0, 8)}</p>
+          </div>
+          <div className="mt-2 space-y-1.5 text-[12.5px] text-mist-300">
+            <p>标题：{copy.title || '（空）'}</p>
+            <p className="whitespace-pre-wrap">正文：{copy.caption || '（空）'}</p>
+            <p>封面文字：{copy.cover_text || '（空）'}</p>
+            <p>话题：{copy.hashtags.length ? copy.hashtags.map((tag) => `#${tag}`).join(' ') : '（空）'}</p>
+            <p>平台提醒：{copy.platform_notes.length ? copy.platform_notes.join('；') : '（空）'}</p>
+            {copy.guidance_stale ? (
+              <p className="text-gold-400">⚠ 平台规则提示可能过期，发布前请到平台后台核实。</p>
+            ) : null}
+          </div>
+        </Card>
+      ) : null}
 
       <Card className="p-4">
         <p className="text-[13px] text-mist-100">登记发布结果（手动）</p>

@@ -17,6 +17,7 @@ from dataclasses import dataclass
 DEFAULT_WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 DEFAULT_FX_URL = "https://open.er-api.com/v6/latest"
 DEFAULT_PHONE_URL = "http://127.0.0.1:7300/mcp"
+DEFAULT_WORKBENCH_URL = "http://127.0.0.1:4319/api/mcp"
 
 @dataclass(frozen=True)
 class ConnectorSpec:
@@ -49,6 +50,16 @@ CONNECTORS: dict[str, ConnectorSpec] = {
         kind="mcp",
         read_only=True,
         default_base_url=DEFAULT_PHONE_URL,
+    ),
+    # Workbench owns customer/order/approval state. CGOS can read its state and preview
+    # skills, but cannot dispatch, propose or install through this connector.
+    "smart_trade_workbench": ConnectorSpec(
+        "smart_trade_workbench",
+        "智能外贸工作台（只读）",
+        kind="mcp",
+        read_only=True,
+        default_enabled=False,
+        default_base_url=DEFAULT_WORKBENCH_URL,
     ),
 }
 

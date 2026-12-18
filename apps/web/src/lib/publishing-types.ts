@@ -22,6 +22,17 @@ export type ReadinessCheck = {
   blocking: boolean
 }
 
+export type PlatformCopy = {
+  task_id: string
+  title: string
+  caption: string
+  cover_text: string
+  hashtags: string[]
+  platform_notes: string[]
+  guidance_stale: boolean
+  summary: string
+}
+
 export type Readiness = {
   ready: boolean
   checks: ReadinessCheck[]
@@ -29,6 +40,10 @@ export type Readiness = {
   warnings: string[]
   publishing_supported: boolean
   note: string
+  platform: string
+  connector_configured: boolean
+  connector_id: string | null
+  platform_copy: PlatformCopy | null
 }
 
 export type CalendarEntry = {

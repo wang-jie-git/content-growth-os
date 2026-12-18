@@ -294,7 +294,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
       ) : tab === 'production' ? (
         <ProductionPanel contentId={contentId} canGenerate={!locked} />
       ) : tab === 'publish' ? (
-        <PublishPanel contentId={contentId} />
+        <PublishPanel contentId={contentId} platform={c.platform} />
       ) : tab === 'reviews' ? (
         <ReviewPanel
           ws={ws}

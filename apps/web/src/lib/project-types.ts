@@ -7,6 +7,9 @@ export type Project = {
   description: string | null
   objective: string
   primary_platform: string
+  market: string | null
+  locale: string | null
+  buyer_type: string | null
   target_audience: Record<string, unknown>
   start_date: string | null
   end_date: string | null
@@ -178,6 +181,30 @@ export const PLATFORM_LABELS: Record<string, string> = {
   bilibili: 'B站',
   wechat_oa: '公众号',
   weibo: '微博',
+  tiktok: 'TikTok',
+  facebook: 'Facebook',
+  youtube: 'YouTube',
+  instagram: 'Instagram',
+  reddit: 'Reddit',
+  linkedin: 'LinkedIn',
+  website: '独立站 / 网站',
+  other: '其他',
+}
+
+export const MARKET_LABELS: Record<string, string> = {
+  domestic: '内贸 / 国内',
+  asia: '亚洲',
+  africa: '非洲',
+  latam: '拉丁美洲',
+  middle_east: '中东',
+  global: '全球',
+}
+
+export const BUYER_TYPE_LABELS: Record<string, string> = {
+  b2b_importer: 'B2B 进口商',
+  distributor: '经销商',
+  retailer: '零售商',
+  end_consumer: '终端消费者',
   other: '其他',
 }
 

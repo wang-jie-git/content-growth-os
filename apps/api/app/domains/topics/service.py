@@ -172,6 +172,47 @@ def count_topics(
     return int(db.scalar(stmt) or 0)
 
 
+
+
+def _normalize_topic_format(value: Any) -> str:
+    """Keep topic.format inside the database's VARCHAR(40) boundary.
+
+    Models sometimes return a descriptive format like "Reel (Short-form video)" or
+    "Carousel (4-5 slides)". The structured part before the first separator is the
+    canonical format; the descriptive suffix remains in the prompt output/log.
+    """
+    raw = str(value or "").strip()
+    lowered = raw.lower()
+    aliases = {
+        "short_video": "short_video", "reel": "short_video", "reels": "short_video", "video": "short_video",
+        "image_text": "image_text", "image": "image_text", "static": "image_text", "single_image": "image_text",
+        "carousel": "carousel", "slides": "carousel", "slide": "carousel",
+        "long_post": "long_post", "article": "article", "post": "post", "live_outline": "live_outline",
+    }
+    candidates = [lowered]
+    for sep in ("(", "（", ":", "-", "/"):
+        if sep in lowered:
+            candidates.append(lowered.split(sep, 1)[0].strip())
+    candidates.append("short_video")
+    for candidate in candidates:
+        if candidate in aliases:
+            return aliases[candidate]
+    return "short_video"
+
+def _normalize_content_goal(value: Any, premise: str = "") -> str:
+    """Persist the bounded enum used by Topic.content_goal, never a long prose sentence.
+
+    AI prompts in foreign-trade projects frequently return an English sentence such
+    as "Demonstrate reliable handling of small-batch orders", while the database
+    column is VARCHAR(80). The full reasoning remains in premise / strategy JSON;
+    the column stores the same objective code used by scoring and the UI.
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        raw = str(premise or "")
+    code = scoring.objective_code(raw)
+    return code if code in ("awareness", "engagement", "leads", "sales", "education", "community", "other") else "other"
+
 def _require_project(db: Session, workspace_id: uuid.UUID, project_id: uuid.UUID) -> ContentProject:
     project = db.scalar(
         select(ContentProject).where(ContentProject.id == project_id, ContentProject.workspace_id == workspace_id)
@@ -222,8 +263,8 @@ def create_topic(
         audience_pain=str(data.get("audience_pain") or ""),
         hook_idea=str(data.get("hook_idea") or ""),
         cta=str(data.get("cta") or ""),
-        format=str(data.get("format") or "short_video"),
-        content_goal=data.get("content_goal") or scoring.objective_of(data.get("premise") or ""),
+        format=_normalize_topic_format(data.get("format")),
+        content_goal=_normalize_content_goal(data.get("content_goal"), str(data.get("premise") or "")),
         key_points=[str(x) for x in (data.get("key_points") or [])],
         evidence_notes=[e for e in (data.get("evidence_notes") or []) if isinstance(e, dict)],
         source_refs=[e for e in (data.get("source_refs") or []) if isinstance(e, dict)],
@@ -261,7 +302,13 @@ def patch_topic(db: Session, *, workspace_id: uuid.UUID, topic_id: uuid.UUID, us
     changed: list[str] = []
     for field in editable_text:
         if field in patch and patch[field] is not None:
-            setattr(topic, field, patch[field])
+            _set_value = (
+                _normalize_content_goal(patch[field], str(patch.get("premise") or topic.premise or ""))
+                if field == "content_goal"
+                else _normalize_topic_format(patch[field]) if field == "format"
+                else patch[field]
+            )
+            setattr(topic, field, _set_value)
             changed.append(field)
     for list_field in ("key_points", "evidence_notes", "source_refs"):
         if list_field in patch and patch[list_field] is not None:
@@ -439,8 +486,8 @@ def persist_batch(
             title=title[:300],
             premise=premise,
             audience_pain=str(proposal.get("audience_pain") or ""),
-            content_goal=str(proposal.get("content_goal") or "") or scoring.objective_of(premise),
-            format=str(proposal.get("format") or "short_video"),
+            content_goal=_normalize_content_goal(proposal.get("content_goal"), premise),
+            format=_normalize_topic_format(proposal.get("format")),
             hook_idea=str(proposal.get("hook_idea") or ""),
             cta=str(proposal.get("cta") or ""),
             key_points=[str(x) for x in (proposal.get("key_points") or [])][:6],

@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from app.domains.ai_runtime.models import AgentTask
 from app.domains.publishing.models import PublishRequest
 from app.main import app as shared_app
 
@@ -114,6 +115,36 @@ def _make_ready(c: dict) -> None:
     assert client.post(f"/api/v1/workspaces/{c['ws']}/assets/{created['asset']['id']}/complete", headers=h).status_code == 200
 
 
+PLATFORM_COPY = {
+    "title": "Instagram 发布标题",
+    "caption": "这是按 Instagram 平台生成的发布正文。",
+    "cover_text": "封面文字",
+    "hashtags": ["foreigntrade", "b2b"],
+    "platform_notes": ["规则以平台后台为准"],
+    "guidance_stale": True,
+    "summary": "Instagram 平台格式建议",
+}
+
+
+def _add_platform_copy(c: dict, db, **overrides) -> AgentTask:
+    """A succeeded, human-approved platform-format task — not a script version."""
+    output = {**PLATFORM_COPY, **overrides}
+    task = AgentTask(
+        workspace_id=uuid.UUID(c["ws"]),
+        project_id=uuid.UUID(c["pid"]),
+        subject_type="content",
+        subject_id=uuid.UUID(c["content"]["id"]),
+        task_type="platform_format",
+        agent_key="platform_format_advisor",
+        status="succeeded",
+        input_json={"content_id": c["content"]["id"]},
+        output_json=output,
+    )
+    db.add(task)
+    db.commit()
+    return task
+
+
 def _propose(c: dict, **payload) -> object:
     return c["client"].post(
         f"/api/v1/workspaces/{c['ws']}/contents/{c['content']['id']}/publish-requests",
@@ -125,6 +156,10 @@ def _propose(c: dict, **payload) -> object:
 def _ready_request(c: dict) -> dict:
     """An approved request, ready to be executed."""
     _make_ready(c)
+    from app.db import session as session_module
+
+    with session_module.SessionLocal() as db:
+        _add_platform_copy(c, db)
     created = _propose(c)
     assert created.status_code == 201, created.text
     rid = created.json()["id"]
@@ -170,6 +205,23 @@ def test_propose_rejects_unknown_platform(ctx) -> None:
     assert _propose(ctx, platform="weibo").status_code == 422
 
 
+def test_foreign_trade_platform_without_connector_is_blocked_not_sent(ctx, db) -> None:
+    _make_ready(ctx)
+    _add_platform_copy(ctx, db, title="TikTok 标题", caption="TikTok 正文")
+    created = _propose(ctx, platform="tiktok")
+    assert created.status_code == 201, created.text
+    rid = created.json()["id"]
+    approved = ctx["client"].post(
+        f"/api/v1/workspaces/{ctx['ws']}/publish-requests/{rid}/approve", json={}, headers=ctx["h"]
+    )
+    assert approved.status_code == 200, approved.text
+    result = ctx["client"].post(
+        f"/api/v1/workspaces/{ctx['ws']}/publish-requests/{rid}/execute", json={"live": True}, headers=ctx["h"]
+    )
+    assert result.status_code == 409
+    assert result.json()["error"]["details"]["error_code"] == "no_connector"
+
+
 def test_second_open_request_conflicts(ctx) -> None:
     assert _propose(ctx).status_code == 201
     again = _propose(ctx)
@@ -194,9 +246,38 @@ def test_approve_succeeds_once_ready(ctx) -> None:
     assert done["request"]["approved_by"] is not None
 
 
-def test_approve_can_edit_the_body_it_approves(ctx) -> None:
+def test_platform_copy_is_required_and_used_in_payload(ctx, db) -> None:
+    _make_ready(ctx)
+    base = f"/api/v1/workspaces/{ctx['ws']}/contents/{ctx['content']['id']}"
+    before = ctx["client"].get(f"{base}/readiness", headers=ctx["h"]).json()
+    assert before["ready"] is False
+    assert any("平台发布格式" in b for b in before["blockers"])
+    assert before["platform"] == ctx["content"]["platform"]
+    assert before["connector_configured"] is False
+
+    task = _add_platform_copy(ctx, db)
+    after = ctx["client"].get(f"{base}/readiness", headers=ctx["h"]).json()
+    assert after["ready"] is True
+    assert after["platform_copy"]["task_id"] == str(task.id)
+    assert after["connector_configured"] is False
+    assert "没有连接器" in after["note"]
+
+    created = _propose(ctx)
+    assert created.status_code == 201, created.text
+    payload = created.json()["payload_json"]
+    assert payload["title"] == PLATFORM_COPY["title"]
+    assert payload["body"] == PLATFORM_COPY["caption"]
+    assert payload["cover_text"] == PLATFORM_COPY["cover_text"]
+    assert payload["hashtags"] == PLATFORM_COPY["hashtags"]
+    assert payload["platform_notes"] == PLATFORM_COPY["platform_notes"]
+    assert payload["guidance_stale"] is True
+    assert payload["platform_copy_task_id"] == str(task.id)
+
+
+def test_approve_can_edit_the_body_it_approves(ctx, db) -> None:
     """Edit-then-Approve: the approved text is the edited text, and it is flagged."""
     _make_ready(ctx)
+    _add_platform_copy(ctx, db)
     rid = _propose(ctx).json()["id"]
     r = ctx["client"].post(
         f"/api/v1/workspaces/{ctx['ws']}/publish-requests/{rid}/approve",

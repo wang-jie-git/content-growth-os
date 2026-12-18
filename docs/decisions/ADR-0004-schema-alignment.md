@@ -46,6 +46,7 @@ Phase 2–5 开发中，我为了让功能跑通，改动了若干蓝图已定�
 | `content_pillars` | `key` / `objective_code` / `strategy_id` | AI 需要用稳定标识引用支柱 |
 | `brands` | `facts` | 访谈收集的原始事实 |
 | `content_projects` | `success_metrics` | 蓝图 project 无此字段，但 §7.7 strategy 有；项目层提前收集便于策略引用 |
+| `content_projects` | `market` / `locale` / `buyer_type` | 内贸/外贸双模式需要结构化市场、语言与买家类型；为空时保持国内默认行为（ADR-0043） |
 | `users` / `workspaces` | `last_login_at` / `settings` | 运维必需 |
 
 ### 明确不做的事

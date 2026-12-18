@@ -120,6 +120,13 @@ def test_build_queries_uses_brand_and_platform() -> None:
     assert all(q.strip() for q in queries)
 
 
+def test_build_queries_accepts_foreign_trade_platforms() -> None:
+    project = {"primary_platform": "tiktok", "market": "middle_east"}
+    queries = guard.build_queries({"identity": {"行业": "户外用品"}}, project, "寻找海外经销商")
+    assert any("tiktok" in q.lower() for q in queries)
+    assert all(len(q) <= 40 for q in queries)
+
+
 def test_claim_guard_blocks_thin_evidence() -> None:
     assert guard.check_claims(["数据显示通勤内容增长 30%"], [], "none")
     assert guard.check_claims(["平台规则要求日更"], [], "none")

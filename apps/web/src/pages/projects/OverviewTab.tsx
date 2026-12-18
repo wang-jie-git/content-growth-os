@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, formatTime } from '../../components/ui/primitives'
-import { OBJECTIVE_LABELS, PLATFORM_LABELS, type ProjectDetail } from '../../lib/project-types'
+import { BUYER_TYPE_LABELS, MARKET_LABELS, OBJECTIVE_LABELS, PLATFORM_LABELS, type ProjectDetail } from '../../lib/project-types'
 
 export function OverviewTab({
   detail,
@@ -24,9 +24,12 @@ export function OverviewTab({
       <div className="space-y-4">
         <Card className="p-5">
           <h2 className="font-display text-[17px] text-mist-100">项目设定</h2>
-          <dl className="mt-3 grid grid-cols-2 gap-3 text-[13px]">
+          <dl className="mt-3 grid grid-cols-2 gap-3 text-[13px] md:grid-cols-3">
             <Row label="目标" value={OBJECTIVE_LABELS[p.objective] ?? p.objective} />
             <Row label="主平台" value={PLATFORM_LABELS[p.primary_platform] ?? p.primary_platform} />
+            <Row label="市场" value={MARKET_LABELS[p.market ?? ''] ?? p.market ?? '未设置'} />
+            <Row label="内容语言" value={p.locale ?? '默认简体中文'} />
+            <Row label="目标买家" value={BUYER_TYPE_LABELS[p.buyer_type ?? ''] ?? p.buyer_type ?? '未设置'} />
             <Row label="创建时间" value={formatTime(p.created_at)} />
             <Row label="品牌基因" value={detail.brand_dna_version ? `正式版 v${detail.brand_dna_version}` : '尚未批准'} />
           </dl>

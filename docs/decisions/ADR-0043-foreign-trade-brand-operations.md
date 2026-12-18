@@ -1,0 +1,39 @@
+# ADR-0043：内贸/外贸双模式品牌运营与 Workbench 只读边界
+
+- 状态：Accepted
+- 日期：2026-12-18
+- 影响范围：项目设定、平台枚举、AI 语言规则、连接器白名单、外贸品牌运营
+- 相关文档：`docs/product/mvp-scope.md`、`docs/architecture/api-contract.md`、`docs/architecture/data-model.md`
+
+## 背景
+
+CGOS 原先只按国内内容平台和简体中文设计。外贸品牌运营需要同一套 Brand DNA、策略、选题、脚本、审核、日历、资产、发布准备与复盘流程，同时支持 TikTok、Facebook、YouTube、Instagram、Reddit、LinkedIn 与独立站，面向亚洲、非洲、拉丁美洲与中东买家。
+
+CGOS 与智能外贸工作台的分工不变：
+
+- 智能外贸工作台：客户、询盘、报价、订单、审批、外发执行与归因；Workbench 审批是权威。
+- CGOS：品牌事实、内容策略与生产、审核、日历、资产、发布准备和复盘。
+- 共用概念：一个产品线映射一个 `brand`；不共用数据库、登录或审批状态。
+- Workbench 只读能力作为外部连接器接入；不得从 CGOS 自动派任务、审批、安装技能或发布。
+
+## 决策
+
+1. **双模式并存**：保留国内平台与默认简体中文；新增外贸平台 canonical code：`tiktok`、`facebook`、`youtube`、`instagram`、`reddit`、`linkedin`、`website`。无真实连接器时发布准备仍必须 `blocked/no_connector`，不得伪装成功。
+2. **项目显示字段**：`content_projects` 新增可空列 `market`、`locale`、`buyer_type`。老项目为空时保持原有中文国内行为，不做数据回填猜测。值由后端 allowlist 校验并以迁移落地。
+3. **上下文优先**：策略、选题和脚本上下文携带上述字段；prompt 默认简体中文，当项目提供 `locale` 或外贸 `market` 时按目标语言/本地语言输出，并要求本地化单位、货币、日期与文化/宗教敏感性；认证、销量、评价、年限、价格一律不得编造。
+4. **连接器白名单**：新增 `smart_trade_workbench`（`kind=mcp`、`read_only=true`、默认关闭）。只允许 `wb_state`、`wb_skills_list`、`wb_skill_preview`、`wb_skill_run`；明确禁止 `dispatch_task`、`propose_action`、`wb_skill_install` 与 `*`。发请求前拒绝 forbidden tool，错误必须诚实映射为失败。
+5. **Workbench 身份**：在 Workbench `config/mcp-clients.json` 新增 `cgos` 客户端，仅绑定上述四个只读工具；token 值只存 `data/auth/mcp-tokens.json`（0600），不入仓库。
+6. **人工审批与非自动发布**：AI 只提案；内容导入 Workbench 必须为 `source=import,status=draft`，审批和发布归属 Workbench；CGOS 不自动发布、不自主审批。
+
+## 明确不做
+
+- 不新增 Workbench 写入工具给 CGOS。
+- 不把 Workbench 数据库或认证合入 CGOS。
+- 不把国内平台替换为外贸平台；不破坏现有项目和测试。
+- 不在无连接器时创建假回执、假发送状态或假平台数据。
+
+## 后果
+
+- 旧项目、默认简体中文和国内流程保持兼容；外贸项目可通过结构化字段驱动本地化内容。
+- 外贸平台可以进入发布准备并被诚实标记为无连接器阻塞。
+- Workbench 只读接入可审计、可撤销，且无法通过 MCP 越过人工审批。

@@ -30,7 +30,24 @@ from app.db.base import Base, TimestampMixin, fk, uuid_pk
 OBJECTIVES = ("awareness", "engagement", "leads", "sales", "education", "community", "other")
 PROJECT_STATUSES = ("planning", "active", "paused", "completed", "archived")
 STRATEGY_STATUSES = ("draft", "approved", "superseded")
-PLATFORMS = ("xiaohongshu", "douyin", "shipinhao", "bilibili", "wechat_oa", "weibo", "other")
+PLATFORMS = (
+    "xiaohongshu",
+    "douyin",
+    "shipinhao",
+    "bilibili",
+    "wechat_oa",
+    "weibo",
+    "tiktok",
+    "facebook",
+    "youtube",
+    "instagram",
+    "reddit",
+    "linkedin",
+    "website",
+    "other",
+)
+MARKETS = ("domestic", "asia", "africa", "latam", "middle_east", "global")
+BUYER_TYPES = ("b2b_importer", "distributor", "retailer", "end_consumer", "other")
 
 
 class ContentProject(Base, TimestampMixin):
@@ -52,6 +69,9 @@ class ContentProject(Base, TimestampMixin):
     description: Mapped[str | None] = mapped_column(Text)
     objective: Mapped[str] = mapped_column(String(80), default="awareness", nullable=False)
     primary_platform: Mapped[str] = mapped_column(String(40), default="xiaohongshu", nullable=False)
+    market: Mapped[str | None] = mapped_column(String(40))
+    locale: Mapped[str | None] = mapped_column(String(20))
+    buyer_type: Mapped[str | None] = mapped_column(String(40))
     target_audience: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     start_date: Mapped[date | None] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)

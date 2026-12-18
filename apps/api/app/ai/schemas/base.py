@@ -114,6 +114,19 @@ def objective_code(text: str) -> str:
     for word, code in mapping.items():
         if word in text:
             return code
+    # Foreign-trade prompts return English prose for objective/content_goal.
+    # Map the common buyer-journey terms deterministically so the short database
+    # objective_code column never receives an unchecked sentence.
+    english_mapping = {
+        "awareness": ("awareness", "reach", "visibility", "brand awareness", "trust", "credibility", "exposure"),
+        "engagement": ("engagement", "interaction", "comment", "share", "community"),
+        "leads": ("lead", "inquiry", "inquiries", "buyer", "prospect", "contact", "quote", "sourcing"),
+        "sales": ("sales", "sell", "conversion", "conversion", "purchase", "order", "revenue"),
+        "education": ("education", "educate", "teach", "explain", "guide", "how-to", "tutorial"),
+    }
+    for code, words in english_mapping.items():
+        if any(word in lowered for word in words):
+            return code
     return "other"
 
 

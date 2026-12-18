@@ -124,6 +124,14 @@ Base：`/api/v1`。认证：`Authorization: Bearer <access_token>`。工作区�
 
 确认请求必须原样回放预览中的指令、项目/内容、动作或模式、目标、`binding_sha256`，并携带 `draft_id`（动态）或 `content_version_id`（内容动作）。`binding_sha256` 不匹配、内容当前版本变化、草案过期或引用被改绑时返回 `409`；未知动作返回 `422`；viewer 返回 `403`。确认本身不启动执行，计划仍须走既有 `POST /plans/{id}/approve`。
 
+## 内贸/外贸项目与 Workbench 只读连接器（ADR-0043）
+
+项目创建/更新/输出增加可空字段 `market`（`domestic` / `asia` / `africa` / `latam` / `middle_east` / `global`）、`locale`（如 `zh-CN` / `en-US` / `ar-SA` / `es-ES` / `pt-BR`）与 `buyer_type`（`b2b_importer` / `distributor` / `retailer` / `end_consumer` / `other`）。`primary_platform` 允许外贸平台 `tiktok`、`facebook`、`youtube`、`instagram`、`reddit`、`linkedin`、`website`，并保留原国内平台与 `other`。未指定 locale/market 时保持简体中文默认行为；无真实平台连接器时发布准备继续返回 `blocked/no_connector`。
+
+连接器 `smart_trade_workbench` 以 MCP 只读方式接入智能外贸工作台：仅允许 `wb_state`、`wb_skills_list`、`wb_skill_preview`、`wb_skill_run`；`dispatch_task`、`propose_action`、`wb_skill_install` 和 `*` 在发请求前拒绝。连接器默认关闭，需工作区显式开启并配置 token；失败按 `bad_request` / `unavailable` / `invalid_response` 返回，不产生假成功。Workbench 的审批与发布状态是权威，CGOS 不自动发布。
+
+品牌来源预览：`POST /workspaces/{id}/connectors/smart_trade_workbench/brand-sources`（`viewer+`）调用上述只读 `wb_state`，按产品线的 `brand` 聚合候选品牌；没有品牌字段的产品以产品自身名称作为候选，缺失字段保持为空。响应只返回人工审阅所需字段（产品、内容策略、当前工作区映射），不返回成本价、媒体载荷或正文，并固定声明 `read_only=true`、`requires_human_confirmation=true`。该接口不创建 Brand、不生成 Brand DNA 草稿，也不调用任何 Workbench 写工具；前端只允许“带入新建品牌表单”，创建和 DNA 审批仍由人工完成。
+
 ## AI Director 受控提案（V1.1 Phase 5）
 
 | 方法 | 路径 | 说明 |

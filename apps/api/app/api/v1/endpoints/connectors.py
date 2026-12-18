@@ -11,6 +11,7 @@ from app.domains.connectors import config as connector_config
 from app.domains.connectors import policy, runner
 from app.domains.connectors.adapters import MAX_FORECAST_DAYS, fetch_weather_forecast, geocode
 from app.domains.connectors.registry import is_registered
+from app.domains.connectors.workbench_sources import preview_brand_sources
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/connectors", tags=["connectors"])
 
@@ -98,6 +99,21 @@ def try_connector(connector: str, payload: TryIn, db: DbSession, ctx: WsCtx) -> 
         entry = connector_config.get_entry(ctx.workspace, "weather")
         params = connector_config.weather_params_with_saved_location(entry, params)
     return runner.run(ctx.workspace, connector, params, db=db).as_dict()
+
+@router.post("/smart_trade_workbench/brand-sources")
+def workbench_brand_sources(db: DbSession, ctx: WsCtx) -> dict[str, Any]:
+    """Read-only preview of Workbench product lines for manual Brand creation.
+
+    The connector guard runs first. This endpoint never writes a Brand, a Brand DNA
+    draft or any Workbench mutation; the UI must ask a human before importing values.
+    """
+    ctx.require("viewer")
+    return preview_brand_sources(
+        ctx.workspace,
+        workspace_id=str(ctx.workspace.id),
+        db=db,
+    )
+
 
 @router.get("/geocode/search", response_model=GeocodeOut)
 def search_location(q: str, ctx: WsCtx) -> GeocodeOut:

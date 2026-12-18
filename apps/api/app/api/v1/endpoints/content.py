@@ -171,6 +171,36 @@ def generate_script(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Any:
     return _plan_detail(db, ctx.workspace.id, plan.id)
 
 
+@router.post("/contents/{content_id}/generate-platform-copy", status_code=status.HTTP_201_CREATED)
+def generate_platform_copy(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Any:
+    """Workflow D variant: platform-specific publishing copy, approved by a human.
+
+    The output is kept on the succeeded task until a person approves the plan. It is
+    never written into the script version, because that would silently reopen review.
+    """
+    ctx.require("editor")
+    content = service.get_content(db, ctx.workspace.id, content_id)
+    from app.domains.orchestration import engine
+
+    plan = engine.create_plan(
+        db,
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        workflow_key="platform_format",
+        objective=(
+            f"内容ID：{content.id}\n"
+            f"为《{content.title}》生成目标平台 {content.platform} 的发布标题、正文、"
+            "封面文字、话题词与平台规则提醒。"
+        ),
+        project_id=content.project_id,
+        content_id=content.id,
+        title=f"平台格式与发布检查：{content.title[:40]}",
+    )
+    from app.api.v1.endpoints.projects import _plan_detail
+
+    return _plan_detail(db, ctx.workspace.id, plan.id)
+
+
 @router.post("/contents/{content_id}/ai-action", status_code=status.HTTP_201_CREATED)
 def ai_action(content_id: uuid.UUID, payload: ContentAiActionIn, db: DbSession, ctx: WsCtx) -> Any:
     """Workflow D variant: one allow-listed local edit, approved by a human before it runs."""

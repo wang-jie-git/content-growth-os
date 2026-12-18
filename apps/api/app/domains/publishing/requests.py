@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Conflict, NotFound, NotImplementedYet, ValidationFailed
 from app.domains import audit
 from app.domains.content import service as content_service
+from app.domains.content.platform_copy import latest_platform_copy
 from app.domains.publishing import service as publishing_service
 from app.domains.publishing.models import PublishRequest
 
@@ -40,9 +41,24 @@ CONNECTORS: dict[str, str | None] = {
     "xiaohongshu": None,
     "douyin": None,
     "wechat_official": None,
+    # Foreign-trade platforms share the same honest gate: allowed to prepare, blocked
+    # until a real connector exists.
+    "tiktok": None,
+    "facebook": None,
+    "youtube": None,
+    "instagram": None,
+    "reddit": None,
+    "linkedin": None,
+    "website": None,
 }
 
 OPEN_STATUSES = ("proposed", "approved")
+
+
+def connector_status(platform: str) -> dict[str, Any]:
+    """Readiness-facing status. A registered-but-unimplemented connector stays explicit."""
+    connector_id = CONNECTORS.get(platform)
+    return {"platform": platform, "configured": connector_id is not None, "id": connector_id}
 
 
 class NotSent(Exception):
@@ -89,14 +105,20 @@ def _snapshot(db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID) -> di
     content = content_service.get_content(db, workspace_id, content_id)
     version = content_service.current_version(db, content)
     script = version.content_json if version else {}
+    platform_copy = latest_platform_copy(db, workspace_id, content_id)
     return {
         "content_id": str(content.id),
-        "title": content.title,
+        "title": (platform_copy or {}).get("title") or content.title,
         "platform": content.platform,
         "content_type": content.content_type,
         "version_id": str(version.id) if version else None,
         "version": version.version if version else None,
-        "body": (script or {}).get("body") if isinstance(script, dict) else None,
+        "body": (platform_copy or {}).get("caption") or ((script or {}).get("body") if isinstance(script, dict) else None),
+        "cover_text": (platform_copy or {}).get("cover_text"),
+        "hashtags": (platform_copy or {}).get("hashtags"),
+        "platform_notes": (platform_copy or {}).get("platform_notes"),
+        "guidance_stale": (platform_copy or {}).get("guidance_stale"),
+        "platform_copy_task_id": (platform_copy or {}).get("task_id"),
         "captured_at": _now().isoformat(),
     }
 

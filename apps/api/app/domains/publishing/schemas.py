@@ -67,6 +67,10 @@ class ReadinessOut(BaseModel):
     warnings: list[str]
     publishing_supported: bool
     note: str
+    platform: str
+    connector_configured: bool
+    connector_id: str | None = None
+    platform_copy: dict[str, Any] | None = None
     # Present only when a brand/platform change invalidates this piece (ADR-0042).
     stale_marks: list[dict[str, Any]] | None = None
 

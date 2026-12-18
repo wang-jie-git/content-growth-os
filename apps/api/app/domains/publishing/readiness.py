@@ -22,6 +22,8 @@ def evaluate(
     assets: list[dict[str, Any]],
     approved: bool,
     platform: str,
+    platform_copy: dict[str, Any] | None = None,
+    connector: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     checks: list[dict[str, Any]] = []
 
@@ -79,6 +81,31 @@ def evaluate(
         platform or "未设置平台",
     )
 
+    has_platform_copy = bool(
+        platform_copy
+        and (str(platform_copy.get("title") or "").strip() or str(platform_copy.get("caption") or "").strip())
+    )
+    add(
+        "platform_copy",
+        "目标平台发布格式已生成并确认",
+        has_platform_copy,
+        (
+            f"已生成（任务 {platform_copy.get('task_id')}）"
+            if has_platform_copy
+            else "尚未生成平台标题/正文；请先运行「平台格式与发布检查」并经人工批准"
+        ),
+    )
+
+    connector_configured = bool(connector and connector.get("configured"))
+    connector_id = str((connector or {}).get("id") or "") or None
+    add(
+        "connector",
+        "发布连接器已配置",
+        connector_configured,
+        connector_id or f"{platform or '当前平台'} 未配置，只能演练或人工登记",
+        blocking=False,
+    )
+
     blockers = [c["label"] + "：" + c["detail"] for c in checks if c["blocking"] and not c["ok"]]
     warnings = [c["label"] + "：" + c["detail"] for c in checks if not c["blocking"] and not c["ok"]]
     return {
@@ -88,10 +115,19 @@ def evaluate(
         "warnings": warnings,
         # explicit so no caller can mistake "ready" for "published"
         "publishing_supported": False,
+        "platform": platform,
+        "connector_configured": connector_configured,
+        "connector_id": connector_id,
+        "platform_copy": platform_copy,
         "note": (
             "这些检查只说明内容具备发布条件，不代表已发布。"
-            "自动发布需先提交申请并通过审批；当前所有平台都还没有连接器，"
-            "执行会被拦截并明确告知内容没有发出。实际发布后请回填链接。"
+            "自动发布需先提交申请并通过审批；"
+            + (
+                f"当前平台 {platform} 还没有连接器，真实发布会被拦截并明确告知内容没有发出。"
+                if not connector_configured
+                else f"当前平台 {platform} 的连接器已登记，但执行仍须人工批准；批准前不会发出。"
+            )
+            + "实际发布后请回填链接。"
         ),
     }
 

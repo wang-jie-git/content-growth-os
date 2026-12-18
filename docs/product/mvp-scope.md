@@ -20,7 +20,7 @@
 
 `workspace_id`（全部业务表）· `topics.{scores, scores_override, score_total, score_rationale, fingerprint, duplicate_of_id, similarity, strategy_id, plan_id, task_id, selected_at, converted_at, notes}` ·
 `content_versions.{source, task_id}` · `project_strategies.{checks, sources, plan_id, approved_by, approved_at}` ·
-`content_pillars.{key, objective_code, strategy_id}` · `brands.facts` · `content_projects.success_metrics` ·
+`content_pillars.{key, objective_code, strategy_id}` · `brands.facts` · `content_projects.{success_metrics, market, locale, buyer_type}` ·
 `users.last_login_at` · `workspaces.settings`
 
 > 新增蓝图外字段前，先在本文件与 ADR 登记；否则视为违反 `AGENTS.md` §1。

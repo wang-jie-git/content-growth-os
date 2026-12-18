@@ -385,6 +385,13 @@ def script_context(db: Session, content: Content) -> dict[str, Any]:
     topic = db.get(Topic, content.topic_id) if content.topic_id else None
     return {
         "brand": {"name": brand.name if brand else None, "dna": dna.profile_json.get("dna") if dna else None},
+        "project": {
+            "name": project.name if project else None,
+            "primary_platform": project.primary_platform if project else None,
+            "market": project.market if project else None,
+            "locale": project.locale if project else None,
+            "buyer_type": project.buyer_type if project else None,
+        },
         "strategy": strategy.strategy_json if strategy else None,
         "pillar": {"name": pillar.name, "description": pillar.description} if pillar else None,
         "topic": {

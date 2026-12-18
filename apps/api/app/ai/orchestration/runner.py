@@ -106,6 +106,33 @@ def _validation_report(error: Exception) -> str:
     return str(error)[:500]
 
 
+def _project_scope(extra: dict[str, Any]) -> dict[str, Any]:
+    """Return the project dict from either a direct project payload or a context section."""
+    if not isinstance(extra, dict):
+        return {}
+    project = extra.get("project")
+    if isinstance(project, dict):
+        # ``load_project_section`` returns {"project": {...}}, while callers can pass
+        # the project object directly. Normalize both without inventing fields.
+        nested = project.get("project")
+        if isinstance(nested, dict):
+            return nested
+        return project
+    return {}
+
+
+def _language_rule(extra: dict[str, Any]) -> str:
+    """Derive the output language from structured project context only."""
+    project = _project_scope(extra)
+    locale = str(project.get("locale") or "").strip()
+    market = str(project.get("market") or "").strip()
+    if locale:
+        return f"本次项目 locale 为 {locale}：请按该语言与地区习惯输出；未指定时默认简体中文。"
+    if market and market != "domestic":
+        return f"本次为外贸项目（market={market}）：请按目标市场与平台本地语言输出；未指定时默认简体中文。"
+    return "本次未指定外贸 locale/market：默认用简体中文输出。"
+
+
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -217,9 +244,7 @@ class TaskRunner:
         return task
 
     # ----------------------------------------------------------------- private
-    def _switch_to_fallback(
-        self, task: AgentTask, *, previous: str, fallback: AIProvider, exc: ProviderError_
-    ) -> None:
+    def _switch_to_fallback(self, task: AgentTask, *, previous: str, fallback: AIProvider, exc: ProviderError_) -> None:
         self._provider = fallback
         self._fallback_attempted = True
         self._provider_switched = True
@@ -275,11 +300,7 @@ class TaskRunner:
             extra_tools = {}
         # Internal UUID bindings are already reflected in the loaded project/brand
         # sections. Do not duplicate raw identifiers in the prompt.
-        extra = {
-            k: v
-            for k, v in task.input_json.items()
-            if k not in ("instruction", "project_id", "content_id", "brand_id")
-        }
+        extra = {k: v for k, v in task.input_json.items() if k not in ("instruction", "project_id", "content_id", "brand_id")}
 
         # Domain sections are loaded here, workspace-scoped, so agents get the same
         # bounded view of approved data regardless of who called them.
@@ -306,7 +327,10 @@ class TaskRunner:
 
         loaded_skills = skill_service.enabled_skills(self.db, task.workspace_id, spec.key)
         system_prompt = get_prompt(task.task_type, spec.prompt_version)
-        full_system = PRODUCT_RULES + "\n\n" + system_prompt + skill_service.skills_prompt(loaded_skills)
+        # Project locale/market is structured context, not a user-edit override. Keep the
+        # domestic default (zh-CN) and let foreign-trade projects opt into localized copy.
+        language_rule = _language_rule(extra)
+        full_system = PRODUCT_RULES + "\n\n" + language_rule + "\n\n" + system_prompt + skill_service.skills_prompt(loaded_skills)
         # Persist the exact immutable version used for this attempt. Feedback is later
         # attributed only through this server-side reference; clients cannot set it.
         from app.domains.evals.service import get_or_create_version
@@ -639,16 +663,28 @@ class TaskRunner:
             from app.domains.orchestration.director import ACTIONS
 
             labels = {
-                "strategy": "制定内容策略", "topics": "生成选题池", "script": "生成脚本",
-                "production": "生成拍摄方案", "growth_review": "增长复盘", "diagnose": "内容诊断",
-                "knowledge": "沉淀经验", "script_review": "审核脚本（人工发起返修计划）",
-                "script_revision_loop": "审核并返修（逐轮人工决定）", "audience": "受众洞察",
-                "calendar": "内容日历提案", "experiment": "增长实验设计",
-                "experiment_review": "增长实验复盘", "visual": "视觉分镜提案",
-                "repurpose": "内容改编", "platform_format": "平台格式与发布检查",
-                "community": "社区反馈洞察", "quality_audit": "AI 质量审计",
-                "trend_research": "趋势与选题研究", "competitor_analysis": "参考账号分析",
-                "director_brief": "内容总监工作简报", "strategy_quality_review": "内容策略质量复核",
+                "strategy": "制定内容策略",
+                "topics": "生成选题池",
+                "script": "生成脚本",
+                "production": "生成拍摄方案",
+                "growth_review": "增长复盘",
+                "diagnose": "内容诊断",
+                "knowledge": "沉淀经验",
+                "script_review": "审核脚本（人工发起返修计划）",
+                "script_revision_loop": "审核并返修（逐轮人工决定）",
+                "audience": "受众洞察",
+                "calendar": "内容日历提案",
+                "experiment": "增长实验设计",
+                "experiment_review": "增长实验复盘",
+                "visual": "视觉分镜提案",
+                "repurpose": "内容改编",
+                "platform_format": "平台格式与发布检查",
+                "community": "社区反馈洞察",
+                "quality_audit": "AI 质量审计",
+                "trend_research": "趋势与选题研究",
+                "competitor_analysis": "参考账号分析",
+                "director_brief": "内容总监工作简报",
+                "strategy_quality_review": "内容策略质量复核",
             }
             extra.setdefault(
                 "workflow_h_actions",

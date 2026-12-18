@@ -141,10 +141,20 @@ export const CONTENT_TYPE_LABELS: Record<string, string> = {
 export const PLATFORM_LABELS: Record<string, string> = {
   douyin: '抖音',
   xiaohongshu: '小红书',
+  shipinhao: '视频号',
   wechat_channels: '视频号',
   wechat: '微信公众号',
+  wechat_oa: '微信公众号',
   bilibili: 'B 站',
   offline: '线下',
+  tiktok: 'TikTok',
+  facebook: 'Facebook',
+  youtube: 'YouTube',
+  instagram: 'Instagram',
+  reddit: 'Reddit',
+  linkedin: 'LinkedIn',
+  website: '独立站 / 网站',
+  other: '其他',
 }
 
 /** 工作区角色（用户可读名） */

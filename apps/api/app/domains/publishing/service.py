@@ -13,6 +13,7 @@ from app.core.errors import Conflict, NotFound, ValidationFailed
 from app.domains import audit
 from app.domains.content import service as content_service
 from app.domains.content.models import Content
+from app.domains.content.platform_copy import latest_platform_copy
 from app.domains.production.models import ProductionPlan
 from app.domains.publishing import readiness as readiness_logic
 from app.domains.publishing.models import Asset, PublishingRecord
@@ -235,6 +236,9 @@ def readiness(db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID) -> di
         {"id": str(a.id), "asset_type": a.asset_type, "tags": a.tags, "filename": a.filename}
         for a in list_assets(db, workspace_id, content_id=content_id, limit=100, offset=0)
     ]
+    from app.domains.publishing import requests as publish_requests
+
+    platform_copy = latest_platform_copy(db, workspace_id, content_id)
     result = readiness_logic.evaluate(
         content=content,
         script=version.content_json if version else None,
@@ -242,6 +246,8 @@ def readiness(db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID) -> di
         assets=assets,
         approved=content.status in ("approved", "scheduled"),
         platform=content.platform,
+        platform_copy=platform_copy,
+        connector=publish_requests.connector_status(content.platform),
     )
     # Redline 12: publishing is manual, so this checklist is the last place the system
     # can say "a fact you built this on has changed". It blocks like any other check.

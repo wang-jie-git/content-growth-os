@@ -88,6 +88,9 @@ def create_project(db: Session, *, workspace_id: uuid.UUID, user_id: uuid.UUID, 
         description=data.get("description"),
         objective=data.get("objective") or "awareness",
         primary_platform=data.get("primary_platform") or "xiaohongshu",
+        market=data.get("market"),
+        locale=data.get("locale"),
+        buyer_type=data.get("buyer_type"),
         target_audience=data.get("target_audience") or {},
         start_date=data.get("start_date"),
         end_date=data.get("end_date"),
@@ -122,6 +125,9 @@ def patch_project(
         "description",
         "objective",
         "primary_platform",
+        "market",
+        "locale",
+        "buyer_type",
         "target_audience",
         "start_date",
         "end_date",
@@ -401,13 +407,19 @@ def _sync_pillars(db: Session, strategy: ProjectStrategy, user_id: uuid.UUID) ->
         if pillar is None:
             pillar = ContentPillar(workspace_id=strategy.workspace_id, project_id=strategy.project_id, key=p["key"])
             db.add(pillar)
+        # AI-generated pillar objectives are prose (often 80-120 English chars), while
+        # content_pillars.objective is a short VARCHAR(80). The structured
+        # objective_code already carries the enum used by the UI and topic scoring;
+        # keep the prose in the strategy JSON, but persist a bounded value here so
+        # approving a valid strategy never fails at the database boundary.
+        objective_code = str(p.get("objective_code") or "other").strip()[:24] or "other"
         pillar.strategy_id = strategy.id
-        pillar.name = p["name"] or p["key"]
-        pillar.description = p["description"]
-        pillar.objective = p["objective"]
-        pillar.objective_code = p.get("objective_code") or "other"
-        pillar.target_audience = p["target_audience"]
-        pillar.formats = p["formats"]
+        pillar.name = str(p.get("name") or p["key"])[:160]
+        pillar.description = str(p.get("description") or "")
+        pillar.objective = objective_code
+        pillar.objective_code = objective_code
+        pillar.target_audience = str(p.get("target_audience") or "")
+        pillar.formats = list(p.get("formats") or [])
         pillar.priority = idx
         pillar.status = "active"
     # pillars dropped by the new strategy are archived, never hard-deleted
@@ -564,6 +576,9 @@ def strategy_context(db: Session, project: ContentProject) -> dict[str, Any]:
             "description": project.description,
             "objective": project.objective,
             "primary_platform": project.primary_platform,
+            "market": project.market,
+            "locale": project.locale,
+            "buyer_type": project.buyer_type,
             "start_date": project.start_date.isoformat() if project.start_date else None,
             "end_date": project.end_date.isoformat() if project.end_date else None,
             "cadence": project.cadence,

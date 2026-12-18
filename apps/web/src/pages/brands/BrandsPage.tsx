@@ -1,10 +1,52 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Card, EmptyState, ErrorState, Field, Skeleton, inputClass } from '../../components/ui/primitives'
+import { Button, Card, EmptyState, ErrorState, Field, Skeleton, formatTime, inputClass } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
 import { useAuth, useWorkspaceId } from '../../lib/auth'
 import type { BrandListItem } from '../../lib/brand-types'
+
+type WorkbenchProduct = { id: string; name: string | null; category: string | null; brand: string | null; status: string | null }
+type WorkbenchStrategy = {
+  id: string | null
+  brand_name: string | null
+  market: string | null
+  lang: string | null
+  audience: unknown
+  message: string | null
+  channels: unknown
+  status: string | null
+  product_id: string | null
+  product_name: string | null
+  existing_cgos_ref: { local_type: string; local_id: string; synced_at: string | null } | null
+}
+type WorkbenchBrandCandidate = {
+  key: string
+  brand: string
+  industry: string | null
+  description: string | null
+  website: string | null
+  source_ids: string[]
+  products: WorkbenchProduct[]
+  strategies: WorkbenchStrategy[]
+  existing_cgos_refs: { local_type: string; local_id: string; synced_at: string | null }[]
+  requires_human_confirmation: boolean
+  source: string
+}
+type WorkbenchBrandSourcePreview = {
+  ok: boolean
+  connector: string
+  source: string
+  source_url?: string | null
+  source_portal_url?: string | null
+  fetched_at?: string | null
+  error_kind?: string | null
+  message?: string
+  read_only: boolean
+  requires_human_confirmation: boolean
+  candidates: WorkbenchBrandCandidate[]
+  summary: { products: number; content_strategies: number; candidate_brands: number }
+}
 
 export function BrandsPage() {
   const ws = useWorkspaceId()
@@ -14,6 +56,9 @@ export function BrandsPage() {
   const [name, setName] = useState('')
   const [industry, setIndustry] = useState('')
   const [description, setDescription] = useState('')
+  const [website, setWebsite] = useState('')
+  const [sourceNote, setSourceNote] = useState<string | null>(null)
+  const [showWorkbench, setShowWorkbench] = useState(false)
   const [offset, setOffset] = useState(0)
   const pageSize = 20
 
@@ -23,17 +68,38 @@ export function BrandsPage() {
       request<Page<BrandListItem>>(`/api/v1/workspaces/${ws}/brands`, { params: { limit: pageSize, offset } }),
   })
 
+  const workbenchSources = useMutation({
+    mutationFn: () =>
+      request<WorkbenchBrandSourcePreview>(`/api/v1/workspaces/${ws}/connectors/smart_trade_workbench/brand-sources`, {
+        method: 'POST',
+      }),
+    onSuccess: (preview) => {
+      setShowWorkbench(true)
+      setSourceNote(
+        preview.ok
+          ? `只读预览 ${preview.summary.candidate_brands} 个候选品牌；不会自动创建或覆盖品牌基因`
+          : `无法读取智能外贸工作台（${preview.error_kind ?? 'unavailable'}）：${preview.message ?? '未返回原因'}`,
+      )
+    },
+    onError: (e: Error) => {
+      setShowWorkbench(true)
+      setSourceNote(`读取智能外贸工作台失败：${e.message}`)
+    },
+  })
+
   const create = useMutation({
     mutationFn: () =>
       request<{ id: string }>(`/api/v1/workspaces/${ws}/brands`, {
         method: 'POST',
-        body: { name, industry: industry || null, description: description || null },
+        body: { name, industry: industry || null, description: description || null, website: website || null },
       }),
     onSuccess: () => {
       setShowForm(false)
       setName('')
       setIndustry('')
       setDescription('')
+      setWebsite('')
+      setSourceNote(null)
       setOffset(0)
       void qc.invalidateQueries({ queryKey: ['brands', ws] })
     },
@@ -48,7 +114,16 @@ export function BrandsPage() {
             {workspace?.workspace.name} · 品牌基因是所有 AI 创作的上游上下文，只有你批准的版本才会被引用。
           </p>
         </div>
-        <Button onClick={() => setShowForm((v) => !v)}>{showForm ? '取消' : '新建品牌'}</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => workbenchSources.mutate()}
+            loading={workbenchSources.isPending}
+          >
+            从智能外贸工作台读取
+          </Button>
+          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? '取消' : '新建品牌'}</Button>
+        </div>
       </header>
 
       {showForm ? (
@@ -59,6 +134,16 @@ export function BrandsPage() {
             </Field>
             <Field label="行业">
               <input className={inputClass} value={industry} onChange={(e) => setIndustry(e.target.value)} placeholder="服装零售" />
+            </Field>
+          </div>
+          <div className="mt-4">
+            <Field label="独立站（可选）">
+              <input
+                className={inputClass}
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                placeholder="https://brand.example"
+              />
             </Field>
           </div>
           <div className="mt-4">
@@ -77,6 +162,91 @@ export function BrandsPage() {
             </Button>
             {create.isError ? <span className="text-[12.5px] text-ember-400">{(create.error as Error).message}</span> : null}
           </div>
+        </Card>
+      ) : null}
+
+      {showWorkbench || workbenchSources.data ? (
+        <Card className="mb-6 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[13px] font-medium text-mist-100">智能外贸工作台 · 品牌来源预览</p>
+              <p className="mt-1 text-[12px] text-fg-muted">
+                只读读取工作台的产品线与内容策略；资料缺失就留空，不会由 AI 补造，也不会自动写入 Brand DNA。
+              </p>
+            </div>
+            {workbenchSources.data?.source_portal_url ? (
+              <a
+                className="text-[12px] text-gold-400 hover:underline"
+                href={workbenchSources.data.source_portal_url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                打开工作台 ↗
+              </a>
+            ) : null}
+          </div>
+          {sourceNote ? (
+            <p className={`mt-3 text-[12px] ${workbenchSources.data?.ok ? 'text-fg-muted' : 'text-gold-400'}`}>{sourceNote}</p>
+          ) : null}
+          {workbenchSources.data?.ok && workbenchSources.data.fetched_at ? (
+            <p className="mt-1 text-[11.5px] text-fg-faint">读取时间：{formatTime(workbenchSources.data.fetched_at)}</p>
+          ) : null}
+          {workbenchSources.data?.ok ? (
+            (workbenchSources.data.candidates.length ?? 0) === 0 ? (
+              <p className="mt-4 rounded-lg border border-dashed border-ink-700 p-4 text-[12.5px] text-fg-muted">
+                工作台里还没有带品牌的产品线或内容策略。先在智能外贸工作台填写真实资料，再回来读取。
+              </p>
+            ) : (
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                {workbenchSources.data.candidates.map((candidate) => (
+                  <div key={candidate.key} className="rounded-lg border border-ink-700 bg-ink-950/30 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-[14px] font-medium text-mist-100">{candidate.brand}</p>
+                        <p className="mt-0.5 text-[12px] text-fg-muted">
+                          {candidate.industry ?? '类目未填'}
+                          {candidate.description ? ` · ${candidate.description}` : ''}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded border border-ink-700 px-1.5 py-0.5 text-[11px] text-fg-muted">
+                        需人工确认
+                      </span>
+                    </div>
+                    <p className="mt-3 text-[11.5px] text-fg-faint">
+                      产品 {candidate.products.length} 条 · 内容策略 {candidate.strategies.length} 条
+                      {candidate.existing_cgos_refs.length > 0 ? ` · 已有 ${candidate.existing_cgos_refs.length} 条 CGOS 映射` : ''}
+                    </p>
+                    {candidate.strategies.some((strategy) => strategy.market || strategy.lang) ? (
+                      <p className="mt-2 text-[11.5px] text-mist-300">
+                        已填市场/语言：
+                        {candidate.strategies
+                          .filter((strategy) => strategy.market || strategy.lang)
+                          .map((strategy) => [strategy.market, strategy.lang].filter(Boolean).join(' / '))
+                          .join('；')}
+                      </p>
+                    ) : null}
+                    <Button
+                      className="mt-3"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setName(candidate.brand)
+                        setIndustry(candidate.industry ?? '')
+                        setDescription(candidate.description ?? '')
+                        setWebsite(candidate.website ?? '')
+                        setShowForm(true)
+                        setSourceNote(
+                          '已把工作台原始字段带入新建表单。请补全真实卖点、认证与目标买家；创建品牌后仍需人工生成并批准 Brand DNA。',
+                        )
+                      }}
+                    >
+                      带入新建品牌表单
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : null}
         </Card>
       ) : null}
 

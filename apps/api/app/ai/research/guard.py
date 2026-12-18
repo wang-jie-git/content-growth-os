@@ -56,11 +56,24 @@ def build_queries(brand_dna: dict[str, Any] | None, project: dict[str, Any] | No
         "douyin": ("抖音", "douyin"),
         "wechat_oa": ("公众号", "wechat official account"),
         "bilibili": ("B站", "bilibili"),
+        "tiktok": ("TikTok", "tiktok"),
+        "facebook": ("Facebook", "facebook"),
+        "youtube": ("YouTube", "youtube"),
+        "instagram": ("Instagram", "instagram"),
+        "reddit": ("Reddit", "reddit"),
+        "linkedin": ("LinkedIn", "linkedin"),
+        "website": ("独立站", "official website"),
     }
-    platform_cn, _platform_kw = platforms.get(str(project.get("primary_platform") or ""), ("", ""))
+    platform_code = str(project.get("primary_platform") or "")
+    platform_cn, platform_kw = platforms.get(platform_code, ("", ""))
     # Measured: Chinese platform names outscore latin ones (0.51 vs 0.30 for the same
     # topic), so we keep the Chinese label and add a domain word for context instead.
-    platform = platform_cn
+    # Overseas markets need engine-native platform keywords; the Chinese-only query
+    # template would otherwise hide the platform from search engines.
+    if str(project.get("market") or "") not in ("", "domestic") and platform_kw:
+        platform = platform_kw
+    else:
+        platform = platform_cn
 
     # Query template validated against Tavily (2026-11-29). More specific -> better:
     #   "通勤套装 wechat channels"      0.30  (translated platform, narrow topic)

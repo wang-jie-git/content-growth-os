@@ -16,6 +16,7 @@ import httpx
 from app.domains.connectors.phone import fetch_phone
 from app.domains.connectors.registry import DEFAULT_FX_URL, DEFAULT_WEATHER_URL
 from app.domains.connectors.result import ConnectorResult, failure, success
+from app.domains.connectors.workbench import fetch_workbench
 
 HTTP_TIMEOUT_SECONDS = 8.0
 # Injectable so tests never touch the network and so a deployment can swap the provider.
@@ -236,4 +237,5 @@ ADAPTERS: dict[str, Callable[..., ConnectorResult]] = {
     # Imported here so the registry stays one dict. The phone speaks JSON-RPC over POST to
     # a locally running esp32agent serve, never Bluetooth from this process.
     "android_agent": fetch_phone,
+    "smart_trade_workbench": fetch_workbench,
 }
