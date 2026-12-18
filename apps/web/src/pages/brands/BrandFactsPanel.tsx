@@ -4,75 +4,19 @@ import { Button, Card, inputClass } from '../../components/ui/primitives'
 import { request } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
 import type { Brand } from '../../lib/brand-types'
+import {
+  FACT_FIELDS,
+  factDraftFromBrand,
+  factDraftToFacts,
+  type FactDraft,
+} from '../../lib/brand-facts'
 import { RawJson } from '../ai-team/OutputSummary'
-
-type FactDraft = {
-  true_selling_points: string
-  certifications: string
-  main_markets: string
-  typical_buyers: string
-  price_or_moq_note: string
-  proof_sources: string
-  constraints: string
-  notes: string
-}
-
-const KEYS: { key: keyof FactDraft; label: string; hint: string; multiline?: boolean }[] = [
-  { key: 'true_selling_points', label: '真实卖点', hint: '每行一条，只写已经确认的差异化优势。', multiline: true },
-  { key: 'certifications', label: '认证与资质', hint: '每行一条；没有就留空，不能让 AI 补写。', multiline: true },
-  { key: 'main_markets', label: '主要市场', hint: '每行一条，例如：中东 / 沙特 / 马来西亚。', multiline: true },
-  { key: 'typical_buyers', label: '典型客户画像', hint: '每行一条，例如：进口商 / 经销商 / 零售店主。', multiline: true },
-  { key: 'price_or_moq_note', label: '价格 / MOQ 备注', hint: '只填对外可确认的口径；不确定写「待补」。' },
-  { key: 'proof_sources', label: '证据来源', hint: '每行一条：官网、证书编号、报价单、客户确认记录等。', multiline: true },
-  { key: 'constraints', label: '内容禁区', hint: '每行一条，例如：不承诺销量、不写未认证疗效。', multiline: true },
-  { key: 'notes', label: '补充说明', hint: '任何 AI 生成前必须先知道的真实背景。', multiline: true },
-]
-
-function asLines(value: unknown): string {
-  if (Array.isArray(value)) return value.filter((v) => typeof v === 'string').join('\n')
-  if (typeof value === 'string') return value
-  return ''
-}
-
-function fromDraft(draft: FactDraft): Record<string, unknown> {
-  const facts: Record<string, unknown> = {}
-  for (const item of KEYS) {
-    const value = draft[item.key].trim()
-    if (!value) {
-      facts[item.key] = null
-      continue
-    }
-    if (item.multiline) {
-      const lines = value
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean)
-      if (lines.length) facts[item.key] = lines
-    } else {
-      facts[item.key] = value
-    }
-  }
-  return facts
-}
-
-function initialDraft(brand: Brand): FactDraft {
-  const facts = brand.facts ?? {}
-  return {
-    true_selling_points: asLines(facts.true_selling_points),
-    certifications: asLines(facts.certifications),
-    main_markets: asLines(facts.main_markets),
-    typical_buyers: asLines(facts.typical_buyers),
-    price_or_moq_note: typeof facts.price_or_moq_note === 'string' ? facts.price_or_moq_note : '',
-    proof_sources: asLines(facts.proof_sources),
-    constraints: asLines(facts.constraints),
-    notes: typeof facts.notes === 'string' ? facts.notes : '',
-  }
-}
 
 export function BrandFactsPanel({ brand }: { brand: Brand }) {
   const ws = useWorkspaceId()
   const qc = useQueryClient()
-  const [draft, setDraft] = useState<FactDraft>(() => initialDraft(brand))
+  const initial = () => factDraftFromBrand(brand)
+  const [draft, setDraft] = useState<FactDraft>(initial)
   const [message, setMessage] = useState<string | null>(null)
 
   const save = useMutation({
@@ -85,7 +29,7 @@ export function BrandFactsPanel({ brand }: { brand: Brand }) {
     },
   })
 
-  const dirty = KEYS.some((item) => draft[item.key] !== initialDraft(brand)[item.key])
+  const dirty = FACT_FIELDS.some((field) => draft[field.key] !== initial()[field.key])
 
   return (
     <div className="space-y-4">
@@ -100,12 +44,7 @@ export function BrandFactsPanel({ brand }: { brand: Brand }) {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!dirty || save.isPending}
-              onClick={() => setDraft(initialDraft(brand))}
-            >
+            <Button size="sm" variant="outline" disabled={!dirty || save.isPending} onClick={() => setDraft(initial())}>
               放弃修改
             </Button>
             <Button
@@ -114,7 +53,7 @@ export function BrandFactsPanel({ brand }: { brand: Brand }) {
               loading={save.isPending}
               onClick={() => {
                 setMessage(null)
-                save.mutate(fromDraft(draft))
+                save.mutate(factDraftToFacts(draft, 'patch'))
               }}
             >
               保存事实
@@ -126,25 +65,25 @@ export function BrandFactsPanel({ brand }: { brand: Brand }) {
       </Card>
 
       <div className="grid gap-3 lg:grid-cols-2">
-        {KEYS.map((item) => (
-          <Card key={item.key} className="p-4">
+        {FACT_FIELDS.map((field) => (
+          <Card key={field.key} className="p-4">
             <label className="block">
-              <span className="text-[13px] text-mist-200">{item.label}</span>
-              <span className="mt-0.5 block text-[11.5px] text-fg-muted">{item.hint}</span>
-              {item.multiline ? (
+              <span className="text-[13px] text-mist-200">{field.label}</span>
+              <span className="mt-0.5 block text-[11.5px] text-fg-muted">{field.hint}</span>
+              {field.multiline ? (
                 <textarea
                   className={`${inputClass} mt-2 font-mono text-[12.5px]`}
                   rows={4}
-                  value={draft[item.key]}
+                  value={draft[field.key]}
                   placeholder="每行一条；没有就留空"
-                  onChange={(e) => setDraft((d) => ({ ...d, [item.key]: e.target.value }))}
+                  onChange={(e) => setDraft((d) => ({ ...d, [field.key]: e.target.value }))}
                 />
               ) : (
                 <input
                   className={`${inputClass} mt-2`}
-                  value={draft[item.key]}
+                  value={draft[field.key]}
                   placeholder="没有就留空"
-                  onChange={(e) => setDraft((d) => ({ ...d, [item.key]: e.target.value }))}
+                  onChange={(e) => setDraft((d) => ({ ...d, [field.key]: e.target.value }))}
                 />
               )}
             </label>

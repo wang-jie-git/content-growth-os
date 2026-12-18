@@ -71,6 +71,7 @@ def create_brand(payload: BrandCreate, db: DbSession, ctx: WsCtx) -> BrandOut:
         description=payload.description,
         industry=payload.industry,
         website=payload.website,
+        facts=payload.facts,
     )
     return BrandOut.model_validate(brand)
 

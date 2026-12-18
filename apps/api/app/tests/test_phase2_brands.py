@@ -205,6 +205,21 @@ def test_ai_dna_generation_creates_draft_only(ws_client: dict) -> None:
     assert diff["total"] > 0
 
 
+def test_brand_create_accepts_human_confirmed_facts(ws_client: dict) -> None:
+    c = ws_client
+    r = c["client"].post(
+        f"/api/v1/workspaces/{c['ws']}/brands",
+        json={
+            "name": "新建即带事实",
+            "industry": "户外用品",
+            "facts": {"true_selling_points": ["已核实：防水面料"], "certifications": []},
+        },
+        headers=c["h"],
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["facts"]["true_selling_points"] == ["已核实：防水面料"]
+
+
 def test_brand_facts_patch_merge_and_prompt_context(ws_client: dict) -> None:
     """Human-entered facts are editable, merged, and visible to prompt context."""
     c = ws_client

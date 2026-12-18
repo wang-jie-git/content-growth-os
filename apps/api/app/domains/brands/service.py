@@ -81,6 +81,7 @@ def create_brand(
     description: str | None,
     industry: str | None,
     website: str | None,
+    facts: dict[str, Any] | None = None,
 ) -> Brand:
     name = name.strip()
     if not name:
@@ -89,7 +90,13 @@ def create_brand(
     if exists:
         raise Conflict(f"已存在同名品牌「{name}」")
     brand = Brand(
-        workspace_id=workspace_id, name=name, description=description, industry=industry, website=website, created_by=user_id
+        workspace_id=workspace_id,
+        name=name,
+        description=description,
+        industry=industry,
+        website=website,
+        created_by=user_id,
+        facts=facts or {},
     )
     db.add(brand)
     db.flush()

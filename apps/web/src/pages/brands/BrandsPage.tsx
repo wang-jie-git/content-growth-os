@@ -5,6 +5,13 @@ import { Button, Card, EmptyState, ErrorState, Field, Skeleton, formatTime, inpu
 import { request, type Page } from '../../lib/api-client'
 import { useAuth, useWorkspaceId } from '../../lib/auth'
 import type { BrandListItem } from '../../lib/brand-types'
+import {
+  FACT_FIELDS,
+  factDraftFromBrand,
+  factDraftFromWorkbench,
+  factDraftToFacts,
+  type FactDraft,
+} from '../../lib/brand-facts'
 
 type WorkbenchProduct = { id: string; name: string | null; category: string | null; brand: string | null; status: string | null }
 type WorkbenchStrategy = {
@@ -57,6 +64,8 @@ export function BrandsPage() {
   const [industry, setIndustry] = useState('')
   const [description, setDescription] = useState('')
   const [website, setWebsite] = useState('')
+  const [factDraft, setFactDraft] = useState<FactDraft>(factDraftFromBrand({ facts: {} }))
+  const [showFactDraft, setShowFactDraft] = useState(false)
   const [sourceNote, setSourceNote] = useState<string | null>(null)
   const [showWorkbench, setShowWorkbench] = useState(false)
   const [offset, setOffset] = useState(0)
@@ -91,7 +100,13 @@ export function BrandsPage() {
     mutationFn: () =>
       request<{ id: string }>(`/api/v1/workspaces/${ws}/brands`, {
         method: 'POST',
-        body: { name, industry: industry || null, description: description || null, website: website || null },
+        body: {
+        name,
+        industry: industry || null,
+        description: description || null,
+        website: website || null,
+        facts: factDraftToFacts(factDraft, 'create'),
+      },
       }),
     onSuccess: () => {
       setShowForm(false)
@@ -99,6 +114,8 @@ export function BrandsPage() {
       setIndustry('')
       setDescription('')
       setWebsite('')
+      setFactDraft(factDraftFromBrand({ facts: {} }))
+      setShowFactDraft(false)
       setSourceNote(null)
       setOffset(0)
       void qc.invalidateQueries({ queryKey: ['brands', ws] })
@@ -156,9 +173,39 @@ export function BrandsPage() {
               />
             </Field>
           </div>
+          <div className="mt-4">
+            <button
+              className="text-[12.5px] text-fg-muted hover:text-mist-300"
+              onClick={() => setShowFactDraft((v) => !v)}
+            >
+              {showFactDraft ? '收起品牌事实草稿' : '展开品牌事实草稿（需人工确认）'}
+            </button>
+            {showFactDraft ? (
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                {FACT_FIELDS.map((field) => (
+                  <Field key={field.key} label={field.label} hint={field.hint}>
+                    {field.multiline ? (
+                      <textarea
+                        className={`${inputClass} font-mono text-[12.5px]`}
+                        rows={3}
+                        value={factDraft[field.key]}
+                        onChange={(e) => setFactDraft((d) => ({ ...d, [field.key]: e.target.value }))}
+                      />
+                    ) : (
+                      <input
+                        className={inputClass}
+                        value={factDraft[field.key]}
+                        onChange={(e) => setFactDraft((d) => ({ ...d, [field.key]: e.target.value }))}
+                      />
+                    )}
+                  </Field>
+                ))}
+              </div>
+            ) : null}
+          </div>
           <div className="mt-4 flex items-center gap-3">
             <Button onClick={() => create.mutate()} loading={create.isPending} disabled={!name.trim()}>
-              创建
+              创建并保存确认过的事实
             </Button>
             {create.isError ? <span className="text-[12.5px] text-ember-400">{(create.error as Error).message}</span> : null}
           </div>
@@ -234,9 +281,11 @@ export function BrandsPage() {
                         setIndustry(candidate.industry ?? '')
                         setDescription(candidate.description ?? '')
                         setWebsite(candidate.website ?? '')
+                        setFactDraft(factDraftFromWorkbench(candidate))
+                        setShowFactDraft(true)
                         setShowForm(true)
                         setSourceNote(
-                          '已把工作台原始字段带入新建表单。请补全真实卖点、认证与目标买家；创建品牌后仍需人工生成并批准 Brand DNA。',
+                          '已把工作台原始字段带入「品牌事实草稿」。真实卖点、认证与目标买家必须人工核实；创建后仍需人工生成并批准 Brand DNA。',
                         )
                       }}
                     >

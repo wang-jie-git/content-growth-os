@@ -14,6 +14,7 @@ class BrandCreate(BaseModel):
     description: str | None = None
     industry: str | None = Field(default=None, max_length=120)
     website: str | None = None
+    facts: dict[str, Any] | None = None
 
 
 class BrandPatch(BaseModel):
