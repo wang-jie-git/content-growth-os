@@ -157,6 +157,28 @@ export const PLATFORM_LABELS: Record<string, string> = {
   other: '其他',
 }
 
+export const DOMESTIC_PLATFORMS = [
+  'douyin',
+  'xiaohongshu',
+  'shipinhao',
+  'wechat_channels',
+  'wechat',
+  'wechat_oa',
+  'bilibili',
+  'offline',
+] as const
+
+export const FOREIGN_PLATFORMS = [
+  'tiktok',
+  'facebook',
+  'youtube',
+  'instagram',
+  'reddit',
+  'linkedin',
+  'website',
+  'other',
+] as const
+
 /** 工作区角色（用户可读名） */
 export const ROLE_LABELS: Record<string, string> = {
   viewer: '只读',

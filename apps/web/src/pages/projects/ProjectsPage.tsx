@@ -5,6 +5,7 @@ import { Button, Card, EmptyState, ErrorState, Field, Skeleton, inputClass } fro
 import { request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
 import type { BrandListItem } from '../../lib/brand-types'
+import { DOMESTIC_PLATFORMS, FOREIGN_PLATFORMS } from '../../lib/labels'
 import {
   BUYER_TYPE_LABELS,
   MARKET_LABELS,
@@ -122,11 +123,20 @@ export function ProjectsPage() {
             </Field>
             <Field label="主平台">
               <select className={inputClass} value={platform} onChange={(e) => setPlatform(e.target.value)}>
-                {Object.entries(PLATFORM_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
+                <optgroup label="国内平台">
+                  {DOMESTIC_PLATFORMS.map((k) => (
+                    <option key={k} value={k}>
+                      {PLATFORM_LABELS[k] ?? k}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="外贸平台">
+                  {FOREIGN_PLATFORMS.map((k) => (
+                    <option key={k} value={k}>
+                      {PLATFORM_LABELS[k] ?? k}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </Field>
             <Field label="市场">

@@ -336,6 +336,7 @@ AGENTS: dict[str, AgentSpec] = {
         allowed_tools=("read_brand_context",),
         context_profile={"sections": ["workspace", "brand", "project", "content_script"]},
         max_tokens=2000,
+        prompt_version="v2",
         human_review_policy="L1",
     ),
     "publishing_checklist_agent": AgentSpec(

@@ -25,6 +25,7 @@ CGOS 与智能外贸工作台的分工不变：
 5. **Workbench 身份**：在 Workbench `config/mcp-clients.json` 新增 `cgos` 客户端，仅绑定上述四个只读工具；token 值只存 `data/auth/mcp-tokens.json`（0600），不入仓库。
 6. **人工审批与非自动发布**：AI 只提案；内容导入 Workbench 必须为 `source=import,status=draft`，审批和发布归属 Workbench；CGOS 不自动发布、不自主审批。
 7. **品牌事实人工入口**：外贸 Brand DNA 依赖 `brands.facts`，在品牌详情页提供「品牌事实」页签人工维护真实卖点、认证、主要市场、典型买家、价格/MOQ 口径、证据来源、禁区与备注。AI 只读取这些事实起草，不得补造认证、销量、评价、年限、价格或客户反馈。该页签调用已存在的 `PATCH /brands/{id}` 合并写入，空值以 `null` 删除对应键且保留其他自定义键；创建品牌时 `POST /brands` 也接受人工确认过的 `facts` 初值。Workbench 品牌来源只能映射为「事实草稿」并默认留空真实性字段，必须人工确认后才写入。以上都不新增迁移、不引入自动批准。
+8. **平台格式按目标平台生成**：`platform_format@v2` 按 TikTok、Facebook、YouTube、Instagram、Reddit、LinkedIn、网站和国内平台给出不同表达结构提案。平台细节只作为表达建议，不代表推荐算法、流量池、审核机制或禁词清单事实；未核实规则必须写作「未核实」并提示用户核对后台或官方文档。输出仍是人工审批前提案，不得声称自动发布或发布成功。旧任务保留其记录的 `v1` 版本，不被追溯改写。
 
 ## 明确不做
 

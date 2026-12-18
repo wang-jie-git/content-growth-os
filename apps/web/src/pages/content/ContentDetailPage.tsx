@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Button,
@@ -36,15 +36,8 @@ import { ScriptEditor } from './ScriptEditor'
 import { ProductionPanel } from './ProductionPanel'
 import { PublishPanel } from './PublishPanel'
 import { StaleNotice } from '../../components/StaleNotice'
+import { CONTENT_DETAIL_TABS } from './content-tabs'
 import { indexByObject, useStaleMarks } from '../../lib/staleness'
-
-const TABS = [
-  { key: 'script', label: '脚本' },
-  { key: 'production', label: '拍摄方案' },
-  { key: 'publish', label: '发布' },
-  { key: 'reviews', label: '审核' },
-  { key: 'versions', label: '版本' },
-] as const
 
 export function useContent(ws: string, id: string | undefined) {
   return useQuery({
@@ -60,7 +53,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
   const { workspace } = useAuth()
   const canEdit = Boolean(workspace && workspace.role !== 'viewer')
   const qc = useQueryClient()
-  const [tab, setTab] = useState<(typeof TABS)[number]['key']>('script')
+  const [tab, setTab] = useState<(typeof CONTENT_DETAIL_TABS)[number]['key']>('script')
   const [draft, setDraft] = useState(EMPTY_CONTENT)
   const [dirty, setDirty] = useState(false)
   const [summary, setSummary] = useState('')
@@ -102,18 +95,27 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
     },
   })
 
-  const generate = useMutation({
-    mutationFn: () =>
-      request<{ plan: { id: string } }>(`/api/v1/workspaces/${ws}/contents/${contentId}/generate-script`, { method: 'POST' }),
-    onSuccess: (d) => setProposal({ kind: 'script', id: d.plan.id, title: '脚本生成' }),
-  })
+  const settleProposal = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: ['content-proposal', ws, contentId] })
+    void qc.invalidateQueries({ queryKey: ['reviews', ws, contentId] })
+    void qc.invalidateQueries({ queryKey: ['readiness', ws, contentId] })
+  }, [qc, ws, contentId])
 
   const approvePlan = useMutation({
-    mutationFn: (id: string) => request<unknown>(`/api/v1/workspaces/${ws}/plans/${id}/approve`, { method: 'POST' }),
+    mutationFn: ({ id }: { id: string }) => request<unknown>(`/api/v1/workspaces/${ws}/plans/${id}/approve`, { method: 'POST' }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['content', ws, contentId] })
       void qc.invalidateQueries({ queryKey: ['content-versions', ws, contentId] })
       void qc.invalidateQueries({ queryKey: ['reviews', ws, contentId] })
+    },
+  })
+
+  const generate = useMutation({
+    mutationFn: () =>
+      request<{ plan: { id: string } }>(`/api/v1/workspaces/${ws}/contents/${contentId}/generate-script`, { method: 'POST' }),
+    onSuccess: (d) => {
+      approvePlan.reset()
+      setProposal({ kind: 'script', id: d.plan.id, title: '脚本生成' })
     },
   })
 
@@ -122,6 +124,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
       request<PlanDetail>(`/api/v1/workspaces/${ws}/contents/${contentId}/ai-action`, { method: 'POST', body }),
     onSuccess: (d) => {
       setActionError(null)
+      approvePlan.reset()
       setProposal({ kind: 'action', id: d.plan.id, title: `脚本优化 · ${d.plan.title}` })
     },
     onError: (e) => setActionError((e as Error).message),
@@ -132,6 +135,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
       request<PlanDetail>(`/api/v1/workspaces/${ws}/contents/${contentId}/generate-variants`, { method: 'POST', body }),
     onSuccess: (d) => {
       setVariantError(null)
+      approvePlan.reset()
       setProposal({ kind: 'variants', id: d.plan.id, title: '脚本变体' })
     },
     onError: (e) => setVariantError((e as Error).message),
@@ -216,7 +220,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
 
       <div className="mt-4 mb-4 flex items-center justify-between gap-3">
         <div className="flex gap-1 rounded-md border border-ink-700 p-0.5 text-[13px]">
-          {TABS.map((t) => (
+          {CONTENT_DETAIL_TABS.map((t) => (
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
@@ -248,10 +252,10 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
           approved={approvePlan.isSuccess}
           approving={approvePlan.isPending}
           error={approvePlan.isError ? (approvePlan.error as Error).message : null}
-          onApprove={() => approvePlan.mutate(proposal.id)}
+          onApprove={() => approvePlan.mutate({ id: proposal.id })}
           onDismiss={() => setProposal(null)}
           locked={locked}
-          onReviewsSettled={() => void qc.invalidateQueries({ queryKey: ['reviews', ws, contentId] })}
+          onReviewsSettled={settleProposal}
         />
       ) : null}
 
@@ -294,7 +298,14 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
       ) : tab === 'production' ? (
         <ProductionPanel contentId={contentId} canGenerate={!locked} />
       ) : tab === 'publish' ? (
-        <PublishPanel contentId={contentId} platform={c.platform} />
+        <PublishPanel
+          contentId={contentId}
+          platform={c.platform}
+          onPlatformCopyPlan={(id) => {
+            approvePlan.reset()
+            setProposal({ kind: 'platform', id, title: '平台格式提案' })
+          }}
+        />
       ) : tab === 'reviews' ? (
         <ReviewPanel
           ws={ws}
@@ -305,9 +316,12 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
           error={reviews.isError ? (reviews.error as Error) : null}
           canEdit={canEdit && !locked}
           proposal={proposal?.kind === 'audit' ? proposal : null}
-          onProposal={(p) => setProposal(p)}
+          onProposal={(p) => {
+            approvePlan.reset()
+            setProposal(p)
+          }}
           onDismissProposal={() => setProposal(null)}
-          onApprovePlan={(id) => approvePlan.mutate(id)}
+          onApprovePlan={(id) => approvePlan.mutate({ id })}
           approvingPlan={approvePlan.isPending}
           planApproved={approvePlan.isSuccess}
           planError={approvePlan.isError ? (approvePlan.error as Error).message : null}
@@ -765,7 +779,7 @@ function renderValue(v: unknown): string {
   return JSON.stringify(v).slice(0, 200)
 }
 
-type ProposalState = { kind: 'script' | 'action' | 'variants' | 'audit'; id: string; title: string }
+type ProposalState = { kind: 'script' | 'action' | 'variants' | 'audit' | 'platform'; id: string; title: string }
 
 function ProposalCard({
   ws,
@@ -802,12 +816,21 @@ function ProposalCard({
   const node = detail.data?.nodes[0] ?? null
   const variants = proposal.kind === 'variants' ? extractVariants(node?.output_json ?? null) : []
   const isVariants = proposal.kind === 'variants'
-  // Every review-list invalidation observes the same (eventually consistent) task status;
-  // guard it so polling does not continuously refetch the review list.
+  // Invalidate once per settled proposal. The callback may be recreated by the parent,
+  // so the ref keeps the effect tied to the plan's terminal status only.
   const settledStatus = approved && node ? node.status : null
+  const settledRef = useRef<string | null>(null)
+  const settleCallbackRef = useRef(onReviewsSettled)
   useEffect(() => {
-    if (settledStatus && ['succeeded', 'failed', 'skipped', 'cancelled'].includes(settledStatus)) onReviewsSettled?.()
-  }, [settledStatus, onReviewsSettled])
+    settleCallbackRef.current = onReviewsSettled
+  }, [onReviewsSettled])
+  useEffect(() => {
+    if (!settledStatus || !['succeeded', 'failed', 'skipped', 'cancelled'].includes(settledStatus)) return
+    const key = `${proposal.id}:${settledStatus}`
+    if (settledRef.current === key) return
+    settledRef.current = key
+    settleCallbackRef.current?.()
+  }, [settledStatus, proposal.id])
 
   return (
     <Card className="mb-4 space-y-3 p-4 text-[12.5px]">
@@ -844,12 +867,15 @@ function ProposalCard({
       {approved && node && ['running', 'queued'].includes(node.status) ? (
         <p className="text-gold-400">模型正在运行，完成后自动刷新。</p>
       ) : null}
+      {approved && node?.status === 'succeeded' && proposal.kind === 'platform' ? (
+        <p className="text-moss-400">平台格式已生成，请在下方「目标平台发布格式」查看；不会自动发布。</p>
+      ) : null}
       {approved && node?.status === 'succeeded' && proposal.kind === 'audit' ? (
         <p className="text-moss-400">
           审核结论已记录在当前版本；它不会自动批准内容。请确认结论后在「审核」标签做人工决定。
         </p>
       ) : null}
-      {approved && node?.status === 'succeeded' && !isVariants && proposal.kind !== 'audit' ? (
+      {approved && node?.status === 'succeeded' && !isVariants && proposal.kind !== 'audit' && proposal.kind !== 'platform' ? (
         <p className="text-moss-400">已生成新版本，当前脚本和版本列表已更新。</p>
       ) : null}
       {approved && isVariants && node?.status === 'succeeded' ? (

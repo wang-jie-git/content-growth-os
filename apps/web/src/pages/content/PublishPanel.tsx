@@ -15,7 +15,15 @@ import {
 
 const OPEN: PublishRequest['status'][] = ['proposed', 'approved']
 
-export function PublishPanel({ contentId, platform: contentPlatform }: { contentId: string; platform?: string }) {
+export function PublishPanel({
+  contentId,
+  platform: contentPlatform,
+  onPlatformCopyPlan,
+}: {
+  contentId: string
+  platform?: string
+  onPlatformCopyPlan: (planId: string) => void
+}) {
   const ws = useWorkspaceId()
   const qc = useQueryClient()
   const [url, setUrl] = useState('')
@@ -47,8 +55,16 @@ export function PublishPanel({ contentId, platform: contentPlatform }: { content
         `/api/v1/workspaces/${ws}/contents/${contentId}/generate-platform-copy`,
         { method: 'POST' },
       ),
-    onSuccess: () => setPlanError(null),
-    onError: (e) => setPlanError((e as Error).message),
+    onSuccess: (d) => {
+      setPlanError(null)
+      onPlatformCopyPlan(d.plan.id)
+    },
+    onError: (e) => {
+      const message = e instanceof ApiError && (e.status === 401 || /Bearer|令牌/i.test(e.message))
+        ? '登录已失效，请重新登录后重试。'
+        : (e as Error).message
+      setPlanError(message)
+    },
   })
 
   const latest = requests.data?.items[0] ?? null
