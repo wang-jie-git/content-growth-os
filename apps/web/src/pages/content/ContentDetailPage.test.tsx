@@ -38,10 +38,60 @@ describe('content detail tabs', () => {
 
   it('describes non-video production as a production plan, not a shoot plan', async () => {
     const source = ProductionPanel.toString()
-    expect(source).toContain("contentType = 'short_video'")
+    expect(source).toContain('contentType = "short_video"')
     expect(source).toContain('isTimedVideo')
     expect(source).toContain('页面 / 段落结构')
     expect(source).toContain('素材来源与制作材料')
+    expect(source).toContain('待制作')
+    expect(source).toContain('制作中')
+    expect(source).toContain('第 ')
+  })
+
+  it('uses production completion wording for non-video content', async () => {
+    const source = await import('./ContentDetailPage.tsx?raw').then((m) => m.default as string)
+    expect(source).toContain("n.to === 'production_ready' && !isTimedVideo")
+    expect(source).toContain("label: '制作完成'")
+  })
+
+  it('opens a large version detail dialog when clicking a version', async () => {
+    const source = await import('./ContentDetailPage.tsx?raw').then((m) => m.default as string)
+    expect(source).toContain('setDetailOpen(true)')
+    expect(source).toContain('createPortal(')
+    expect(source).toContain('document.body')
+    expect(source).toContain('role="dialog"')
+    expect(source).toContain('max-w-5xl')
+    expect(source).toContain('aria-modal="true"')
+    expect(source).toContain('这一版相对上一版改了什么')
+    expect(source).toContain('恢复此版本')
+  })
+
+  it('opens the versions tab and marks the saved version after manual save', async () => {
+    const { ContentDetailPage } = await import('./ContentDetailPage')
+    const source = ContentDetailPage.toString()
+    expect(source).toContain('setSavedVersionId(v.id)')
+    expect(source).toContain("setTab(\"versions\")")
+    const contentSource = await import('./ContentDetailPage?raw').then((m) => m.default as string).catch(() => '')
+    if (!contentSource) {
+      expect(source).toContain('focusVersionId: savedVersionId')
+      expect(source).toContain('sectionImageCount')
+    } else {
+      expect(contentSource).toContain('刚保存')
+      expect(contentSource).toContain('含图片')
+    }
+  })
+
+  it('lets article and carousel sections insert images from the asset center', async () => {
+    const { ScriptEditor } = await import('./ScriptEditor')
+    const source = ScriptEditor.toString()
+    expect(source).toContain('插入图片')
+    expect(source).toContain("asset_type: \"image\"")
+    expect(source).toContain('/download-url')
+    expect(source).toContain('保存为新版本后生效')
+    expect(source).toContain('imageUrls[image.asset_id]')
+    expect(source).toContain("window.open(imageUrls[image.asset_id], \"_blank\"")
+    expect(source).toContain('移除图片')
+    expect(source).toContain('顺序（辅助）')
+    expect(source).toContain('页序（辅助）')
   })
 
   it('generates drafts for the selected platform and script shape', async () => {

@@ -1,6 +1,10 @@
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import { Card } from '../../components/ui/primitives'
-import type { ContentJson, ScriptSection } from '../../lib/content-types'
+import { getWorkspaceId, request, type Page } from '../../lib/api-client'
+import type { ContentJson, ScriptSection, ScriptSectionImage } from '../../lib/content-types'
 import { BEAT_LABELS, beatLabel } from '../../lib/labels'
+import type { Asset } from '../../lib/publishing-types'
 import { DRAFT_SHAPE_HINTS, type DraftShape } from './script-shapes'
 
 export function ScriptEditor({
@@ -16,9 +20,86 @@ export function ScriptEditor({
 }) {
   const patch = (p: Partial<ContentJson>) => onChange({ ...value, ...p })
   const totalSeconds = value.script_sections.reduce((sum, s) => sum + (Number(s.seconds) || 0), 0)
+  const ws = getWorkspaceId() ?? ''
+  const canInsertImages = shape === 'article' || shape === 'carousel'
+  const [imagePickerSection, setImagePickerSection] = useState<number | null>(null)
+  const [imageUrls, setImageUrls] = useState<Record<string, string>>({})
 
   const patchSection = (index: number, p: Partial<ScriptSection>) =>
     patch({ script_sections: value.script_sections.map((s, i) => (i === index ? { ...s, ...p } : s)) })
+
+  const patchImage = (sectionIndex: number, imageIndex: number, p: Partial<ScriptSectionImage>) => {
+    const images = value.script_sections[sectionIndex]?.images ?? []
+    patchSection(sectionIndex, { images: images.map((image, i) => (i === imageIndex ? { ...image, ...p } : image)) })
+  }
+
+  const removeImage = (sectionIndex: number, imageIndex: number) => {
+    const images = value.script_sections[sectionIndex]?.images ?? []
+    patchSection(sectionIndex, { images: images.filter((_, i) => i !== imageIndex) })
+  }
+
+  const imageAssets = useQuery({
+    queryKey: ['script-image-assets', ws, imagePickerSection],
+    enabled: imagePickerSection !== null && Boolean(ws) && !readOnly,
+    queryFn: async () => {
+      const page = await request<Page<Asset>>(`/api/v1/workspaces/${ws}/assets`, {
+        params: { asset_type: 'image', limit: 100 },
+      })
+      const entries = await Promise.all(
+        page.items.map(async (asset) => {
+          try {
+            const { download_url } = await request<{ download_url: string }>(
+              `/api/v1/workspaces/${ws}/assets/${asset.id}/download-url`,
+            )
+            return [asset.id, download_url] as const
+          } catch {
+            return [asset.id, ''] as const
+          }
+        }),
+      )
+      const urls = Object.fromEntries(entries) as Record<string, string>
+      setImageUrls((prev) => ({ ...prev, ...urls }))
+      return { items: page.items, urls }
+    },
+  })
+
+  useEffect(() => {
+    if (!ws || !canInsertImages) return
+    const assetIds = Array.from(
+      new Set(value.script_sections.flatMap((section) => (section.images ?? []).map((image) => image.asset_id))),
+    )
+    const missing = assetIds.filter((id) => imageUrls[id] === undefined)
+    if (missing.length === 0) return
+    let cancelled = false
+    Promise.all(
+      missing.map(async (id) => {
+        try {
+          const { download_url } = await request<{ download_url: string }>(
+            `/api/v1/workspaces/${ws}/assets/${id}/download-url`,
+          )
+          return [id, download_url] as const
+        } catch {
+          return [id, ''] as const
+        }
+      }),
+    ).then((entries) => {
+      if (cancelled) return
+      setImageUrls((prev) => ({ ...prev, ...Object.fromEntries(entries) }))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [ws, value.script_sections, canInsertImages, imageUrls])
+
+  const addAssetImage = (sectionIndex: number, asset: Asset) => {
+    const images = value.script_sections[sectionIndex]?.images ?? []
+    if (images.length >= 6) return
+    if (images.some((image) => image.asset_id === asset.id)) return
+    patchSection(sectionIndex, {
+      images: [...images, { asset_id: asset.id, filename: asset.filename, alt: '', caption: '' }],
+    })
+    setImagePickerSection(null)
+  }
 
   return (
     <div className="space-y-3">
@@ -60,7 +141,7 @@ export function ScriptEditor({
                 patch({
                   script_sections: [
                     ...value.script_sections,
-                    { beat: '', seconds: 5, voiceover: '', visual: '', on_screen_text: '' },
+                    { beat: '', seconds: 5, voiceover: '', visual: '', on_screen_text: '', images: [] },
                   ],
                 })
               }
@@ -98,7 +179,9 @@ export function ScriptEditor({
                   value={s.seconds}
                   onChange={(e) => patchSection(i, { seconds: Number(e.target.value) })}
                 />
-                <span className="text-[11.5px] text-fg-muted">{shape === 'short_video' ? '秒' : '页/节'}</span>
+                <span className="text-[11.5px] text-fg-muted">
+                  {shape === 'short_video' ? '秒' : shape === 'carousel' ? '页序（辅助）' : '顺序（辅助）'}
+                </span>
                 {!readOnly ? (
                   <button
                     className="ml-auto text-[11.5px] text-fg-muted hover:text-ember-400"
@@ -131,6 +214,94 @@ export function ScriptEditor({
                 value={s.on_screen_text}
                 onChange={(e) => patchSection(i, { on_screen_text: e.target.value })}
               />
+              {canInsertImages ? (
+                <div className="mt-2 rounded border border-ink-700 bg-ink-950/30 p-2">
+                  <div className="mb-2 flex items-center justify-between">
+                    <Label>本节图片（最多 6 张）</Label>
+                    {!readOnly ? (
+                      <button
+                        className="text-[12px] text-ember-400 hover:underline"
+                        onClick={() => setImagePickerSection(imagePickerSection === i ? null : i)}
+                      >
+                        插入图片
+                      </button>
+                    ) : null}
+                  </div>
+                  {(s.images ?? []).length === 0 ? (
+                    <p className="text-[12px] text-fg-muted">还没有图片。图片来自资产中心，保存为新版本后生效。</p>
+                  ) : null}
+                  {(s.images ?? []).map((image, imageIndex) => (
+                    <div key={`${image.asset_id}-${imageIndex}`} className="mt-2 rounded border border-ink-700 p-2">
+                      {imageUrls[image.asset_id] ? (
+                        <button
+                          type="button"
+                          className="mb-2 block w-full"
+                          onClick={() => window.open(imageUrls[image.asset_id], '_blank', 'noopener,noreferrer')}
+                          title="点击查看大图"
+                        >
+                          <img
+                            src={imageUrls[image.asset_id]}
+                            alt={image.alt || image.filename || '本节图片'}
+                            className="max-h-32 w-full rounded border border-ink-700 object-contain"
+                          />
+                        </button>
+                      ) : (
+                        <p className="mb-2 text-[11px] text-gold-400">图片链接加载中或已失效</p>
+                      )}
+                      <p className="font-mono text-[11px] text-fg-muted">{image.filename || image.asset_id}</p>
+                      <input
+                        className="mt-1.5 w-full rounded border border-ink-700 bg-ink-950/40 px-2 py-1 text-[12px] text-mist-200 outline-none"
+                        readOnly={readOnly}
+                        placeholder="图片说明（alt）"
+                        value={image.alt ?? ''}
+                        onChange={(e) => patchImage(i, imageIndex, { alt: e.target.value })}
+                      />
+                      <input
+                        className="mt-1.5 w-full rounded border border-ink-700 bg-ink-950/40 px-2 py-1 text-[12px] text-mist-200 outline-none"
+                        readOnly={readOnly}
+                        placeholder="图注"
+                        value={image.caption ?? ''}
+                        onChange={(e) => patchImage(i, imageIndex, { caption: e.target.value })}
+                      />
+                      {!readOnly ? (
+                        <button
+                          className="mt-2 text-[11.5px] text-fg-muted hover:text-ember-400"
+                          onClick={() => removeImage(i, imageIndex)}
+                        >
+                          移除图片
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
+                  {imagePickerSection === i ? (
+                    <div className="mt-2 rounded border border-ink-700 bg-ink-950/60 p-2">
+                      <Label>从资产中心选择图片</Label>
+                      {imageAssets.isLoading ? <p className="mt-1 text-[12px] text-fg-muted">加载图片中…</p> : null}
+                      {imageAssets.isError ? <p className="mt-1 text-[12px] text-ember-400">加载图片失败，请稍后重试。</p> : null}
+                      {!imageAssets.isLoading && (imageAssets.data?.items.length ?? 0) === 0 ? (
+                        <p className="mt-1 text-[12px] text-fg-muted">资产中心还没有图片，请先上传。</p>
+                      ) : null}
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {(imageAssets.data?.items ?? []).map((asset) => (
+                          <button
+                            key={asset.id}
+                            type="button"
+                            className="flex items-center gap-2 rounded border border-ink-700 p-2 text-left hover:border-ember-500"
+                            onClick={() => addAssetImage(i, asset)}
+                          >
+                            {imageUrls[asset.id] ? (
+                              <img src={imageUrls[asset.id]} alt="" className="h-12 w-12 rounded object-cover" />
+                            ) : (
+                              <span className="h-12 w-12 rounded bg-ink-800" />
+                            )}
+                            <span className="min-w-0 truncate text-[12px] text-mist-200">{asset.filename}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ))}
         </div>

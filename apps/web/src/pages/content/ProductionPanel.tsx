@@ -160,7 +160,11 @@ export function ProductionPanel({ contentId, canGenerate, contentType = 'short_v
                     onClick={() => setStatus.mutate(s)}
                     className="rounded border border-ink-600 px-2 py-0.5 text-[11.5px] text-fg-muted hover:text-mist-200"
                   >
-                    {PLAN_STATUS_LABELS[s]}
+                    {!isTimedVideo && s === 'ready'
+                      ? '待制作'
+                      : !isTimedVideo && s === 'in_progress'
+                        ? '制作中'
+                        : PLAN_STATUS_LABELS[s]}
                   </button>
                 ))}
               </div>
@@ -189,13 +193,19 @@ export function ProductionPanel({ contentId, canGenerate, contentType = 'short_v
                       value={s.shot}
                       onChange={(e) => patchShot(i, { shot: e.target.value })}
                     />
-                    <input
-                      type="number"
-                      className="w-16 rounded border border-ink-700 bg-transparent px-1 text-right text-[12px] text-mist-200 outline-none"
-                      value={s.duration}
-                      onChange={(e) => patchShot(i, { duration: Number(e.target.value) })}
-                    />
-                    {isTimedVideo ? <span className="text-[11.5px] text-fg-muted">秒</span> : null}
+                    {isTimedVideo ? (
+                      <>
+                        <input
+                          type="number"
+                          className="w-16 rounded border border-ink-700 bg-transparent px-1 text-right text-[12px] text-mist-200 outline-none"
+                          value={s.duration}
+                          onChange={(e) => patchShot(i, { duration: Number(e.target.value) })}
+                        />
+                        <span className="text-[11.5px] text-fg-muted">秒</span>
+                      </>
+                    ) : (
+                      <span className="shrink-0 text-[11px] text-fg-muted">第 {i + 1} 页 / 段</span>
+                    )}
                   </div>
                   <p className="mt-1 text-[12px] text-mist-300">
                     <span className="text-fg-muted">{isTimedVideo ? '景别：' : '版式：'}</span>

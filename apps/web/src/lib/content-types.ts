@@ -2,12 +2,20 @@
 
 import type { Page } from './api-client'
 
+export type ScriptSectionImage = {
+  asset_id: string
+  filename?: string
+  alt?: string
+  caption?: string
+}
+
 export type ScriptSection = {
   beat: string
   seconds: number
   voiceover: string
   visual: string
   on_screen_text: string
+  images?: ScriptSectionImage[]
 }
 
 export type ContentJson = {

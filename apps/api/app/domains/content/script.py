@@ -37,6 +37,31 @@ PLACEHOLDER_RE = re.compile(r"⟦[^⟧]{1,80}⟧")
 
 CLAIM_MARKERS = ("数据显示", "据统计", "报告显示", "平台规则", "算法偏好", "官方指出", "业内普遍认为", "研究表明")
 
+MAX_SECTION_IMAGES = 6
+
+
+def _normalize_section_images(value: Any) -> list[dict[str, str]]:
+    """Keep only safe image references created from workspace assets."""
+    if not isinstance(value, list):
+        return []
+    images: list[dict[str, str]] = []
+    for item in value[:MAX_SECTION_IMAGES]:
+        if not isinstance(item, dict):
+            continue
+        asset_id = str(item.get("asset_id") or "").strip()
+        if not asset_id:
+            continue
+        images.append(
+            {
+                "asset_id": asset_id,
+                "filename": str(item.get("filename") or "").strip(),
+                "alt": str(item.get("alt") or "").strip(),
+                "caption": str(item.get("caption") or "").strip(),
+            }
+        )
+    return images
+
+
 def normalize(payload: dict[str, Any]) -> dict[str, Any]:
     """Coerce a model draft into the exact 11-field shape, never adding narrative."""
     sections: list[dict[str, Any]] = []
@@ -49,15 +74,17 @@ def normalize(payload: dict[str, Any]) -> dict[str, Any]:
             # "__beat_0". A machine placeholder in a field a human reads is worse than
             # an honest empty value, so fall back by position.
             beat = BEAT_FALLBACK[min(len(sections), len(BEAT_FALLBACK) - 1)]
-        sections.append(
-            {
-                "beat": beat,
-                "seconds": int(item.get("seconds") or 0),
-                "voiceover": str(item.get("voiceover") or "").strip(),
-                "visual": str(item.get("visual") or "").strip(),
-                "on_screen_text": str(item.get("on_screen_text") or "").strip(),
-            }
-        )
+        normalized = {
+            "beat": beat,
+            "seconds": int(item.get("seconds") or 0),
+            "voiceover": str(item.get("voiceover") or "").strip(),
+            "visual": str(item.get("visual") or "").strip(),
+            "on_screen_text": str(item.get("on_screen_text") or "").strip(),
+        }
+        images = _normalize_section_images(item.get("images"))
+        if images:
+            normalized["images"] = images
+        sections.append(normalized)
     try:
         duration = int(payload.get("target_duration_seconds") or 0)
     except (TypeError, ValueError):

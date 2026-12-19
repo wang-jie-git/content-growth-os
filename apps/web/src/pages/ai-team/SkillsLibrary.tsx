@@ -20,7 +20,7 @@ import {
   type Page,
 } from '../../lib/api-client'
 import { useAuth } from '../../lib/auth'
-import { agentLabel } from '../../lib/labels'
+import { agentLabel, skillLabel } from '../../lib/labels'
 import { Pager } from './EvaluationCenter'
 
 const PAGE = 20
@@ -297,13 +297,13 @@ function SkillBindings({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
             <Field label="技能版本" hint="只允许输出结构与智能体任务类型兼容的版本；重复绑定返回 409。">
               <select className={inputClass} value={skillId} onChange={(e) => setSkillId(e.target.value)}>
                 <option value="">选择技能版本</option>
-                {(skills.data?.items ?? []).map((s) => <option key={s.id} value={s.id}>{s.title} · {s.skill_key} v{s.version}（{OUTPUT_LABELS[s.output_schema_name] ?? s.output_schema_name}）</option>)}
+                {(skills.data?.items ?? []).map((s) => <option key={s.id} value={s.id}>{s.title} · {skillLabel(s.skill_key)} v{s.version}（{OUTPUT_LABELS[s.output_schema_name] ?? s.output_schema_name}）</option>)}
               </select>
             </Field>
             <Button size="sm" loading={create.isPending} onClick={submit}>启用绑定</Button>
           </div>
           {error || create.isError ? <p className="mt-2 text-[12px] text-ember-400">{error ?? (create.error instanceof Error ? create.error.message : '绑定失败')}</p> : null}
-          {create.isSuccess ? <p className="mt-2 text-[12px] text-moss-400">已绑定 {agentLabel(create.data.agent_key)} · {create.data.skill_key} v{create.data.skill_version}。新任务与后续评测会按新的版本指纹登记。</p> : null}
+          {create.isSuccess ? <p className="mt-2 text-[12px] text-moss-400">已绑定 {agentLabel(create.data.agent_key)} · {skillLabel(create.data.skill_key)} v{create.data.skill_version}。新任务与后续评测会按新的版本指纹登记。</p> : null}
         </Card>
       ) : <p className="text-[12px] text-fg-muted">只读：创建或启停绑定需要管理员权限。</p>}
 
@@ -319,7 +319,7 @@ function SkillBindings({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
               {bindings.data?.items.map((b) => (
                 <tr key={b.id} className="bg-ink-900/30">
                   <td className="px-3 py-2.5 text-mist-100">{agentLabel(b.agent_key)}</td>
-                  <td className="px-3 py-2.5"><span className="text-mist-200">{b.skill_key}</span><span className="ml-1 font-mono text-[11px] text-fg-muted">v{b.skill_version}</span></td>
+                  <td className="px-3 py-2.5"><span className="text-mist-200">{skillLabel(b.skill_key)}</span><span className="ml-1 font-mono text-[11px] text-fg-muted">v{b.skill_version}</span></td>
                   <td className="px-3 py-2.5"><span className={cx('text-[11.5px]', b.enabled ? 'text-moss-400' : 'text-fg-muted')}>{b.enabled ? '已启用' : '已停用'}</span></td>
                   <td className="px-3 py-2.5 text-fg-muted">{formatTime(b.updated_at)}</td>
                   <td className="px-3 py-2.5 text-right">

@@ -22,6 +22,20 @@ export const AGENT_LABELS: Record<string, string> = {
   production_director: '制作方案',
   knowledge_curator: '经验沉淀',
   runtime_probe: '系统自检',
+  repurposing_editor: '内容改编',
+  platform_format_advisor: '平台格式顾问',
+  publishing_checklist_agent: '发布就绪检查',
+  community_insight_agent: '社区反馈洞察',
+  experiment_evaluator: '实验复盘',
+  ai_quality_auditor: 'AI 质量审计',
+  content_director: '内容编排',
+  workflow_h_intake: '工作流入口',
+  audience_insight_agent: '受众洞察',
+  trend_researcher: '趋势研究',
+  competitor_analyst: '参考账号分析',
+  calendar_planner: '内容日历',
+  experiment_planner: '实验设计',
+  visual_director: '视觉分镜',
 }
 
 /** task_type → 中文动作名 */
@@ -130,6 +144,44 @@ export const BEAT_LABELS: Record<string, string> = {
 
 export const beatLabel = (key?: string | null) => pick(BEAT_LABELS, key)
 
+/** 技能键 → 中文名。只用于界面显示；API、日志、提示词中的 skill_key 保持英文稳定键。 */
+export const SKILL_LABELS: Record<string, string> = {
+  'brand-dna-interview': '品牌档案访谈',
+  'audience-painpoint-extraction': '受众痛点提炼',
+  'content-pillar-design': '内容支柱设计',
+  'trend-research-with-sources': '带来源趋势研究',
+  'reference-account-analysis': '参考账号分析',
+  'topic-generation-and-scoring': '选题生成与评分',
+  'hook-pattern-analysis': '钩子模式分析',
+  'short-video-script-structure': '短视频脚本结构',
+  'storytelling-structure': '故事型内容结构',
+  'product-demo-script': '产品演示脚本',
+  'educational-content-script': '科普内容脚本',
+  'founder-story-script': '创始人故事脚本',
+  'wardrobe-style-transformation-script': '穿搭改造脚本',
+  'storyboard-generation': '分镜生成',
+  'shot-list-generation': '镜头清单生成',
+  'batch-shoot-planning': '批量拍摄规划',
+  'caption-and-title-generation': '标题与发布说明生成',
+  'cover-copy-generation': '封面文案生成',
+  'content-repurposing': '一稿多平台改写',
+  'content-quality-review': '内容质量审核',
+  'fact-check-and-source-review': '事实与来源核查',
+  'metric-diagnosis': '指标诊断',
+  'experiment-design': '实验设计',
+  'experiment-evaluation': '实验复盘',
+  'knowledge-extraction': '品牌事实抽取',
+  'tiktok-short-video-creation': 'TikTok 短视频创作',
+  'facebook-post-and-longform': 'Facebook 图文与长文创作',
+  'youtube-shorts-and-long-video': 'YouTube Shorts 与长视频创作',
+  'instagram-reels-carousel': 'Instagram Reels 与轮播创作',
+  'reddit-community-post': 'Reddit 社区帖子创作',
+  'linkedin-b2b-post': 'LinkedIn B2B 帖子创作',
+  'xiaohongshu-note': '小红书笔记创作',
+  'douyin-shipinhao-short-video': '抖音与视频号短视频创作',
+  'website-seo-article': '官网 SEO 文章创作',
+}
+
 /** 内容形态 */
 export const CONTENT_TYPE_LABELS: Record<string, string> = {
   short_video: '短视频',
@@ -219,6 +271,7 @@ export const eventLabel = (key?: string | null) => pick(EVENT_LABELS, key)
 export const roleLabel = (key?: string | null) => pick(ROLE_LABELS, key)
 export const contentTypeLabel = (key?: string | null) => pick(CONTENT_TYPE_LABELS, key)
 export const platformLabel = (key?: string | null) => pick(PLATFORM_LABELS, key)
+export const skillLabel = (key?: string | null) => pick(SKILL_LABELS, key)
 
 /** 工作台常用：把 "agent / task_type" 合成一句中文 */
 export function taskTitle(agentKey?: string | null, taskType?: string | null): string {

@@ -41,12 +41,12 @@ def list_contents(
     ctx: WsCtx,
     page: Pagination = Depends(pagination),
     project_id: uuid.UUID | None = None,
-    status_filter: str | None = None,
+    status: str | None = None,
 ) -> Page[ContentOut]:
     items = service.list_contents(
-        db, ctx.workspace.id, project_id=project_id, status=status_filter, limit=page.limit, offset=page.offset
+        db, ctx.workspace.id, project_id=project_id, status=status, limit=page.limit, offset=page.offset
     )
-    total = service.count_contents(db, ctx.workspace.id, project_id=project_id, status=status_filter)
+    total = service.count_contents(db, ctx.workspace.id, project_id=project_id, status=status)
     return Page(items=[ContentOut.model_validate(c) for c in items], total=total, next_cursor=page.next_cursor(total))
 
 

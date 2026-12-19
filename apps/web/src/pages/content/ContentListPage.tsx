@@ -10,7 +10,7 @@ import { contentTypeLabel, platformLabel } from '../../lib/labels'
 import { indexByObject, useStaleMarks } from '../../lib/staleness'
 import { StaleBadge } from '../../components/StaleNotice'
 
-const FILTERS = ['all', 'draft', 'ready', 'in_production', 'review', 'approved', 'published'] as const
+const FILTERS = ['all', 'draft', 'ready', 'production_ready', 'in_production', 'review', 'revision_requested', 'approved', 'scheduled', 'published', 'analyzed', 'archived'] as const
 
 export function ContentListPage() {
   const ws = useWorkspaceId()
@@ -36,7 +36,7 @@ export function ContentListPage() {
     <div className="mx-auto max-w-5xl px-8 py-10">
       <header className="mb-6">
         <h1 className="mt-1 font-display text-[28px] text-mist-100">内容创作</h1>
-        <p className="mt-1 text-[13px] text-mist-300">从选题来的内容都在这里。每一版脚本都会保存，旧版本永远能翻回去。</p>
+        <p className="mt-1 text-[13px] text-mist-300">这里按内容状态查看流水线。脚本形态在内容详情页的「脚本」里选，进入内容后才能切换。</p>
       </header>
 
       <div className="mb-4 flex flex-wrap items-center gap-2 text-[12.5px]">

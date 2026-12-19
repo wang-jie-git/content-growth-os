@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext } from '../../lib/auth'
 import { CONTENT_STATUS_LABELS } from '../../lib/content-types'
 import { ContentListPage } from './ContentListPage'
 
 describe('content list pagination', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
   it('renders server-side status filters with the full status set', () => {
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => (key === 'cgos.workspace' ? 'ws-1' : null),

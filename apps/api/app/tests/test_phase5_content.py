@@ -191,6 +191,28 @@ def test_create_content_from_topic_seeds_version_1(content_ctx) -> None:
     assert again.status_code == 409
 
 
+def test_content_list_filters_by_status(content_ctx) -> None:
+    c = content_ctx
+    content = c["client"].post(f"/api/v1/workspaces/{c['ws']}/topics/{c['topic']['id']}/content", json={}, headers=c["h"]).json()
+
+    all_rows = c["client"].get(f"/api/v1/workspaces/{c['ws']}/contents", headers=c["h"]).json()
+    assert all_rows["total"] == 1
+    assert [row["id"] for row in all_rows["items"]] == [content["id"]]
+
+    drafts = c["client"].get(f"/api/v1/workspaces/{c['ws']}/contents?status=draft", headers=c["h"]).json()
+    assert drafts["total"] == 1
+    assert [row["id"] for row in drafts["items"]] == [content["id"]]
+    assert all(row["status"] == "draft" for row in drafts["items"])
+
+    ready = c["client"].get(f"/api/v1/workspaces/{c['ws']}/contents?status=ready", headers=c["h"]).json()
+    assert ready["total"] == 0
+    assert ready["items"] == []
+
+    published = c["client"].get(f"/api/v1/workspaces/{c['ws']}/contents?status=published", headers=c["h"]).json()
+    assert published["total"] == 0
+    assert published["items"] == []
+
+
 def test_only_selected_topics_become_content(content_ctx) -> None:
     c = content_ctx
     t = (

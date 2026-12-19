@@ -179,3 +179,42 @@ def test_article_readiness_does_not_require_fixed_length() -> None:
     structured_report = script_logic.completeness(structured_payload, content_type="article")
     assert structured_report["ready"] is True
     assert structured_report["blockers"] == []
+
+
+def test_script_normalize_preserves_section_images() -> None:
+    payload = script_logic.normalize(
+        {
+            "title": "带图文章",
+            "hook": "先看资料",
+            "script_sections": [
+                {
+                    "beat": "proof",
+                    "voiceover": "这里有可核验资料",
+                    "visual": "证据位置",
+                    "on_screen_text": "规格表",
+                    "images": [
+                        {
+                            "asset_id": "asset-1",
+                            "filename": "spec.jpg",
+                            "alt": "规格表照片",
+                            "caption": "图 1：规格表",
+                            "evil": "drop-me",
+                        },
+                        {"filename": "no-asset-id.jpg"},
+                        {"asset_id": "asset-2"},
+                    ],
+                }
+            ],
+            "target_duration_seconds": 0,
+        }
+    )
+    images = payload["script_sections"][0]["images"]
+    assert len(images) == 2
+    assert images[0] == {
+        "asset_id": "asset-1",
+        "filename": "spec.jpg",
+        "alt": "规格表照片",
+        "caption": "图 1：规格表",
+    }
+    assert "evil" not in images[0]
+    assert images[1] == {"asset_id": "asset-2", "filename": "", "alt": "", "caption": ""}

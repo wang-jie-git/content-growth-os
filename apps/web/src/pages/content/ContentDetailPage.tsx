@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { createPortal } from 'react-dom'
 import {
   Button,
   Card,
@@ -64,6 +65,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
   const [actionError, setActionError] = useState<string | null>(null)
   const [variantError, setVariantError] = useState<string | null>(null)
   const [draftShape, setDraftShape] = useState<DraftShape | null>(null)
+  const [savedVersionId, setSavedVersionId] = useState<string | null>(null)
 
   const reviews = useQuery({
     queryKey: ['reviews', ws, contentId],
@@ -88,9 +90,11 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
         method: 'POST',
         body: { content_json: draft, change_summary: summary || '手工修改' },
       }),
-    onSuccess: () => {
+    onSuccess: (v) => {
       setDirty(false)
       setSummary('')
+      setSavedVersionId(v.id)
+      setTab('versions')
       void qc.invalidateQueries({ queryKey: ['content', ws, contentId] })
       void qc.invalidateQueries({ queryKey: ['content-versions', ws, contentId] })
       void qc.invalidateQueries({ queryKey: ['reviews', ws, contentId] })
@@ -161,7 +165,11 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
   const d = detail.data!
   const c = d.content
   const effectiveShape: DraftShape = draftShape ?? (c.content_type === 'carousel' || c.content_type === 'article' || c.content_type === 'post' ? c.content_type : 'short_video')
-  const next = NEXT_STATUS[c.status] ?? []
+  const isTimedVideo = c.content_type === 'short_video' || c.content_type === 'live_outline'
+  const next = (NEXT_STATUS[c.status] ?? []).map((n) => {
+    if (n.to === 'production_ready' && !isTimedVideo) return { ...n, label: '制作完成' }
+    return n
+  })
   const locked = ['published', 'analyzed', 'archived'].includes(c.status)
   const approvalReady = Boolean(reviews.data?.summary.approval_ready)
 
@@ -359,6 +367,8 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
           contentId={contentId}
           versions={versions.data?.items ?? []}
           currentId={d.current_version?.id ?? null}
+          focusVersionId={savedVersionId}
+          savedVersionId={savedVersionId}
           locked={locked}
         />
       )}
@@ -397,21 +407,31 @@ function ReadinessBar({ readiness, contentType }: { readiness: ContentDetail['re
   )
 }
 
+
+function sectionImageCount(contentJson: ContentJson): number {
+  return (contentJson.script_sections ?? []).reduce((sum, section) => sum + (section.images?.length ?? 0), 0)
+}
+
 function VersionsPanel({
   ws,
   contentId,
   versions,
   currentId,
+  focusVersionId,
+  savedVersionId,
   locked,
 }: {
   ws: string
   contentId: string
   versions: ContentVersion[]
   currentId: string | null
+  focusVersionId: string | null
+  savedVersionId: string | null
   locked: boolean
 }) {
   const qc = useQueryClient()
-  const [selected, setSelected] = useState<string | null>(versions[0]?.id ?? null)
+  const [selected, setSelected] = useState<string | null>(focusVersionId ?? versions[0]?.id ?? null)
+  const [detailOpen, setDetailOpen] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
   const restore = useMutation({
     mutationFn: (versionId: string) =>
@@ -421,6 +441,7 @@ function VersionsPanel({
     onSuccess: (v) => {
       setConfirming(null)
       setSelected(v.id)
+      setDetailOpen(false)
       void qc.invalidateQueries({ queryKey: ['content', ws, contentId] })
       void qc.invalidateQueries({ queryKey: ['content-versions', ws, contentId] })
     },
@@ -431,6 +452,11 @@ function VersionsPanel({
       request<Page<ScriptDiffItem>>(`/api/v1/workspaces/${ws}/contents/${contentId}/versions/${selected}/diff`),
     enabled: Boolean(selected),
   })
+  const selectedVersion = versions.find((v) => v.id === selected) ?? null
+
+  useEffect(() => {
+    if (focusVersionId) setSelected(focusVersionId)
+  }, [focusVersionId])
 
   useEffect(() => {
     if (!selected && versions.length) setSelected(versions[0].id)
@@ -439,21 +465,33 @@ function VersionsPanel({
   return (
     <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
       <Card className="divide-y divide-ink-800">
-        {versions.map((v) => (
-          <button
-            key={v.id}
-            onClick={() => setSelected(v.id)}
-            className={cx(
-              'flex w-full items-center justify-between px-3 py-2 text-left text-[12.5px]',
-              selected === v.id ? 'bg-ink-800/80 text-mist-100' : 'text-mist-300 hover:bg-ink-800/40',
-            )}
-          >
-            <span>
-              v{v.version} · {SOURCE_LABELS[v.source] ?? v.source}
-            </span>
-            {v.id === currentId ? <span className="text-[10.5px] text-moss-400">当前</span> : null}
-          </button>
-        ))}
+        {versions.map((v) => {
+          const imageCount = sectionImageCount(v.content_json)
+          return (
+            <button
+              key={v.id}
+              onClick={() => {
+                setSelected(v.id)
+                setDetailOpen(true)
+              }}
+              className={cx(
+                'block w-full px-3 py-2 text-left text-[12.5px]',
+                selected === v.id ? 'bg-ink-800/80 text-mist-100' : 'text-mist-300 hover:bg-ink-800/40',
+              )}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span>v{v.version} · {SOURCE_LABELS[v.source] ?? v.source}</span>
+                <span className="text-[10.5px] text-fg-muted">{formatTime(v.created_at)}</span>
+              </span>
+              <span className="mt-1 block truncate text-[11.5px] opacity-80">{v.change_summary || '未填写修改说明'}</span>
+              <span className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px]">
+                {v.id === currentId ? <span className="text-moss-400">当前</span> : null}
+                {v.id === savedVersionId ? <span className="text-gold-400">刚保存</span> : null}
+                {imageCount > 0 ? <span className="text-moss-400">含图片 {imageCount} 张</span> : null}
+              </span>
+            </button>
+          )
+        })}
         {versions.length === 0 ? <p className="px-3 py-6 text-[12.5px] text-fg-muted">还没有任何版本。</p> : null}
       </Card>
       <Card className="p-4">
@@ -504,6 +542,101 @@ function VersionsPanel({
           <p className="mt-2 text-[12px] text-moss-400">已恢复为新版本 v{restore.data.version}；历史版本保持不变。</p>
         ) : null}
       </Card>
+      {typeof document !== 'undefined' && detailOpen && selectedVersion
+        ? createPortal(
+            // 弹窗必须挂到 body：主内容区是 z-10 的独立层叠上下文，sidebar 是 z-20，
+            // 不 portal 出去的话 z-50 仍被压在 sidebar 下面，看起来像菜单浮在弹窗上。
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`版本 v${selectedVersion.version} 详情`}
+          onClick={() => {
+            setDetailOpen(false)
+            setConfirming(null)
+          }}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-ink-700 bg-ink-900"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-ink-700 px-5 py-4">
+              <div className="min-w-0">
+                <p className="text-[15px] text-mist-100">
+                  v{selectedVersion.version} · {SOURCE_LABELS[selectedVersion.source] ?? selectedVersion.source}
+                </p>
+                <p className="mt-1 text-[11.5px] text-fg-muted">{formatTime(selectedVersion.created_at)}</p>
+                <p className="mt-2 whitespace-pre-wrap text-[12.5px] text-mist-300">
+                  {selectedVersion.change_summary || '未填写修改说明'}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-3 text-[11px]">
+                  {selectedVersion.id === currentId ? <span className="text-moss-400">当前</span> : null}
+                  {selectedVersion.id === savedVersionId ? <span className="text-gold-400">刚保存</span> : null}
+                  {sectionImageCount(selectedVersion.content_json) > 0 ? (
+                    <span className="text-moss-400">含图片 {sectionImageCount(selectedVersion.content_json)} 张</span>
+                  ) : null}
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setDetailOpen(false)
+                  setConfirming(null)
+                }}
+              >
+                关闭
+              </Button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+              <p className="text-[12.5px] text-fg-muted">这一版相对上一版改了什么</p>
+              {diff.isLoading ? <Skeleton className="mt-2 h-24" /> : null}
+              {(diff.data?.items.length ?? 0) === 0 ? (
+                <p className="mt-2 text-[12.5px] text-mist-300">无差异（或这是第一版）。</p>
+              ) : (
+                <div className="mt-2 space-y-2">
+                  {diff.data?.items.map((item) => (
+                    <div key={item.key} className="rounded border border-ink-700 p-3 text-[12px]">
+                      <p className="text-mist-200">{item.label}</p>
+                      <p className="mt-1 whitespace-pre-wrap text-fg-muted line-through">{renderValue(item.before)}</p>
+                      <p className="whitespace-pre-wrap text-moss-400">{renderValue(item.after)}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            {!locked && selectedVersion.id !== currentId ? (
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ink-700 px-5 py-3">
+                <Button
+                  size="sm"
+                  variant={confirming === selectedVersion.id ? 'danger' : 'outline'}
+                  loading={restore.isPending}
+                  onClick={() => {
+                    if (confirming === selectedVersion.id) {
+                      restore.reset()
+                      restore.mutate(selectedVersion.id)
+                    } else {
+                      setConfirming(selectedVersion.id)
+                    }
+                  }}
+                >
+                  {confirming === selectedVersion.id ? '确认恢复（会新建一版）' : '恢复此版本'}
+                </Button>
+              </div>
+            ) : null}
+            {restore.isError ? (
+              <p className="px-5 pb-3 text-[12px] text-ember-400">恢复失败：{(restore.error as Error).message}</p>
+            ) : null}
+            {restore.isSuccess ? (
+              <p className="px-5 pb-3 text-[12px] text-moss-400">
+                已恢复为新版本 v{restore.data.version}；历史版本保持不变。
+              </p>
+            ) : null}
+          </div>
+        </div>,
+        document.body,
+      )
+        : null}
     </div>
   )
 }
