@@ -33,7 +33,7 @@ const WORKFLOW_LABELS: Record<string, string> = {
   plan_topics: '生成选题',
   build_strategy: '生成策略',
   diagnose: '经营诊断',
-  produce: '拍摄方案',
+  produce: '制作方案',
   review: '内容审计',
 }
 

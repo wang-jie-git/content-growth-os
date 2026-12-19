@@ -200,3 +200,27 @@ def test_confirmed_workbench_facts_reach_generation_and_stay_human_gated() -> No
     assert versions["items"][0]["source"] == "ai"
     detail = client.get(f"{base}/contents/{content_id}", headers=h).json()
     assert detail["content"]["status"] in ("draft", "ready")
+
+
+
+def test_foreign_workbench_script_prompt_uses_platform_and_shape() -> None:
+    assert AGENTS["script_writer"].prompt_version == "v1"
+    prompt = get_prompt("script_generate", "v1")
+    assert "content_type / script_mode / target_platform" in prompt
+    assert "carousel / image_text" in prompt
+    assert "article / long_post" in prompt
+    assert "TikTok / Reels" in prompt
+    assert "LinkedIn" in prompt
+    assert "不得编造认证、销量" in prompt
+    assert "不按固定字数或固定小节数设硬门槛" in prompt
+    assert "证据位置与行动号召" in prompt
+
+
+def test_foreign_production_prompt_is_shape_aware() -> None:
+    assert AGENTS["production_director"].prompt_version == "v2"
+    prompt = get_prompt("production_plan", "v2")
+    assert "content_type / script_mode / target_platform" in prompt
+    assert "carousel / image_text" in prompt
+    assert "article / long_post" in prompt
+    assert "LinkedIn" in prompt or "TikTok" in prompt or "外贸场景" in prompt
+    assert "严禁编造认证、销量" in prompt

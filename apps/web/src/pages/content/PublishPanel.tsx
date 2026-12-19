@@ -4,7 +4,7 @@ import { Button, Card, Skeleton } from '../../components/ui/primitives'
 import { cx } from '../../components/ui/primitives'
 import { ApiError, request, type Page } from '../../lib/api-client'
 import { useWorkspaceId } from '../../lib/auth'
-import { platformLabel } from '../../lib/labels'
+import { DOMESTIC_PLATFORMS, FOREIGN_PLATFORMS, PLATFORM_LABELS, platformLabel } from '../../lib/labels'
 import {
   REQUEST_STATUS_LABELS,
   REQUEST_STATUS_TONE,
@@ -32,6 +32,8 @@ export function PublishPanel({
   const [preview, setPreview] = useState<ExecuteResult | null>(null)
   const [blocked, setBlocked] = useState<string | null>(null)
   const [planError, setPlanError] = useState<string | null>(null)
+  const [platformError, setPlatformError] = useState<string | null>(null)
+  const [targetPlatform, setTargetPlatform] = useState(contentPlatform ?? '')
 
   const readiness = useQuery({
     queryKey: ['readiness', ws, contentId],
@@ -45,15 +47,30 @@ export function PublishPanel({
   })
 
   const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ['content', ws, contentId] })
     void qc.invalidateQueries({ queryKey: ['publish-requests', ws, contentId] })
     void qc.invalidateQueries({ queryKey: ['readiness', ws, contentId] })
   }
 
+  const changePlatform = useMutation({
+    mutationFn: (next: string) =>
+      request<{ platform: string }>(`/api/v1/workspaces/${ws}/contents/${contentId}`, {
+        method: 'PATCH',
+        body: { platform: next },
+      }),
+    onSuccess: (data) => {
+      setTargetPlatform(data.platform)
+      setPlatformError(null)
+      invalidate()
+    },
+    onError: (e) => setPlatformError((e as Error).message),
+  })
+
   const generateCopy = useMutation({
-    mutationFn: () =>
+    mutationFn: (platform: string) =>
       request<{ plan: { id: string } }>(
         `/api/v1/workspaces/${ws}/contents/${contentId}/generate-platform-copy`,
-        { method: 'POST' },
+        { method: 'POST', body: { platform } },
       ),
     onSuccess: (d) => {
       setPlanError(null)
@@ -113,7 +130,7 @@ export function PublishPanel({
       request<unknown>(`/api/v1/workspaces/${ws}/contents/${contentId}/publish-records`, {
         method: 'POST',
         body: {
-          platform: readiness.data?.platform ?? contentPlatform,
+          platform: platform,
           published_at: new Date().toISOString(),
           post_url: url || null,
           account_name: account || null,
@@ -134,8 +151,8 @@ export function PublishPanel({
       ),
   })
 
-  const platform = readiness.data?.platform ?? contentPlatform ?? ''
-  const busy = propose.isPending || act.isPending || run.isPending || generateCopy.isPending
+  const platform = readiness.data?.platform ?? targetPlatform ?? contentPlatform ?? ''
+  const busy = propose.isPending || act.isPending || run.isPending || generateCopy.isPending || changePlatform.isPending
   const copy = readiness.data?.platform_copy ?? null
 
   return (
@@ -166,12 +183,40 @@ export function PublishPanel({
           ) : null}
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => generateCopy.mutate()} loading={generateCopy.isPending}>
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <label className="min-w-[210px] flex-1">
+            <span className="block text-[11.5px] text-fg-muted">目标平台（切换会更新本内容平台）</span>
+            <select
+              aria-label="目标平台"
+              className={input}
+              value={targetPlatform}
+              onChange={(e) => {
+                const next = e.target.value
+                setTargetPlatform(next)
+                changePlatform.mutate(next)
+              }}
+              disabled={busy || changePlatform.isPending}
+            >
+              <optgroup label="国内平台">
+                {DOMESTIC_PLATFORMS.map((key) => <option key={key} value={key}>{PLATFORM_LABELS[key]}</option>)}
+              </optgroup>
+              <optgroup label="外贸平台">
+                {FOREIGN_PLATFORMS.map((key) => <option key={key} value={key}>{PLATFORM_LABELS[key]}</option>)}
+              </optgroup>
+            </select>
+          </label>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => generateCopy.mutate(platform)}
+            loading={generateCopy.isPending}
+            disabled={!platform || changePlatform.isPending}
+          >
             {copy ? '重新生成平台格式' : '生成平台格式'}
           </Button>
-          <span className="text-[11.5px] text-fg-muted">生成计划后需人工批准，批准前不会调用模型。</span>
+          <span className="text-[11.5px] text-fg-muted">切换后旧平台格式需重新生成；生成计划后需人工批准。</span>
         </div>
+        {platformError ? <p className="mt-1 text-[12px] text-ember-400">{platformError}</p> : null}
         {planError ? <p className="mt-1 text-[12px] text-ember-400">{planError}</p> : null}
 
         {latest ? (

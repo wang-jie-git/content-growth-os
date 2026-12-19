@@ -105,7 +105,7 @@ def _snapshot(db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID) -> di
     content = content_service.get_content(db, workspace_id, content_id)
     version = content_service.current_version(db, content)
     script = version.content_json if version else {}
-    platform_copy = latest_platform_copy(db, workspace_id, content_id)
+    platform_copy = latest_platform_copy(db, workspace_id, content_id, content.platform)
     return {
         "content_id": str(content.id),
         "title": (platform_copy or {}).get("title") or content.title,

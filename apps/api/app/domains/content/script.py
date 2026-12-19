@@ -37,7 +37,6 @@ PLACEHOLDER_RE = re.compile(r"⟦[^⟧]{1,80}⟧")
 
 CLAIM_MARKERS = ("数据显示", "据统计", "报告显示", "平台规则", "算法偏好", "官方指出", "业内普遍认为", "研究表明")
 
-
 def normalize(payload: dict[str, Any]) -> dict[str, Any]:
     """Coerce a model draft into the exact 11-field shape, never adding narrative."""
     sections: list[dict[str, Any]] = []
@@ -78,6 +77,17 @@ def normalize(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def shape_instruction(script_mode: str) -> str:
+    """Human-readable hard requirement attached to generation plans."""
+    if script_mode in ("article", "long_post"):
+        return "文章按导语、小标题、正文段落、证据位置与行动号召组织；不按固定字数或小节数设硬门槛。"
+    if script_mode in ("carousel", "image_text"):
+        return "图文按页/卡片组织，至少 5 页，每页有页标题、页正文和排版建议。"
+    if script_mode in ("short_video", "live_outline"):
+        return "视频按时间分段，设置目标时长，并给出每段口播与画面/演示说明。"
+    return "短帖按平台自然结构组织，不要求口播和拍摄信息。"
+
+
 def to_plain_text(payload: dict[str, Any]) -> str:
     """Search/preview text: the parts a human would read aloud."""
     parts = [payload.get("title") or "", payload.get("hook") or ""]
@@ -90,27 +100,42 @@ def to_plain_text(payload: dict[str, Any]) -> str:
     return "\n".join(p for p in parts if p).strip()
 
 
-def completeness(payload: dict[str, Any]) -> dict[str, Any]:
-    """What still stops this from being shot-ready. Empty blockers = ready."""
+def completeness(payload: dict[str, Any], *, content_type: str = "short_video") -> dict[str, Any]:
+    """What still stops this draft from moving forward. Empty blockers = ready.
+
+    Short-form video has a shooting contract: seconds, shots and voiceover must agree.
+    Carousels, articles and short posts do not; requiring 目标时长 for them produced a
+    fake blocker and could not be cleared without damaging the draft.
+    """
     blockers: list[str] = []
     warnings: list[str] = []
+    is_timed_video = content_type in ("short_video", "live_outline")
 
     if not payload.get("title"):
         blockers.append("缺少标题")
     if not payload.get("hook"):
-        blockers.append("缺少开场钩子")
+        blockers.append("缺少开场钩子" if is_timed_video else "缺少导语 / 首屏标题")
     sections = payload.get("script_sections") or []
     if len(sections) < 2:
-        blockers.append("脚本分段少于 2 段，无法安排镜头")
-    if not any(s.get("visual") for s in sections):
+        blockers.append("脚本分段少于 2 段，无法安排镜头" if is_timed_video else "内容分段少于 2 段")
+    if is_timed_video and not any(s.get("visual") for s in sections):
         blockers.append("没有任何镜头/画面说明，拍摄时无法执行")
     if not any(s.get("voiceover") for s in sections):
-        blockers.append("没有任何口播内容")
+        blockers.append("没有任何口播内容" if is_timed_video else "没有任何正文内容")
+    if content_type in ("article", "long_post"):
+        body_chars = sum(len(str(s.get("voiceover") or "").strip()) for s in sections)
+        if not any(str(s.get("visual") or "").strip() for s in sections):
+            warnings.append("未提供证据位置 / 配图 / 资料位置建议，请人工补充后再发布。")
+        if not payload.get("cta"):
+            warnings.append("未提供行动号召（CTA），请按目标平台决定是否补充。")
+        if body_chars < 200:
+            warnings.append("文章正文偏短；是否需要扩写由人工判断，不作为硬阻塞。")
     duration = int(payload.get("target_duration_seconds") or 0)
-    if duration <= 0:
-        blockers.append("未设定目标时长")
-    elif duration > 180:
-        warnings.append(f"目标时长 {duration}s 偏长，短视频建议 15–90s")
+    if is_timed_video:
+        if duration <= 0:
+            blockers.append("未设定目标时长")
+        elif duration > 180:
+            warnings.append(f"目标时长 {duration}s 偏长，短视频建议 15–90s")
 
     section_total = sum(int(s.get("seconds") or 0) for s in sections)
     if duration and section_total and abs(section_total - duration) > max(10, duration * 0.3):

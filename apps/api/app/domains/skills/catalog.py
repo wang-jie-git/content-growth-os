@@ -8,7 +8,7 @@ output contract or a tool.
 
 from __future__ import annotations
 
-from app.ai.schemas.agent_outputs import ContentStrategyDraft, ScriptDraft, ScriptReviewDraft, TopicBatchDraft
+from app.ai.schemas.agent_outputs import ContentStrategyDraft, PlatformCopyDraft, ScriptDraft, ScriptReviewDraft, TopicBatchDraft
 
 ALLOWED_SKILL_KEYS: tuple[str, ...] = (
     "brand-dna-interview",
@@ -36,6 +36,15 @@ ALLOWED_SKILL_KEYS: tuple[str, ...] = (
     "experiment-design",
     "experiment-evaluation",
     "knowledge-extraction",
+    "tiktok-short-video-creation",
+    "facebook-post-and-longform",
+    "youtube-shorts-and-long-video",
+    "instagram-reels-carousel",
+    "reddit-community-post",
+    "linkedin-b2b-post",
+    "xiaohongshu-note",
+    "douyin-shipinhao-short-video",
+    "website-seo-article",
 )
 
 # The Blueprint specifies an output schema for every Skill, so exactly one of the Agent
@@ -46,6 +55,7 @@ ALLOWED_OUTPUT_SCHEMAS: dict[str, type] = {
     "topic_batch": TopicBatchDraft,
     "script": ScriptDraft,
     "script_review": ScriptReviewDraft,
+    "platform_copy": PlatformCopyDraft,
 }
 
 # Current task types that can consume each output schema. This is an explicit contract
@@ -55,6 +65,7 @@ SKILL_COMPATIBLE_TASK_TYPES: dict[str, tuple[str, ...]] = {
     "topic_batch": ("topic_generate",),
     "script": ("script_generate", "script_action", "script_variants"),
     "script_review": ("script_review",),
+    "platform_copy": ("platform_format",),
 }
 
 assert set(SKILL_COMPATIBLE_TASK_TYPES) == set(ALLOWED_OUTPUT_SCHEMAS)

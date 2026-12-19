@@ -13,6 +13,7 @@ from app.core.dependencies import DbSession, WsCtx
 from app.core.errors import Conflict, ValidationFailed
 from app.domains.content import script as script_logic
 from app.domains.content import service
+from app.domains.content.models import CONTENT_TYPES
 from app.domains.content.schemas import (
     ContentAiActionIn,
     ContentCreateFromTopic,
@@ -21,11 +22,14 @@ from app.domains.content.schemas import (
     ContentPatch,
     ContentStatusIn,
     DiffItem,
+    GeneratePlatformCopyIn,
+    GenerateScriptIn,
     GenerateVariantsIn,
     Readiness,
     VersionIn,
     VersionOut,
 )
+from app.domains.projects.models import PLATFORMS
 from app.domains.topics.models import Topic
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["content"])
@@ -60,12 +64,17 @@ def get_content(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> ContentDeta
     content = service.get_content(db, ctx.workspace.id, content_id)
     version = service.current_version(db, content)
     topic = db.get(Topic, content.topic_id) if content.topic_id else None
+    readiness = (
+        Readiness(**script_logic.completeness(version.content_json, content_type=content.content_type))
+        if version
+        else None
+    )
     return ContentDetailOut(
         content=ContentOut.model_validate(content),
         topic_title=topic.title if topic else None,
         current_version=VersionOut.model_validate(version) if version else None,
         versions_count=service.count_versions(db, content.id),
-        readiness=Readiness(**script_logic.completeness(version.content_json)) if version else None,
+        readiness=readiness,
     )
 
 
@@ -151,10 +160,32 @@ def version_diff(content_id: uuid.UUID, version_id: uuid.UUID, db: DbSession, ct
 
 
 @router.post("/contents/{content_id}/generate-script", status_code=status.HTTP_201_CREATED)
-def generate_script(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Any:
-    """Workflow D: one human-approved step that writes a new script version."""
+def generate_script(content_id: uuid.UUID, db: DbSession, ctx: WsCtx, payload: GenerateScriptIn | None = None) -> Any:
+    """Workflow D: one human-approved step that writes a new script version.
+
+    The script shape is explicit. A platform switch in the publish panel must not
+    leave the script writer silently producing the short-video contract for every
+    foreign platform.
+    """
     ctx.require("editor")
     content = service.get_content(db, ctx.workspace.id, content_id)
+    body = payload or GenerateScriptIn()
+    target_platform = body.platform or content.platform
+    if target_platform not in PLATFORMS:
+        raise ValidationFailed("未知平台", details={"platform": target_platform})
+    content_type = body.content_type or content.content_type
+    if content_type not in CONTENT_TYPES:
+        raise ValidationFailed("未知内容类型", details={"content_type": content_type})
+    script_mode = body.script_mode or content_type
+    if target_platform != content.platform or content_type != content.content_type:
+        content = service.patch_meta(
+            db,
+            workspace_id=ctx.workspace.id,
+            content_id=content.id,
+            user_id=ctx.user.id,
+            patch={"platform": target_platform, "content_type": content_type},
+        )
+
     from app.domains.orchestration import engine
 
     plan = engine.create_plan(
@@ -162,8 +193,16 @@ def generate_script(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Any:
         workspace_id=ctx.workspace.id,
         user_id=ctx.user.id,
         workflow_key="write_script",
-        objective=f"内容ID：{content.id}\n为《{content.title}》写一版脚本。",
+        objective=(
+            f"内容ID：{content.id}\n"
+            f"目标平台：{target_platform}\n"
+            f"内容类型：{content_type}\n"
+            f"脚本模式：{script_mode}\n"
+            f"形态硬要求：{script_logic.shape_instruction(script_mode)}\n"
+            f"为《{content.title}》写一版符合 {target_platform} 与 {script_mode} 的脚本。"
+        ),
         project_id=content.project_id,
+        content_id=content.id,
         title=f"写脚本：{content.title[:40]}",
     )
     from app.api.v1.endpoints.projects import _plan_detail
@@ -172,7 +211,7 @@ def generate_script(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Any:
 
 
 @router.post("/contents/{content_id}/generate-platform-copy", status_code=status.HTTP_201_CREATED)
-def generate_platform_copy(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Any:
+def generate_platform_copy(content_id: uuid.UUID, payload: GeneratePlatformCopyIn, db: DbSession, ctx: WsCtx) -> Any:
     """Workflow D variant: platform-specific publishing copy, approved by a human.
 
     The output is kept on the succeeded task until a person approves the plan. It is
@@ -180,6 +219,12 @@ def generate_platform_copy(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> 
     """
     ctx.require("editor")
     content = service.get_content(db, ctx.workspace.id, content_id)
+    target_platform = payload.platform or content.platform
+    if target_platform not in PLATFORMS:
+        raise ValidationFailed("未知平台", details={"platform": target_platform})
+    if target_platform != content.platform:
+        content.platform = target_platform
+        db.commit()
     from app.domains.orchestration import engine
 
     plan = engine.create_plan(
@@ -189,7 +234,8 @@ def generate_platform_copy(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> 
         workflow_key="platform_format",
         objective=(
             f"内容ID：{content.id}\n"
-            f"为《{content.title}》生成目标平台 {content.platform} 的发布标题、正文、"
+            f"目标平台：{target_platform}\n"
+            f"为《{content.title}》生成目标平台 {target_platform} 的发布标题、正文、"
             "封面文字、话题词与平台规则提醒。"
         ),
         project_id=content.project_id,

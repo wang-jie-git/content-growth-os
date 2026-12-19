@@ -24,9 +24,9 @@ import { agentLabel } from '../../lib/labels'
 import { Pager } from './EvaluationCenter'
 
 const PAGE = 20
-const OUTPUT_SCHEMAS = ['content_strategy', 'topic_batch', 'script', 'script_review']
+const OUTPUT_SCHEMAS = ['content_strategy', 'topic_batch', 'script', 'script_review', 'platform_copy']
 const OUTPUT_LABELS: Record<string, string> = {
-  content_strategy: '内容策略', topic_batch: '选题批次', script: '脚本', script_review: '脚本审核',
+  content_strategy: '内容策略', topic_batch: '选题批次', script: '脚本', script_review: '脚本审核', platform_copy: '平台格式',
 }
 const DEFAULT_RUBRIC = JSON.stringify({ must: ['遵守输出结构'], reject: ['编造事实'] }, null, 2)
 
@@ -58,6 +58,7 @@ function SkillCatalog({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
   const [offset, setOffset] = useState(0)
   const [selected, setSelected] = useState<string | null>(null)
   const [showCreate, setShowCreate] = useState(false)
+  const [bundleError, setBundleError] = useState<string | null>(null)
   const [form, setForm] = useState({ skill_key: '', version: '1', title: '', instruction: '', output_schema_name: 'script', rubric: DEFAULT_RUBRIC })
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -69,6 +70,20 @@ function SkillCatalog({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
     queryKey: ['agent-skills', ws, offset],
     queryFn: () => request<Page<AgentSkill>>(`/api/v1/workspaces/${ws}/agent-skills`, { params: { limit: PAGE, offset } }),
   })
+  const installBundle = useMutation({
+    mutationFn: (bundle: 'starter-creation-skills-v1' | 'platform-specific-creation-skills-v1') => request<AgentSkill[]>('/api/v1/workspaces/' + ws + '/agent-skill-bundles/install', {
+      method: 'POST',
+      body: { bundle },
+    }),
+    onSuccess: () => {
+      setBundleError(null)
+      setOffset(0)
+      void qc.invalidateQueries({ queryKey: ['agent-skills', ws] })
+      void qc.invalidateQueries({ queryKey: ['agent-skill-bindings', ws] })
+    },
+    onError: (error) => setBundleError(error instanceof Error ? error.message : '安装失败'),
+  })
+
   const detail = useQuery({
     queryKey: ['agent-skill', ws, selected],
     queryFn: () => request<AgentSkillDetail>(`/api/v1/workspaces/${ws}/agent-skills/${selected}`),
@@ -119,12 +134,14 @@ function SkillCatalog({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
   return (
     <div className="space-y-3">
       {isAdmin ? (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="outline" loading={installBundle.isPending} onClick={() => installBundle.mutate('starter-creation-skills-v1')}>安装通用创作技能包</Button>
+          <Button size="sm" variant="outline" loading={installBundle.isPending} onClick={() => installBundle.mutate('platform-specific-creation-skills-v1')}>安装平台专项技能包</Button>
           <Button size="sm" variant="outline" onClick={() => setShowCreate((v) => !v)}>{showCreate ? '收起表单' : '新建技能版本'}</Button>
         </div>
-      ) : (
-        <p className="text-[12px] text-fg-muted">只读：创建技能版本与绑定需要管理员权限。</p>
-      )}
+      ) : null}
+      {bundleError ? <p className="text-[12px] text-ember-400">技能包安装失败：{bundleError}</p> : null}
+      {isAdmin ? null : <p className="text-[12px] text-fg-muted">只读：创建技能版本与绑定需要管理员权限。</p>}
       {showCreate && isAdmin ? (
         <Card className="p-4">
           <div className="grid gap-3 md:grid-cols-3">

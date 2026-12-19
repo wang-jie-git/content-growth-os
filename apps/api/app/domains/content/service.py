@@ -292,7 +292,7 @@ def change_status(db: Session, *, workspace_id: uuid.UUID, content_id: uuid.UUID
         )
     version = current_version(db, content)
     if target in ("ready", "review") and version is not None:
-        report = script_logic.completeness(version.content_json)
+        report = script_logic.completeness(version.content_json, content_type=content.content_type)
         if report["blockers"]:
             raise Conflict("脚本还不完整，无法进入下一步", details={"blockers": report["blockers"]})
     if target in ("approved", "scheduled"):

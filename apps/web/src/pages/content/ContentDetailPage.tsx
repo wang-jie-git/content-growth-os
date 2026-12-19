@@ -13,7 +13,7 @@ import {
 import { cx } from '../../components/ui/primitives'
 import { request, type Page } from '../../lib/api-client'
 import { useAuth, useWorkspaceId } from '../../lib/auth'
-import { beatLabel } from '../../lib/labels'
+import { beatLabel, contentTypeLabel } from '../../lib/labels'
 import {
   CONTENT_STATUS_LABELS,
   CONTENT_STATUS_TONE,
@@ -33,6 +33,7 @@ import {
 } from '../../lib/content-types'
 import type { PlanDetail } from '../../lib/project-types'
 import { ScriptEditor } from './ScriptEditor'
+import { DRAFT_SHAPE_LABELS, DRAFT_SHAPES, type DraftShape } from './script-shapes'
 import { ProductionPanel } from './ProductionPanel'
 import { PublishPanel } from './PublishPanel'
 import { StaleNotice } from '../../components/StaleNotice'
@@ -62,6 +63,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
   const [proposal, setProposal] = useState<ProposalState | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [variantError, setVariantError] = useState<string | null>(null)
+  const [draftShape, setDraftShape] = useState<DraftShape | null>(null)
 
   const reviews = useQuery({
     queryKey: ['reviews', ws, contentId],
@@ -111,8 +113,11 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
   })
 
   const generate = useMutation({
-    mutationFn: () =>
-      request<{ plan: { id: string } }>(`/api/v1/workspaces/${ws}/contents/${contentId}/generate-script`, { method: 'POST' }),
+    mutationFn: (body: { platform: string; content_type: string; script_mode: string }) =>
+      request<{ plan: { id: string } }>(`/api/v1/workspaces/${ws}/contents/${contentId}/generate-script`, {
+        method: 'POST',
+        body,
+      }),
     onSuccess: (d) => {
       approvePlan.reset()
       setProposal({ kind: 'script', id: d.plan.id, title: '脚本生成' })
@@ -155,6 +160,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
 
   const d = detail.data!
   const c = d.content
+  const effectiveShape: DraftShape = draftShape ?? (c.content_type === 'carousel' || c.content_type === 'article' || c.content_type === 'post' ? c.content_type : 'short_video')
   const next = NEXT_STATUS[c.status] ?? []
   const locked = ['published', 'analyzed', 'archived'].includes(c.status)
   const approvalReady = Boolean(reviews.data?.summary.approval_ready)
@@ -169,7 +175,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
           <h1 className="font-display text-[26px] text-mist-100">{c.title}</h1>
           <p className="mt-1 text-[12.5px] text-mist-300">
             {d.topic_title ? `选题：${d.topic_title} · ` : ''}
-            {c.content_type} · {c.platform} · v{d.current_version?.version ?? 0} · {d.versions_count} 个版本
+            {contentTypeLabel(c.content_type)} · {c.platform} · v{d.current_version?.version ?? 0} · {d.versions_count} 个版本
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -216,7 +222,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
         }}
       />
 
-      {d.readiness ? <ReadinessBar readiness={d.readiness} /> : null}
+      {d.readiness ? <ReadinessBar readiness={d.readiness} contentType={c.content_type} /> : null}
 
       <div className="mt-4 mb-4 flex items-center justify-between gap-3">
         <div className="flex gap-1 rounded-md border border-ink-700 p-0.5 text-[13px]">
@@ -232,7 +238,27 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
         </div>
         <div className="flex items-center gap-2">
           {!locked ? (
-            <Button size="sm" variant="outline" onClick={() => generate.mutate()} loading={generate.isPending}>
+            <label className="flex items-center gap-2 text-[12px] text-fg-muted">
+              脚本形态
+              <select
+                aria-label="脚本形态"
+                className="rounded border border-ink-600 bg-ink-950/60 px-2 py-1.5 text-[12.5px] text-mist-100 outline-none"
+                value={effectiveShape}
+                onChange={(e) => setDraftShape(e.target.value as DraftShape)}
+              >
+                {DRAFT_SHAPES.map((shape) => (
+                  <option key={shape} value={shape}>{DRAFT_SHAPE_LABELS[shape]}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {!locked ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => generate.mutate({ platform: c.platform, content_type: effectiveShape, script_mode: effectiveShape })}
+              loading={generate.isPending}
+            >
               AI 生成脚本
             </Button>
           ) : null}
@@ -288,6 +314,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
           ) : null}
           <ScriptEditor
             value={draft}
+            shape={effectiveShape}
             readOnly={locked}
             onChange={(next) => {
               setDraft(next)
@@ -296,7 +323,7 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
           />
         </div>
       ) : tab === 'production' ? (
-        <ProductionPanel contentId={contentId} canGenerate={!locked} />
+        <ProductionPanel contentId={contentId} canGenerate={!locked} contentType={c.content_type} />
       ) : tab === 'publish' ? (
         <PublishPanel
           contentId={contentId}
@@ -339,16 +366,17 @@ export function ContentDetailPage({ contentId }: { contentId: string }) {
   )
 }
 
-function ReadinessBar({ readiness }: { readiness: ContentDetail['readiness'] }) {
+function ReadinessBar({ readiness, contentType }: { readiness: ContentDetail['readiness']; contentType: string }) {
   if (!readiness) return null
+  const timed = contentType === 'short_video' || contentType === 'live_outline'
   return (
     <Card className={cx('p-3 text-[12.5px]', readiness.ready ? 'border-moss-400/25 bg-moss-400/5' : 'border-gold-400/25 bg-gold-400/5')}>
       <div className="flex flex-wrap items-center gap-3">
         <span className={readiness.ready ? 'text-moss-400' : 'text-gold-400'}>
-          {readiness.ready ? '脚本可以进入生产' : '还不能开拍'}
+          {readiness.ready ? (timed ? '脚本可以进入生产' : '草稿完整') : (timed ? '还不能开拍' : '草稿还不完整')}
         </span>
         <span className="text-fg-muted">
-          {readiness.section_count} 段 · 合计 {readiness.duration}s
+          {readiness.section_count} 段{timed ? ` · 合计 ${readiness.duration}s` : ''}
         </span>
       </div>
       {readiness.blockers.length > 0 ? (

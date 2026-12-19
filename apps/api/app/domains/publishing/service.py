@@ -238,7 +238,7 @@ def readiness(db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID) -> di
     ]
     from app.domains.publishing import requests as publish_requests
 
-    platform_copy = latest_platform_copy(db, workspace_id, content_id)
+    platform_copy = latest_platform_copy(db, workspace_id, content_id, content.platform)
     result = readiness_logic.evaluate(
         content=content,
         script=version.content_json if version else None,

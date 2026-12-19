@@ -2061,6 +2061,23 @@ def _run_node(db: Session, plan: AgentTaskPlan, node: AgentTaskNode, by_key: dic
             )
             if content is not None:
                 task_input["content_id"] = str(content.id)
+    shape_aware_types = (
+        "script_generate",
+        "production_plan",
+        "platform_format",
+        "publishing_readiness",
+    )
+    if node.task_type in shape_aware_types:
+        target_platform = _objective_field(plan.objective, "目标平台")
+        if target_platform:
+            task_input["target_platform"] = target_platform
+    if node.task_type in ("script_generate", "production_plan"):
+        content_type = _objective_field(plan.objective, "内容类型")
+        script_mode = _objective_field(plan.objective, "脚本模式")
+        if content_type:
+            task_input["content_type"] = content_type
+        if script_mode:
+            task_input["script_mode"] = script_mode
     if node.task_type == "script_review":
         from app.domains.content import service as content_service
         from app.domains.reviews import service as review_service

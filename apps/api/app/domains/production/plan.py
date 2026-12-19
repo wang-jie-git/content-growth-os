@@ -135,30 +135,52 @@ def corrections_of(plan: dict[str, Any]) -> list[str]:
     return list(plan.get("_corrections") or [])
 
 
-def completeness(plan: dict[str, Any], *, script_duration: int = 0) -> dict[str, Any]:
+def completeness(plan: dict[str, Any], *, script_duration: int = 0, content_type: str = "short_video") -> dict[str, Any]:
+    """Check the execution plan against the content shape.
+
+    A carousel/article/post is not a shoot. Requiring shoot_mode, locations and
+    shot durations on those drafts produced blockers an operator could only clear
+    by damaging the draft, so each shape has its own contract here.
+    """
     blockers: list[str] = []
     warnings: list[str] = []
 
-    if not plan.get("shoot_mode"):
-        blockers.append("缺少拍摄方式（shoot_mode）")
     shots = plan.get("shot_list") or []
-    if len(shots) < 2:
-        blockers.append("镜头少于 2 个，无法开拍")
-    if not any(s.get("visual") for s in shots):
-        blockers.append("没有任何画面描述")
-    if not plan.get("locations"):
-        blockers.append("没有确定拍摄地点")
-
     total = sum(int(s.get("duration") or 0) for s in shots)
-    if total <= 0:
-        blockers.append("镜头时长合计为 0")
-    elif script_duration and abs(total - script_duration) > max(10, script_duration * 0.35):
-        warnings.append(f"镜头合计 {total}s 与脚本时长 {script_duration}s 差距较大")
+    is_timed_video = content_type in ("short_video", "live_outline")
 
-    if len(plan.get("props") or []) > 12:
-        warnings.append(f"道具 {len(plan['props'])} 项偏多，单人拍摄容易漏")
-    if not plan.get("cover_idea"):
-        warnings.append("还没有封面想法，发布时需要补")
+    if is_timed_video:
+        if not plan.get("shoot_mode"):
+            blockers.append("缺少拍摄方式（shoot_mode）")
+        if len(shots) < 2:
+            blockers.append("镜头少于 2 个，无法开拍")
+        if not any(s.get("visual") for s in shots):
+            blockers.append("没有任何画面描述")
+        if not plan.get("locations"):
+            blockers.append("没有确定拍摄地点")
+        if total <= 0:
+            blockers.append("镜头时长合计为 0")
+        elif script_duration and abs(total - script_duration) > max(10, script_duration * 0.35):
+            warnings.append(f"镜头合计 {total}s 与脚本时长 {script_duration}s 差距较大")
+        if len(plan.get("props") or []) > 12:
+            warnings.append(f"道具 {len(plan['props'])} 项偏多，单人拍摄容易漏")
+        if not plan.get("cover_idea"):
+            warnings.append("还没有封面想法，发布时需要补")
+    else:
+        if len(shots) < 2:
+            blockers.append("页面/段落结构少于 2 段，无法制作")
+        if not any(str(s.get("shot") or "").strip() for s in shots):
+            blockers.append("没有页标题或小标题")
+        if not any(str(s.get("visual") or "").strip() for s in shots):
+            blockers.append("没有画面/排版或证据位置说明")
+        if not plan.get("edit_notes"):
+            blockers.append("缺少制作与校对说明")
+        if not plan.get("cover_idea"):
+            blockers.append("缺少封面/首图想法")
+        if not plan.get("locations"):
+            warnings.append("还没有写明素材来源，发布前需确认图片/图表权限")
+        if total:
+            warnings.append("非视频内容不需要镜头秒数，制作时请忽略 duration 字段")
 
     return {
         "ready": not blockers,

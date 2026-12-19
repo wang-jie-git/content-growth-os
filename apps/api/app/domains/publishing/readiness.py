@@ -61,11 +61,15 @@ def evaluate(
         "已批准" if approved else f"当前状态：{content.status}",
     )
 
+    content_type = str(getattr(content, "content_type", "short_video") or "short_video")
+    timed_video = content_type in ("short_video", "live_outline")
+    production_label = "拍摄方案已完成" if timed_video else "制作方案已完成"
+    production_detail_prefix = "拍摄方案" if timed_video else "制作方案"
     add(
         "production",
-        "拍摄方案已完成",
+        production_label,
         plan_status == "completed",
-        f"拍摄方案：{plan_status or '不存在'}",
+        f"{production_detail_prefix}：{plan_status or '不存在'}",
     )
 
     has_media = any(a.get("asset_type") in ("image", "video") for a in assets)

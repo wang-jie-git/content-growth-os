@@ -48,6 +48,16 @@ class ContentAiActionIn(BaseModel):
     instruction: str | None = Field(default=None, max_length=800)
 
 
+class GeneratePlatformCopyIn(BaseModel):
+    platform: str | None = None
+
+
+class GenerateScriptIn(BaseModel):
+    platform: str | None = None
+    content_type: str | None = None
+    script_mode: str | None = Field(default=None, max_length=40)
+
+
 class GenerateVariantsIn(BaseModel):
     count: int = Field(default=3, ge=2, le=4)
     instruction: str | None = Field(default=None, max_length=800)

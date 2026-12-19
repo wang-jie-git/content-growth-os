@@ -146,7 +146,7 @@ export function OutputSummary({ artifactType, output }: { artifactType: string |
       return (
         <div>
           <p className="text-[13px] text-mist-100">
-            拍摄方案：{shots.length} 个镜头，预计 {s(o.estimated_duration)} 秒
+            制作方案：{shots.length} 个执行单元，预计 {s(o.estimated_duration)} 秒
           </p>
           <Bullets items={shots.map((x, i) => `镜头 ${i + 1}（${s(x.duration)}s）${s(x.shot)}`)} />
         </div>

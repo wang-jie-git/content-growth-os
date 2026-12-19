@@ -18,6 +18,7 @@ from app.domains.skills.schemas import (
     SkillBindingCreateIn,
     SkillBindingOut,
     SkillBindingPatchIn,
+    SkillBundleInstallIn,
     SkillCreateIn,
     SkillDetail,
     SkillOut,
@@ -44,6 +45,17 @@ def _binding_out(pair: tuple) -> SkillBindingOut:
 @router.get("/agent-skill-catalog", response_model=list[dict[str, str]])
 def list_catalog(ctx: WsCtx) -> list[dict[str, str]]:
     return service.load_allowed_catalog()
+
+
+@router.post("/agent-skill-bundles/install", response_model=list[SkillOut], status_code=status.HTTP_201_CREATED)
+def install_skill_bundle(payload: SkillBundleInstallIn, db: DbSession, ctx: WsCtx) -> list[SkillOut]:
+    ctx.require("admin")
+    from app.domains.skills.bundles import install_bundle
+
+    return [
+        SkillOut.model_validate(skill)
+        for skill in install_bundle(db=db, workspace_id=ctx.workspace.id, user_id=ctx.user.id, bundle=payload.bundle)
+    ]
 
 
 @router.get("/agent-skills", response_model=Page[SkillOut])

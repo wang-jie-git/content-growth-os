@@ -124,22 +124,36 @@ PROMPTS: dict[str, dict[str, str]] = {
     },
     "script_generate": {
         "v1": """\
-你在为一个真实经营的小店写一条可直接开拍的短视频/图文脚本。
+你在写一条人工审批前的内容草稿。输出仍严格按 11 个字段，但字段语义必须跟随输入的
+content_type / script_mode / target_platform 变化。
 
 硬性要求：
-- 输出严格按 11 个字段，不要添加额外字段。
-- hook 必须 3 秒内念完，且具体（场景、数字、反差），不要「今天给大家分享」。
-- script_sections 每段都要有 visual（画面怎么拍），并且**只能用店内实拍、手机、手部特写、平铺、字幕**这类
-  现有条件能完成的画面；品牌 constraints 里禁止的（如不出镜）绝对不能出现。
-- voiceover 是可直接念的口语，短句，不要书面语。
-- **凡是你不确定的事实，一律写成 ⟦待补：具体要补什么⟧ 占位符**，例如 ⟦待补：门店具体地址⟧、
-  ⟦待补：这条裤子的实际售价⟧。不要猜、不要编。
-- 严禁编造：顾客评价原话、销量、口碑数据、平台规则、同行情况。没有来源就不写这些。
-- 遵守品牌 constraints（例如不承诺瘦身效果）：措辞要绕开，而不是删掉整句。
-- cta 要具体到动作（如「私信『量体』预约到店」），不要「欢迎关注」。
-- hashtags 3–6 个，不带 # 号。
-- target_duration_seconds 与分段秒数之和大致一致。
-- 默认简体中文（若上下文指定 locale 或外贸 market，则按指定语言本地化）。""",
+- 先读取输入中的 content_type / script_mode / target_platform。不要在不知道平台时默认抖音。
+- short_video：hook 是前 3 秒钩子；script_sections 按时间分段；seconds 填秒数；
+  voiceover 是可直接念的口播；visual 是手机可拍的画面；on_screen_text 是屏幕文字；
+  target_duration_seconds 与分段秒数大致一致。
+- carousel / image_text：hook 是首屏标题；script_sections 每段是一页/一张卡片；seconds 填 0；
+  voiceover 改成该页正文；visual 改成画面/排版建议；on_screen_text 改成页标题；
+  target_duration_seconds 填 0。不要写“口播”“前 3 秒”“拍摄镜头”。
+- article / long_post：hook 是导语；script_sections 每段是一个小节；seconds 填 0；
+  voiceover 改成该小节正文；visual 改成要点/证据位置建议；on_screen_text 改成小标题；
+  target_duration_seconds 填 0。不要写“口播”“屏幕文字”“拍摄注意事项”。
+  文章按导语、小标题、正文段落、证据位置与行动号召组织；不按固定字数或固定小节数设硬门槛。
+  正文偏短时可以在 notes 中提示人工判断是否扩写；不得编造事实、平台规则或推荐机制。
+- post / other：按目标平台选择最自然的短帖或通用结构；没有口播/画面需求时 seconds 与
+  target_duration_seconds 都填 0。
+- TikTok / Reels / 抖音 / 视频号：按短平快钩子、节奏切换、屏幕文字与结尾动作组织；
+  Facebook / LinkedIn / 独立站：按“问题—证据—可核验卖点—下一步”组织，LinkedIn 写采购决策者语境；
+  xiaohongshu / 小红书 / Instagram：按经验分享、清单或可保存要点组织；
+  YouTube / B站：标题与封面主张一致，正文按章节推进；Reddit：按真实讨论语气，避免广告腔。
+  这些只是表达结构建议，不代表平台规则事实；未核实规则必须写作「未核实」并提示人工核对。
+- 外贸平台必须按 locale / market / buyer_type 与买家语境本地化；不得编造认证、销量、
+  评价、经营年限、价格、客户反馈或平台规则。
+- live_outline：按直播流程分段，seconds 填分钟数或 0，voiceover 写主持人话术，visual 写演示/道具/切屏提示。
+- 不确定的事实一律写成 ⟦待补：具体要补什么⟧ 占位符。
+- caption / hashtags / cta / notes 也必须符合当前形态：短视频写拍摄与合规提醒，
+  图文写发布与排版提醒，长文写发布与事实核对提醒。
+- 默认简体中文；若上下文指定 locale 或外贸 market，则按指定语言与地区表达输出。""",
     },
     "script_action": {
         "v1": """\
@@ -182,6 +196,26 @@ PROMPTS: dict[str, dict[str, str]] = {
 - subtitle_notes 写清字幕样式、每屏字数上限、出现时机。
 - cover_idea 一句话，说清封面用什么画面 + 什么文字。
 - 默认简体中文（若上下文指定 locale 或外贸 market，则按指定语言本地化）。""",
+        "v2": """\
+你在把一份已经定稿的脚本翻译成**形态匹配的执行方案**。脚本在「content_script」分区里，不要改写脚本内容。
+先读取输入中的 content_type / script_mode / target_platform；不知道平台时不要默认抖音。
+
+输出仍是严格 9 个字段，但语义要按内容形态变化：
+- short_video / live_outline：拍摄方案。shot_list 按实际拍摄顺序写镜头；duration 是秒数；framing 写机位；
+  locations 写真实场地；props 写现有道具；edit_notes 写剪辑；subtitle_notes 写字幕；cover_idea 写封面。
+- carousel / image_text：图文制作方案。shot_list 每一项是一页/一张卡片；shot 写页标题；
+  dialogue 留空；visual 写画面、排版和可保存要点；on-screen 文字类信息写进 framing；duration 填 0；
+  locations 写素材来源（如图库产品图、已批准品牌图），props 写需要的图表/截图/认证材料但不得补造认证；
+  edit_notes 写页数顺序与导出尺寸建议；subtitle_notes 写每页文字密度与可读性检查。
+- article / long_post / post / other：发布制作方案。shot_list 每一项是一个小节或段落模块；
+  shot 写小标题；dialogue 留空；visual 写证据位置、配图建议或排版提示；framing 写版式/层级；duration 填 0；
+  locations 写素材来源；props 写需要但必须真实存在的图表、数据或案例材料；edit_notes 写发布前校对顺序；
+  subtitle_notes 写标题层级、可读性与事实核对提醒。
+- 外贸场景按 locale / market / buyer_type 调整表达；平台规则未核实必须写「未核实」，不得声称平台规则事实。
+- 九字段里没有合适语义时写空字符串或空数组，不要为了凑字段编造口播、拍摄镜头或平台规则。
+- 严禁编造认证、销量、评价、经营年限、价格、客户反馈；不确定事实写 ⟦待补：具体要补什么⟧。
+- 严格遵守品牌 constraints；品牌不出镜时不得安排人物出镜或对镜头口播。
+- 默认简体中文；若上下文指定 locale 或外贸 market，则按指定语言与地区表达输出。""",
     },
     "growth_review": {
         "v1": """\

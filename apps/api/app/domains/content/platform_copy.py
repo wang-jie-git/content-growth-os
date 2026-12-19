@@ -25,7 +25,9 @@ def _string_list(value: Any) -> list[str]:
     return []
 
 
-def latest_platform_copy(db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID) -> dict[str, Any] | None:
+def latest_platform_copy(
+    db: Session, workspace_id: uuid.UUID, content_id: uuid.UUID, platform: str | None = None
+) -> dict[str, Any] | None:
     """Return the newest succeeded platform copy for this content, if any.
 
     ``input_json`` is JSONB; the coarse SQL filter keeps the query small, and the
@@ -45,7 +47,13 @@ def latest_platform_copy(db: Session, workspace_id: uuid.UUID, content_id: uuid.
         .limit(100)
     )
     for task in rows:
-        if str((task.input_json or {}).get("content_id") or "") != wanted:
+        input_json = task.input_json or {}
+        if str(input_json.get("content_id") or "") != wanted:
+            continue
+        # New tasks carry the explicit target platform. Once an operator switches
+        # platform, an old format must not masquerade as copy for the new one.
+        target = input_json.get("target_platform")
+        if platform and target and target != platform:
             continue
         output = task.output_json or {}
         title = str(output.get("title") or "").strip()
@@ -54,6 +62,7 @@ def latest_platform_copy(db: Session, workspace_id: uuid.UUID, content_id: uuid.
             continue
         return {
             "task_id": str(task.id),
+            "target_platform": str(target) if target else None,
             "title": title,
             "caption": caption,
             "cover_text": str(output.get("cover_text") or "").strip(),

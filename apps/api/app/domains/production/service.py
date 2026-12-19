@@ -132,7 +132,11 @@ def change_status(
         raise Conflict(f"未知的拍摄方案状态：{target}")
     plan = get_plan(db, workspace_id, content_id)
     content = content_service.get_content(db, workspace_id, content_id)
-    report = plan_logic.completeness(plan.plan_json, script_duration=_script_duration(db, content))
+    report = plan_logic.completeness(
+        plan.plan_json,
+        script_duration=_script_duration(db, content),
+        content_type=content.content_type,
+    )
     if target in ("ready", "in_progress", "completed") and report["blockers"]:
         raise Conflict("拍摄方案还不完整", details={"blockers": report["blockers"]})
 

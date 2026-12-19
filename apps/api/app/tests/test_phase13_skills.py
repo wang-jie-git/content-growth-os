@@ -121,9 +121,11 @@ def test_catalog_is_the_blueprint_skill_keys_and_requires_workspace_membership(s
     )
     assert response.status_code == 200, response.text
     keys = [item["skill_key"] for item in response.json()]
-    assert len(keys) == 25
+    assert len(keys) == 34
     assert keys[0] == "brand-dna-interview"
     assert "content-quality-review" in keys
+    assert "tiktok-short-video-creation" in keys
+    assert "website-seo-article" in keys
     # A mismatched explicit X-Workspace-Id is rejected before workspace lookup (403);
     # a genuine member of another workspace gets 404, never a cross-workspace catalog.
     other = _signup("目录隔离工作区")
@@ -354,3 +356,63 @@ def test_agent_version_fingerprint_changes_with_binding_and_is_used_by_offline_e
     )
     disabled_version = _eval_version(c)
     assert disabled_version.id == before.id
+
+
+def test_starter_creation_skill_bundle_installs_declarative_assets(skills_ctx) -> None:
+    c = skills_ctx
+    response = c["client"].post(
+        f"/api/v1/workspaces/{c['ws']}/agent-skill-bundles/install",
+        json={"bundle": "starter-creation-skills-v1"},
+        headers=c["h"],
+    )
+    assert response.status_code == 201, response.text
+    installed = response.json()
+    keys = {item["skill_key"] for item in installed}
+    assert {
+        "fact-check-and-source-review",
+        "short-video-script-structure",
+        "caption-and-title-generation",
+        "content-repurposing",
+        "storytelling-structure",
+        "knowledge-extraction",
+    } <= keys
+
+    # Idempotent: reinstalling a server-owned bundle must not create duplicate versions.
+    again = c["client"].post(
+        f"/api/v1/workspaces/{c['ws']}/agent-skill-bundles/install",
+        json={"bundle": "starter-creation-skills-v1"},
+        headers=c["h"],
+    )
+    assert again.status_code == 201, again.text
+    assert {item["skill_key"] for item in again.json()} == keys
+
+def test_platform_specific_creation_skill_bundle_installs_declarative_assets(skills_ctx) -> None:
+    c = skills_ctx
+    response = c["client"].post(
+        f"/api/v1/workspaces/{c['ws']}/agent-skill-bundles/install",
+        json={"bundle": "platform-specific-creation-skills-v1"},
+        headers=c["h"],
+    )
+    assert response.status_code == 201, response.text
+    installed = response.json()
+    keys = {item["skill_key"] for item in installed}
+    assert {
+        "tiktok-short-video-creation",
+        "facebook-post-and-longform",
+        "youtube-shorts-and-long-video",
+        "instagram-reels-carousel",
+        "reddit-community-post",
+        "linkedin-b2b-post",
+        "xiaohongshu-note",
+        "douyin-shipinhao-short-video",
+        "website-seo-article",
+    } <= keys
+    assert all(item["output_schema_name"] == "platform_copy" for item in installed)
+
+    again = c["client"].post(
+        f"/api/v1/workspaces/{c['ws']}/agent-skill-bundles/install",
+        json={"bundle": "platform-specific-creation-skills-v1"},
+        headers=c["h"],
+    )
+    assert again.status_code == 201, again.text
+    assert {item["skill_key"] for item in again.json()} == keys

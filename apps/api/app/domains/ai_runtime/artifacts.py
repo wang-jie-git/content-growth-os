@@ -132,6 +132,15 @@ def _persist_script_draft(db: Session, task: AgentTask, output: dict[str, Any]) 
     problems = script_logic.check_claims(payload, [u for u in sources if u])
     if problems:
         payload["notes"] = (payload["notes"] + "\n").lstrip() + "\n".join(f"[核对] {p}" for p in problems)
+    content_type = str((task.input_json or {}).get("content_type") or "")
+    if content_type in ("article", "long_post"):
+        report = script_logic.completeness(payload, content_type=content_type)
+        shape_warnings = [w for w in report["warnings"] if "证据位置" in w or "行动号召" in w or "正文偏短" in w]
+        if shape_warnings:
+            task.warnings = [
+                *task.warnings,
+                "文章草稿结构提示：" + "；".join(shape_warnings) + "。是否扩写或补充由人工判断。",
+            ]
     action_label = task.input_json.get("action_label")
     summary_prefix = f"AI 优化（{action_label}）：" if action_label else ""
     if task.task_type == "script_action" and not _action_kept_other_sections(task, payload):

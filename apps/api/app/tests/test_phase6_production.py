@@ -98,6 +98,27 @@ def test_completeness_blocks_empty_plan() -> None:
     assert any("shoot_mode" in b for b in report["blockers"])
 
 
+def test_non_video_completeness_does_not_require_shoot_fields() -> None:
+    plan = {
+        "shoot_mode": "",
+        "estimated_duration": 0,
+        "locations": ["已批准产品图库"],
+        "props": ["规格表"],
+        "shot_list": [
+            {"shot": "第 1 页标题", "duration": 0, "dialogue": "", "visual": "参数对比排版", "framing": "首屏卡片", "b_roll": ""},
+            {"shot": "第 2 页标题", "duration": 0, "dialogue": "", "visual": "认证位置说明", "framing": "证据卡片", "b_roll": ""},
+        ],
+        "b_roll": [],
+        "edit_notes": "按 1-2 页顺序导出并人工核对资料",
+        "subtitle_notes": "每页不超过 20 字",
+        "cover_idea": "产品图 + 可核验规格标题",
+    }
+    report = plan_logic.completeness(plan_logic.normalize(plan), content_type="carousel")
+    assert report["ready"] is True
+    assert report["blockers"] == []
+    assert not any("拍摄" in b for b in report["blockers"])
+
+
 def test_completeness_warns_on_duration_drift() -> None:
     plan = dict(GOOD_PLAN)
     plan["shot_list"] = [dict(GOOD_PLAN["shot_list"][0], duration=3), dict(GOOD_PLAN["shot_list"][1], duration=4)]

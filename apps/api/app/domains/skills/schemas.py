@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-OutputSchemaName = Literal["content_strategy", "topic_batch", "script", "script_review"]
+OutputSchemaName = Literal["content_strategy", "topic_batch", "script", "script_review", "platform_copy"]
 
 
 class ExampleIn(BaseModel):
@@ -86,3 +86,12 @@ class SkillBindingOut(BaseModel):
     enabled: bool
     created_at: datetime
     updated_at: datetime
+
+
+class SkillBundleInstallIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bundle: Literal[
+        "starter-creation-skills-v1",
+        "platform-specific-creation-skills-v1",
+    ]

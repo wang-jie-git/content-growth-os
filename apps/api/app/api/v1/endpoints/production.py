@@ -31,7 +31,7 @@ def _detail(db: Any, workspace_id: uuid.UUID, content_id: uuid.UUID) -> PlanDeta
     script = version.content_json if version else {}
     script_duration = int(script.get("target_duration_seconds") or 0)
     constraints = ((content_service.script_context(db, content).get("brand") or {}).get("dna") or {}).get("constraints") or []
-    report = plan_logic.completeness(plan.plan_json, script_duration=script_duration)
+    report = plan_logic.completeness(plan.plan_json, script_duration=script_duration, content_type=content.content_type)
     report["warnings"] = [
         *plan_logic.corrections_of(plan_logic.normalize({**plan.plan_json, "script_duration": script_duration})),
         *report["warnings"],
@@ -79,23 +79,38 @@ def toggle_item(item_id: uuid.UUID, payload: ChecklistToggleIn, db: DbSession, c
 
 @router.post("/contents/{content_id}/generate-production-plan", status_code=status.HTTP_201_CREATED)
 def generate_plan(content_id: uuid.UUID, db: DbSession, ctx: WsCtx) -> Any:
-    """Workflow E: one human-approved step from approved script to shoot plan."""
+    """Workflow E: one human-approved step from approved script to execution plan."""
     ctx.require("editor")
     content = content_service.get_content(db, ctx.workspace.id, content_id)
     from app.core.errors import Conflict
 
     if content.status in ("draft",):
-        raise Conflict("先用工作流 D 产出脚本并确认，再生成拍摄方案")
+        raise Conflict("先用工作流 D 产出脚本并确认，再生成制作方案")
     from app.domains.orchestration import engine
 
+    shape_label = {
+        "short_video": "拍摄方案",
+        "live_outline": "直播执行方案",
+        "carousel": "图文制作方案",
+        "article": "文章制作方案",
+        "post": "短帖制作方案",
+        "other": "制作方案",
+    }.get(content.content_type, "制作方案")
     plan = engine.create_plan(
         db,
         workspace_id=ctx.workspace.id,
         user_id=ctx.user.id,
         workflow_key="build_production_plan",
-        objective=f"内容ID：{content.id}\n为《{content.title}》生成拍摄方案。",
+        objective=(
+            f"内容ID：{content.id}\n"
+            f"目标平台：{content.platform}\n"
+            f"内容类型：{content.content_type}\n"
+            f"脚本模式：{content.content_type}\n"
+            f"为《{content.title}》生成{shape_label}。"
+        ),
         project_id=content.project_id,
-        title=f"拍摄方案：{content.title[:40]}",
+        content_id=content.id,
+        title=f"{shape_label}：{content.title[:40]}",
     )
     from app.api.v1.endpoints.projects import _plan_detail
 

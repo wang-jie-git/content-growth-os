@@ -140,7 +140,7 @@ AGENTS: dict[str, AgentSpec] = {
     "script_writer": AgentSpec(
         key="script_writer",
         name="脚本 Agent",
-        description="把选题写成可直接开拍的结构化脚本，并支持局部优化与多版本对比。事实缺失处留占位符。",
+        description="把选题写成按平台与内容形态适配的结构化草稿，并支持局部优化与多版本对比。事实缺失处留占位符。",
         category="creative",
         task_types=("script_generate", "script_action", "script_variants"),
         output_schema=ScriptDraft,
@@ -152,8 +152,8 @@ AGENTS: dict[str, AgentSpec] = {
     ),
     "production_director": AgentSpec(
         key="production_director",
-        name="拍摄方案 Agent",
-        description="把已批准的脚本翻译成可执行的拍摄方案：镜头清单、场地、道具、剪辑与字幕说明。",
+        name="制作方案 Agent",
+        description="按内容形态把已批准的脚本翻译成可执行方案：视频给镜头/场地/剪辑，图文与文章给页面或段落结构、视觉排版与封面。",
         category="creative",
         task_types=("production_plan",),
         output_schema=ProductionPlanDraft,
@@ -161,6 +161,7 @@ AGENTS: dict[str, AgentSpec] = {
         allowed_tools=("read_brand_context",),
         context_profile={"sections": ["workspace", "brand", "project", "content_script"]},
         max_tokens=3500,
+        prompt_version="v2",
         human_review_policy="L1",
     ),
     "growth_analyst": AgentSpec(
